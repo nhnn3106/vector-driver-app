@@ -1,0 +1,33 @@
+---
+name: "Configure Project Structure"
+description: "Sắp xếp, tổ chức và duy trì cấu trúc thư mục chuẩn cho dự án React Native (Expo) Vector Driver App"
+---
+
+# Hướng dẫn cấu trúc dự án React Native (Vector Driver App)
+
+Skill này sẽ được sử dụng để tự động hóa hoặc hướng dẫn việc tạo mới các file, component và các module trong dự án để đảm bảo một kiến trúc đồng nhất.
+
+## 1. Cấu trúc thư mục tiêu chuẩn
+- `src/app/`: (Nếu dùng Expo Router) Chứa các màn hình (screens) và navigation dựa trên file-based routing.
+- `src/components/`: Chứa các UI Components dùng chung (Button, Card, Modal,...).
+  - `src/components/ui/`: Các component độc lập, stateless (nhỏ, dùng lại nhiều).
+  - `src/components/layout/`: Các component bố cục (ví dụ: Container, ScreenWrapper).
+- `src/hooks/`: Chứa các custom hooks React (ví dụ: `useAuth.ts`, `useAppDispatch.ts`, `useAppSelector.ts`).
+- `src/store/`: Chứa cấu hình Redux Toolkit (Store, Slices, Selectors). Redux Toolkit là giải pháp quản lý state mặc định của dự án.
+- `src/store/api/`: Nơi định nghĩa các API slices sử dụng RTK Query.
+- `src/constants/`: Chứa các hằng số cấu hình, colors, theme, font sizes, API endpoints.
+- `src/utils/`: Chứa các hàm helpers/logic dùng chung (ví dụ: format date, currency).
+- `src/types/`: Chứa định nghĩa các Type, Interface của TypeScript.
+- `assets/`: Chứa hình ảnh, font chữ tĩnh của dự án Expo.
+
+## 2. Quy tắc đặt tên (Naming Conventions)
+- **Màn hình (Screens)**: Viết hoa chữ cái đầu (PascalCase), hậu tố `Screen` hoặc dùng cơ chế route của Expo Router.
+- **Component**: Viết hoa chữ cái đầu (PascalCase), ví dụ: `CustomButton.tsx`.
+- **Tên file Hook**: Bắt đầu bằng `use`, camelCase, ví dụ: `useLocation.ts`.
+- **Tên file logic**: camelCase, ví dụ: `formatDistance.ts`.
+- **API Slices**: Hậu tố `Api`, ví dụ: `userApi.ts`.
+
+## 3. Quy trình tạo mới một Component/Tính năng
+1. Xác định component là dùng chung hay chỉ của một tính năng cụ thể.
+2. Nếu là Component dùng chung: Tạo trong `src/components/...` với 1 file `.tsx`.
+3. Nếu là logic API: Định nghĩa endpoints trong file slice RTK Query tương ứng.

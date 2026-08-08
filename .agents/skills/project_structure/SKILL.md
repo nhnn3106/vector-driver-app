@@ -9,12 +9,13 @@ Skill này sẽ được sử dụng để tự động hóa hoặc hướng d�
 
 ## 1. Cấu trúc thư mục tiêu chuẩn
 - `src/app/`: (Nếu dùng Expo Router) Chứa các màn hình (screens) và navigation dựa trên file-based routing.
+- `src/features/`: Chứa các tính năng chính của ứng dụng, mỗi tính năng gom nhóm các components, hooks, api, và utils riêng biệt (Feature-Based Architecture).
 - `src/components/`: Chứa các UI Components dùng chung (Button, Card, Modal,...).
   - `src/components/ui/`: Các component độc lập, stateless (nhỏ, dùng lại nhiều).
   - `src/components/layout/`: Các component bố cục (ví dụ: Container, ScreenWrapper).
-- `src/hooks/`: Chứa các custom hooks React (ví dụ: `useAuth.ts`, `useAppDispatch.ts`, `useAppSelector.ts`).
-- `src/store/`: Chứa cấu hình Redux Toolkit (Store, Slices, Selectors). Redux Toolkit là giải pháp quản lý state mặc định của dự án.
-- `src/store/api/`: Nơi định nghĩa các API slices sử dụng RTK Query.
+- `src/hooks/`: Chứa các custom hooks React dùng chung ở cấp độ toàn cục.
+- `src/store/`: Chứa các store toàn cục sử dụng Zustand.
+- `src/config/`: Chứa các cấu hình toàn cục (như API Client, TanStack Query client, các key lưu trữ).
 - `src/constants/`: Chứa các hằng số cấu hình, colors, theme, font sizes, API endpoints.
 - `src/utils/`: Chứa các hàm helpers/logic dùng chung (ví dụ: format date, currency).
 - `src/types/`: Chứa định nghĩa các Type, Interface của TypeScript.
@@ -25,9 +26,10 @@ Skill này sẽ được sử dụng để tự động hóa hoặc hướng d�
 - **Component**: Viết hoa chữ cái đầu (PascalCase), ví dụ: `CustomButton.tsx`.
 - **Tên file Hook**: Bắt đầu bằng `use`, camelCase, ví dụ: `useLocation.ts`.
 - **Tên file logic**: camelCase, ví dụ: `formatDistance.ts`.
-- **API Slices**: Hậu tố `Api`, ví dụ: `userApi.ts`.
+- **API Services / Queries**: Theo quy chuẩn camelCase, ví dụ: `useGetDriverProfile.ts` hoặc `authService.ts`.
 
 ## 3. Quy trình tạo mới một Component/Tính năng
-1. Xác định component là dùng chung hay chỉ của một tính năng cụ thể.
+1. Xác định component/logic là dùng chung hay thuộc một tính năng cụ thể.
 2. Nếu là Component dùng chung: Tạo trong `src/components/...` với 1 file `.tsx`.
-3. Nếu là logic API: Định nghĩa endpoints trong file slice RTK Query tương ứng.
+3. Nếu thuộc về một tính năng (ví dụ `orders`, `profile`): Tạo bên trong thư mục tương ứng trong `src/features/[feature_name]/components/`.
+4. Nếu là logic gọi API: Định nghĩa bằng TanStack Query bên trong `src/features/[feature_name]/api/`.

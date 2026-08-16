@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/useAuthStore';
 import { api } from '../../lib/api';
+import { DriverColors, DriverRadii } from '@/constants/driver-theme';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -36,13 +37,13 @@ export default function LoginScreen() {
   };
 
   return (
-    <View className="flex-1 justify-center px-6 bg-white">
-      <Text className="text-3xl font-bold text-center mb-8 text-blue-600">Vector Driver</Text>
+    <View style={styles.screen}>
+      <Text style={styles.title}>Vector Driver</Text>
       
-      <View className="mb-4">
-        <Text className="text-gray-700 mb-2">Email</Text>
+      <View style={styles.field}>
+        <Text style={styles.label}>Email</Text>
         <TextInput
-          className="border border-gray-300 rounded-lg p-3 bg-gray-50"
+          style={styles.input}
           placeholder="driver@example.com"
           value={email}
           onChangeText={setEmail}
@@ -51,10 +52,10 @@ export default function LoginScreen() {
         />
       </View>
       
-      <View className="mb-6">
-        <Text className="text-gray-700 mb-2">Password</Text>
+      <View style={styles.passwordField}>
+        <Text style={styles.label}>Password</Text>
         <TextInput
-          className="border border-gray-300 rounded-lg p-3 bg-gray-50"
+          style={styles.input}
           placeholder="********"
           value={password}
           onChangeText={setPassword}
@@ -63,23 +64,37 @@ export default function LoginScreen() {
       </View>
       
       <TouchableOpacity
-        className="bg-blue-600 rounded-lg p-4 items-center"
+        style={styles.submitButton}
         onPress={handleLogin}
         disabled={loading}
       >
         {loading ? (
           <ActivityIndicator color="white" />
         ) : (
-          <Text className="text-white font-bold text-lg">Login</Text>
+          <Text style={styles.submitButtonText}>Login</Text>
         )}
       </TouchableOpacity>
       
-      <View className="mt-6 flex-row justify-center">
-        <Text className="text-gray-600">Don't have an account? </Text>
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>Don't have an account? </Text>
         <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
-          <Text className="text-blue-600 font-bold">Register</Text>
+          <Text style={styles.link}>Register</Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, justifyContent: 'center', paddingHorizontal: 24, backgroundColor: DriverColors.background },
+  title: { marginBottom: 32, color: DriverColors.primary, fontSize: 30, fontWeight: '700', textAlign: 'center' },
+  field: { marginBottom: 16 },
+  passwordField: { marginBottom: 24 },
+  label: { marginBottom: 8, color: DriverColors.body },
+  input: { padding: 12, borderWidth: 1, borderColor: DriverColors.border, borderRadius: DriverRadii.small, backgroundColor: DriverColors.surface },
+  submitButton: { alignItems: 'center', padding: 16, borderRadius: DriverRadii.small, backgroundColor: DriverColors.primary },
+  submitButtonText: { color: DriverColors.background, fontSize: 18, fontWeight: '700' },
+  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
+  footerText: { color: DriverColors.muted },
+  link: { color: DriverColors.primary, fontWeight: '700' },
+});

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert, ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../../lib/api';
+import { DriverColors, DriverRadii } from '@/constants/driver-theme';
 
 export default function RegisterScreen() {
   const [fullName, setFullName] = useState('');
@@ -41,23 +42,23 @@ export default function RegisterScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={{ flexGrow: 1 }} className="bg-white px-6 justify-center py-10">
-      <Text className="text-3xl font-bold text-center mb-8 text-blue-600">Join as Driver</Text>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text style={styles.title}>Join as Driver</Text>
       
-      <View className="mb-4">
-        <Text className="text-gray-700 mb-2">Full Name</Text>
+      <View style={styles.field}>
+        <Text style={styles.label}>Full Name</Text>
         <TextInput
-          className="border border-gray-300 rounded-lg p-3 bg-gray-50"
+          style={styles.input}
           placeholder="John Doe"
           value={fullName}
           onChangeText={setFullName}
         />
       </View>
 
-      <View className="mb-4">
-        <Text className="text-gray-700 mb-2">Email</Text>
+      <View style={styles.field}>
+        <Text style={styles.label}>Email</Text>
         <TextInput
-          className="border border-gray-300 rounded-lg p-3 bg-gray-50"
+          style={styles.input}
           placeholder="driver@example.com"
           value={email}
           onChangeText={setEmail}
@@ -66,10 +67,10 @@ export default function RegisterScreen() {
         />
       </View>
 
-      <View className="mb-4">
-        <Text className="text-gray-700 mb-2">Phone Number</Text>
+      <View style={styles.field}>
+        <Text style={styles.label}>Phone Number</Text>
         <TextInput
-          className="border border-gray-300 rounded-lg p-3 bg-gray-50"
+          style={styles.input}
           placeholder="+1234567890"
           value={phone}
           onChangeText={setPhone}
@@ -77,10 +78,10 @@ export default function RegisterScreen() {
         />
       </View>
       
-      <View className="mb-6">
-        <Text className="text-gray-700 mb-2">Password</Text>
+      <View style={styles.passwordField}>
+        <Text style={styles.label}>Password</Text>
         <TextInput
-          className="border border-gray-300 rounded-lg p-3 bg-gray-50"
+          style={styles.input}
           placeholder="********"
           value={password}
           onChangeText={setPassword}
@@ -89,23 +90,38 @@ export default function RegisterScreen() {
       </View>
       
       <TouchableOpacity
-        className="bg-blue-600 rounded-lg p-4 items-center"
+        style={styles.submitButton}
         onPress={handleRegister}
         disabled={loading}
       >
         {loading ? (
           <ActivityIndicator color="white" />
         ) : (
-          <Text className="text-white font-bold text-lg">Register</Text>
+          <Text style={styles.submitButtonText}>Register</Text>
         )}
       </TouchableOpacity>
       
-      <View className="mt-6 flex-row justify-center">
-        <Text className="text-gray-600">Already have an account? </Text>
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>Already have an account? </Text>
         <TouchableOpacity onPress={() => router.push('/(auth)/login')}>
-          <Text className="text-blue-600 font-bold">Login</Text>
+          <Text style={styles.link}>Login</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: DriverColors.background },
+  content: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 40 },
+  title: { marginBottom: 32, color: DriverColors.primary, fontSize: 30, fontWeight: '700', textAlign: 'center' },
+  field: { marginBottom: 16 },
+  passwordField: { marginBottom: 24 },
+  label: { marginBottom: 8, color: DriverColors.body },
+  input: { padding: 12, borderWidth: 1, borderColor: DriverColors.border, borderRadius: DriverRadii.small, backgroundColor: DriverColors.surface },
+  submitButton: { alignItems: 'center', padding: 16, borderRadius: DriverRadii.small, backgroundColor: DriverColors.primary },
+  submitButtonText: { color: DriverColors.background, fontSize: 18, fontWeight: '700' },
+  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
+  footerText: { color: DriverColors.muted },
+  link: { color: DriverColors.primary, fontWeight: '700' },
+});

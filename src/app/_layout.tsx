@@ -1,7 +1,6 @@
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { useAuthStore } from '../store/useAuthStore';
-import '../global.css'; // Make sure Tailwind/Nativewind works
 
 export default function RootLayout() {
   const { checkAuth, isLoading } = useAuthStore();

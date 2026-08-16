@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, Alert, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
+import { DriverColors, DriverRadii, DriverShadow } from '@/constants/driver-theme';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuthStore();
@@ -28,28 +29,45 @@ export default function ProfileScreen() {
   };
 
   return (
-    <View className="flex-1 bg-gray-100 p-4">
-      <View className="bg-white p-6 rounded-2xl shadow-sm mb-6 items-center">
-        <View className="w-24 h-24 bg-blue-100 rounded-full items-center justify-center mb-4">
-          <Text className="text-3xl font-bold text-blue-600">
+    <View style={styles.screen}>
+      <View style={styles.profileCard}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>
             {user?.fullName?.charAt(0) || 'D'}
           </Text>
         </View>
-        <Text className="text-2xl font-bold text-gray-800">{user?.fullName}</Text>
-        <Text className="text-gray-500 mb-2">{user?.email}</Text>
-        <View className={`px-3 py-1 rounded-full ${driverStatus === 'ONLINE' ? 'bg-green-100' : 'bg-gray-200'}`}>
-          <Text className={`font-bold ${driverStatus === 'ONLINE' ? 'text-green-700' : 'text-gray-600'}`}>
+        <Text style={styles.fullName}>{user?.fullName}</Text>
+        <Text style={styles.email}>{user?.email}</Text>
+        <View style={[styles.statusPill, driverStatus === 'ONLINE' ? styles.onlinePill : styles.offlinePill]}>
+          <Text style={[styles.statusText, driverStatus === 'ONLINE' ? styles.onlineText : styles.offlineText]}>
             {driverStatus}
           </Text>
         </View>
       </View>
 
       <TouchableOpacity 
-        className="bg-red-50 p-4 rounded-xl items-center border border-red-200"
+        style={styles.logoutButton}
         onPress={handleLogout}
       >
-        <Text className="text-red-600 font-bold text-lg">Log Out</Text>
+        <Text style={styles.logoutText}>Log Out</Text>
       </TouchableOpacity>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, padding: 16, backgroundColor: DriverColors.surface },
+  profileCard: { alignItems: 'center', marginBottom: 24, padding: 24, borderRadius: DriverRadii.medium, backgroundColor: DriverColors.background, ...DriverShadow },
+  avatar: { width: 96, height: 96, alignItems: 'center', justifyContent: 'center', marginBottom: 16, borderRadius: DriverRadii.pill, backgroundColor: 'rgba(0,86,210,0.1)' },
+  avatarText: { color: DriverColors.primary, fontSize: 30, fontWeight: '700' },
+  fullName: { color: DriverColors.heading, fontSize: 24, fontWeight: '700' },
+  email: { marginBottom: 8, color: DriverColors.body },
+  statusPill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: DriverRadii.pill },
+  onlinePill: { backgroundColor: 'rgba(0,210,106,0.1)' },
+  offlinePill: { backgroundColor: DriverColors.border },
+  statusText: { fontWeight: '700' },
+  onlineText: { color: DriverColors.success },
+  offlineText: { color: DriverColors.muted },
+  logoutButton: { alignItems: 'center', padding: 16, borderWidth: 1, borderColor: '#FECACA', borderRadius: DriverRadii.small, backgroundColor: '#FEF2F2' },
+  logoutText: { color: '#DC2626', fontSize: 18, fontWeight: '700' },
+});

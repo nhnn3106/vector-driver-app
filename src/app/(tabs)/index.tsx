@@ -1,10 +1,11 @@
 import React, { useEffect } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, Image } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { MetricCard } from '../../components/MetricCard';
+import { DriverColors, DriverRadii, DriverShadow } from '@/constants/driver-theme';
 
 export default function DashboardScreen() {
   const { user } = useAuthStore();
@@ -39,84 +40,80 @@ export default function DashboardScreen() {
   const isOnline = driverStatus === 'ONLINE';
 
   return (
-    <View className="flex-1 bg-background-surface relative">
-      {/* Background Pattern / Gradient Fallback */}
-      <View className="absolute inset-0 bg-[#e2e8f0]">
-        <View className="absolute inset-0 opacity-20">
+    <View style={styles.screen}>
+      <View style={styles.mapBackground}>
+        <View style={styles.mapGrid}>
            {/* Mock Map Image or Pattern Grid */}
-           <View className="w-full h-full flex-row flex-wrap">
+           <View style={styles.gridCells}>
               {Array.from({ length: 40 }).map((_, i) => (
-                <View key={i} className="w-1/4 h-32 border border-white/40" />
+                <View key={i} style={styles.gridCell} />
               ))}
            </View>
         </View>
         
         {/* Dark overlay when offline */}
         {!isOnline && (
-          <View className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+          <View style={styles.offlineOverlay} />
         )}
       </View>
 
-      {/* Top Header Overlay */}
-      <View className="absolute top-0 left-0 right-0 pt-14 pb-6 px-4 bg-gradient-to-b from-black/60 to-transparent">
-        <View className="flex-row justify-between items-center mb-6">
-          <View className="flex-row items-center space-x-3">
-            <View className="w-12 h-12 bg-white rounded-full items-center justify-center shadow-lg border-2 border-border">
-              <Text className="text-xl font-bold text-primary-blue">
+      <View style={styles.header}>
+        <View style={styles.headerRow}>
+          <View style={styles.driverInfo}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>
                 {user?.fullName?.charAt(0) || 'D'}
               </Text>
             </View>
             <View>
-              <Text className="text-white text-sm opacity-90 drop-shadow-md">Good morning,</Text>
-              <Text className="text-xl font-bold text-white drop-shadow-lg">{user?.fullName || 'Driver'}</Text>
+              <Text style={styles.greeting}>Good morning,</Text>
+              <Text style={styles.driverName}>{user?.fullName || 'Driver'}</Text>
             </View>
           </View>
-          <TouchableOpacity className="w-10 h-10 bg-white/20 rounded-full items-center justify-center backdrop-blur-md">
+          <TouchableOpacity style={styles.notificationButton}>
             <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
 
-        {/* Quick Metrics */}
-        <View className="flex-row justify-between">
-          <MetricCard title="Earnings" value={mockMetrics.earnings} iconName="cash-outline" iconColor="#00D26A" />
+        <View style={styles.metrics}>
+          <MetricCard title="Earnings" value={mockMetrics.earnings} iconName="cash-outline" iconColor={DriverColors.success} />
           <MetricCard title="Completed" value={mockMetrics.deliveries} iconName="cube-outline" />
           <MetricCard title="Rating" value={mockMetrics.rating} iconName="star-outline" iconColor="#F59E0B" />
         </View>
       </View>
 
-      {/* Bottom Floating Action Area */}
-      <View className="absolute bottom-6 left-4 right-4">
+      <View style={styles.bottomArea}>
         
         {/* Active Task Card */}
         {activeTask && isOnline && (
-          <View className="bg-background-main rounded-3xl p-5 mb-4 shadow-xl border border-border">
-            <View className="flex-row justify-between items-start mb-4">
+          <View style={styles.taskCard}>
+            <View style={styles.taskHeader}>
               <View>
-                <Text className="text-text-muted text-xs font-bold uppercase tracking-wider mb-1">Current Assignment</Text>
-                <Text className="text-text-heading font-bold text-xl">Order #{activeTask.orderId}</Text>
+                <Text style={styles.assignmentLabel}>Current Assignment</Text>
+                <Text style={styles.orderTitle}>Order #{activeTask.orderId}</Text>
               </View>
-              <View className="bg-primary-blue/10 px-3 py-1.5 rounded-full">
-                <Text className="text-primary-blue font-bold text-xs">{activeTask.status}</Text>
+              <View style={styles.statusPill}>
+                <Text style={styles.statusText}>{activeTask.status}</Text>
               </View>
             </View>
 
-            <View className="flex-row items-center mb-4">
-              <View className="items-center mr-3">
-                <View className="w-3 h-3 rounded-full bg-primary-blue" />
-                <View className="w-0.5 h-6 bg-border my-1" />
-                <View className="w-3 h-3 rounded-full bg-primary-green" />
+            <View style={styles.routeSection}>
+              <View style={styles.routeMarkers}>
+                <View style={[styles.routeDot, styles.pickupDot]} />
+                <View style={styles.routeLine} />
+                <View style={[styles.routeDot, styles.dropoffDot]} />
               </View>
-              <View className="flex-1">
-                <Text className="text-text-heading text-sm font-medium mb-3" numberOfLines={1}>Warehouse (Pickup)</Text>
-                <Text className="text-text-heading text-sm font-medium mt-1" numberOfLines={1}>Customer Address (Dropoff)</Text>
+              <View style={styles.routeAddresses}>
+                <Text style={styles.pickupAddress} numberOfLines={1}>Warehouse (Pickup)</Text>
+                <Text style={styles.dropoffAddress} numberOfLines={1}>Customer Address (Dropoff)</Text>
               </View>
             </View>
 
             <TouchableOpacity 
-              className="bg-text-heading py-4 rounded-xl items-center flex-row justify-center space-x-2"
+              style={styles.detailsButton}
               onPress={() => router.push(`/(tabs)/tasks/${activeTask.id}` as any)}
             >
-              <Text className="text-white font-bold text-base">View Details</Text>
+              <Text style={styles.detailsButtonText}>View Details</Text>
               <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
@@ -124,9 +121,7 @@ export default function DashboardScreen() {
 
         {/* Big Status Toggle Button */}
         <TouchableOpacity
-          className={`py-5 rounded-full shadow-lg items-center flex-row justify-center space-x-3 transition-all duration-300 ${
-            isOnline ? 'bg-primary-green' : 'bg-text-heading'
-          }`}
+          style={[styles.statusButton, isOnline ? styles.onlineButton : styles.offlineButton]}
           onPress={handleToggleStatus}
           disabled={isLoading}
         >
@@ -135,7 +130,7 @@ export default function DashboardScreen() {
           ) : (
             <>
               <Ionicons name={isOnline ? 'power' : 'power-outline'} size={24} color="#FFFFFF" />
-              <Text className="text-white font-bold text-xl tracking-wide">
+              <Text style={styles.statusButtonText}>
                 {isOnline ? 'GO OFFLINE' : 'GO ONLINE'}
               </Text>
             </>
@@ -145,3 +140,43 @@ export default function DashboardScreen() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: DriverColors.surface },
+  mapBackground: { ...StyleSheet.absoluteFillObject, backgroundColor: DriverColors.border },
+  mapGrid: { ...StyleSheet.absoluteFillObject, opacity: 0.2 },
+  gridCells: { flexDirection: 'row', flexWrap: 'wrap' },
+  gridCell: { width: '25%', height: 128, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' },
+  offlineOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
+  header: { position: 'absolute', top: 0, right: 0, left: 0, paddingTop: 56, paddingHorizontal: 16, paddingBottom: 24, backgroundColor: 'rgba(15,23,42,0.72)' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
+  driverInfo: { flexDirection: 'row', alignItems: 'center' },
+  avatar: { width: 48, height: 48, marginRight: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: DriverColors.border, borderRadius: DriverRadii.pill, backgroundColor: DriverColors.background },
+  avatarText: { color: DriverColors.primary, fontSize: 20, fontWeight: '700' },
+  greeting: { color: 'rgba(255,255,255,0.9)', fontSize: 14 },
+  driverName: { color: DriverColors.background, fontSize: 20, fontWeight: '700' },
+  notificationButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: DriverRadii.pill, backgroundColor: 'rgba(255,255,255,0.2)' },
+  metrics: { flexDirection: 'row' },
+  bottomArea: { position: 'absolute', right: 16, bottom: 24, left: 16 },
+  taskCard: { marginBottom: 16, padding: 20, borderWidth: 1, borderColor: DriverColors.border, borderRadius: DriverRadii.large, backgroundColor: DriverColors.background, ...DriverShadow },
+  taskHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 },
+  assignmentLabel: { marginBottom: 4, color: DriverColors.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
+  orderTitle: { color: DriverColors.heading, fontSize: 20, fontWeight: '700' },
+  statusPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: DriverRadii.pill, backgroundColor: 'rgba(0,86,210,0.1)' },
+  statusText: { color: DriverColors.primary, fontSize: 12, fontWeight: '700' },
+  routeSection: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
+  routeMarkers: { alignItems: 'center', marginRight: 12 },
+  routeDot: { width: 12, height: 12, borderRadius: DriverRadii.pill },
+  pickupDot: { backgroundColor: DriverColors.primary },
+  dropoffDot: { backgroundColor: DriverColors.success },
+  routeLine: { width: 2, height: 24, marginVertical: 4, backgroundColor: DriverColors.border },
+  routeAddresses: { flex: 1 },
+  pickupAddress: { marginBottom: 12, color: DriverColors.heading, fontSize: 14, fontWeight: '500' },
+  dropoffAddress: { marginTop: 4, color: DriverColors.heading, fontSize: 14, fontWeight: '500' },
+  detailsButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 16, borderRadius: DriverRadii.small, backgroundColor: DriverColors.heading },
+  detailsButtonText: { marginRight: 8, color: DriverColors.background, fontSize: 16, fontWeight: '700' },
+  statusButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 20, borderRadius: DriverRadii.pill, ...DriverShadow },
+  onlineButton: { backgroundColor: DriverColors.success },
+  offlineButton: { backgroundColor: DriverColors.heading },
+  statusButtonText: { marginLeft: 12, color: DriverColors.background, fontSize: 20, fontWeight: '700', letterSpacing: 0.6 },
+});

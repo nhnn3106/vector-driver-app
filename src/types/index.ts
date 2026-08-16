@@ -1,0 +1,93 @@
+export type DriverStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
+export type TaskType = 'PICKUP' | 'DELIVERY';
+export type TaskStatus = 'ASSIGNED' | 'EN_ROUTE' | 'ARRIVED' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
+
+export interface Task {
+  id: string;
+  manifestId?: string;
+  orderId: string;
+  taskType: TaskType;
+  sequenceOrder: number;
+  status: TaskStatus;
+  address?: string;
+  lat?: number;
+  lng?: number;
+}
+export type ManifestStopType = 'PICKUP' | 'DELIVERY';
+export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
+export type ManifestStatus = 'DRAFT' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELED';
+export type IncidentType = 'BREAKDOWN' | 'ACCIDENT' | 'WEATHER' | 'TRAFFIC_JAM';
+export type IncidentSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+export interface Driver {
+  id: string;
+  userId: string;
+  fullName?: string;
+  phone?: string;
+  licenseNumber: string;
+  currentVehicleId: string | null;
+  status: DriverStatus;
+}
+
+export interface Vehicle {
+  id: string;
+  plateNumber: string;
+  vehicleType: string;
+  maxWeight: number;
+  boxLength: number;
+  boxWidth: number;
+  boxHeight: number;
+  currentDriverId: string | null;
+  status: string;
+}
+
+export interface ManifestStop {
+  id: string;
+  manifestId: string;
+  orderId: string;
+  orderCode: string | null;
+  sequenceOrder: number;
+  stopType: ManifestStopType;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  status: ManifestStopStatus;
+  customerName?: string;
+  customerPhone?: string;
+  notes?: string;
+  packageWeight?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Manifest {
+  id: string;
+  manifestCode: string;
+  driverId: string | null;
+  vehicleId: string | null;
+  zoneId: string | null;
+  status: ManifestStatus;
+  totalWeight: number;
+  totalVolume: number;
+  totalOrders: number;
+  totalDistanceKm: number;
+  estimatedDurationMinutes: number;
+  weightUtilizationPercent: number;
+  volumeUtilizationPercent: number;
+  stops: ManifestStop[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IncidentReportRequest {
+  driverId: string;
+  taskId?: string;
+  manifestId?: string;
+  vehicleId?: string;
+  incidentType: IncidentType;
+  severity: IncidentSeverity;
+  description: string;
+  lat?: number;
+  lng?: number;
+  evidenceImages?: string;
+}

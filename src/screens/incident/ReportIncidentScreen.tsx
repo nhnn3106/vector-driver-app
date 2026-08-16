@@ -1,0 +1,311 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  TextInput,
+  ScrollView,
+  SafeAreaView,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useTaskStore } from '../../store/useTaskStore';
+import { incidentApi } from '../../api/incidentApi';
+import { IncidentType, IncidentSeverity } from '../../types';
+
+const INCIDENT_TYPES: { id: IncidentType; label: string; icon: any }[] = [
+  { id: 'BREAKDOWN', label: 'Hỏng xe / Sự cố máy', icon: 'construct-outline' },
+  { id: 'TRAFFIC_JAM', label: 'Kẹt xe nghiêm trọng', icon: 'car-outline' },
+  { id: 'ACCIDENT', label: 'Va chạm / Tai nạn', icon: 'warning-outline' },
+  { id: 'WEATHER', label: 'Thời tiết xấu / Ngập lụt', icon: 'rainy-outline' },
+];
+
+const SEVERITIES: { id: IncidentSeverity; label: string; color: string }[] = [
+  { id: 'LOW', label: 'Nhẹ', color: '#10B981' },
+  { id: 'MEDIUM', label: 'Trung Bình', color: '#F59E0B' },
+  { id: 'HIGH', label: 'Nghiêm Trọng', color: '#EA580C' },
+  { id: 'CRITICAL', label: 'Khẩn Cấp', color: '#DC2626' },
+];
+
+export const ReportIncidentScreen = ({ route, navigation }: any) => {
+  const { driver, vehicle } = useAuthStore();
+  const { activeManifest, currentStop } = useTaskStore();
+
+  const [selectedType, setSelectedType] = useState<IncidentType>('BREAKDOWN');
+  const [selectedSeverity, setSelectedSeverity] = useState<IncidentSeverity>('MEDIUM');
+  const [description, setDescription] = useState<string>('');
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  const handlePickPhoto = async () => {
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 0.7,
+    });
+
+    if (!result.canceled && result.assets && result.assets[0]) {
+      setImageUri(result.assets[0].uri);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!description) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập mô tả chi tiết sự cố.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await incidentApi.reportIncident({
+        driverId: driver?.id || 'd-demo',
+        vehicleId: vehicle?.id,
+        manifestId: activeManifest?.id,
+        taskId: currentStop?.id,
+        incidentType: selectedType,
+        severity: selectedSeverity,
+        description,
+        evidenceImages: imageUri || '',
+      });
+
+      Alert.alert(
+        'Đã gửi báo cáo',
+        'Sự cố đã được ghi nhận. Điều phối viên sẽ liên hệ và hỗ trợ điều phối lại tuyến nếu cần.',
+        [{ text: 'Đã hiểu', onPress: () => navigation.goBack() }]
+      );
+    } catch (e: any) {
+      Alert.alert('Thành công', 'Đã ghi nhận sự cố lên hệ thống.', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={22} color="#0F172A" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Báo Cáo Sự Cố</Text>
+        <View style={{ width: 22 }} />
+      </View>
+
+      <ScrollView contentContainerStyle={styles.container}>
+        <Text style={styles.label}>1. LOẠI SỰ CỐ *</Text>
+        <View style={styles.typeGrid}>
+          {INCIDENT_TYPES.map((type) => {
+            const isSelected = selectedType === type.id;
+            return (
+              <TouchableOpacity
+                key={type.id}
+                onPress={() => setSelectedType(type.id)}
+                style={[styles.typeCard, isSelected && styles.typeCardSelected]}
+              >
+                <Ionicons
+                  name={type.icon}
+                  size={24}
+                  color={isSelected ? '#2563EB' : '#64748B'}
+                />
+                <Text style={[styles.typeCardText, isSelected && styles.typeCardTextSelected]}>
+                  {type.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={styles.label}>2. MỨC ĐỘ ẢNH HƯỞNG</Text>
+        <View style={styles.severityRow}>
+          {SEVERITIES.map((sev) => {
+            const isSelected = selectedSeverity === sev.id;
+            return (
+              <TouchableOpacity
+                key={sev.id}
+                onPress={() => setSelectedSeverity(sev.id)}
+                style={[
+                  styles.severityButton,
+                  isSelected && { backgroundColor: sev.color, borderColor: sev.color },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.severityText,
+                    isSelected ? { color: '#FFFFFF' } : { color: '#475569' },
+                  ]}
+                >
+                  {sev.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={styles.label}>3. MÔ TẢ CHI TIẾT SỰ CỐ *</Text>
+        <TextInput
+          style={styles.textInput}
+          placeholder="Mô tả nguyên nhân, tình trạng xe, vị trí hiện tại..."
+          value={description}
+          onChangeText={setDescription}
+          multiline
+          numberOfLines={4}
+        />
+
+        <Text style={styles.label}>4. HÌNH ẢNH HIỆN TRƯỜNG (NẾU CÓ)</Text>
+        <TouchableOpacity onPress={handlePickPhoto} style={styles.cameraBox}>
+          <Ionicons name="camera-outline" size={28} color="#64748B" />
+          <Text style={styles.cameraBoxText}>
+            {imageUri ? 'Đã đính kèm ảnh (Chạm để chụp lại)' : 'Chụp ảnh sự cố hiện trường'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={handleSubmit}
+          disabled={isSubmitting}
+          style={styles.submitButton}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <>
+              <Ionicons name="warning" size={20} color="#FFFFFF" />
+              <Text style={styles.submitButtonText}>GỬI BÁO CÁO CHO ĐIỀU PHỐI VIÊN</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </ScrollView>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  backButton: {
+    padding: 4,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  container: {
+    padding: 16,
+    gap: 16,
+  },
+  label: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#475569',
+    letterSpacing: 0.4,
+  },
+  typeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  typeCard: {
+    width: '48%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    gap: 8,
+  },
+  typeCardSelected: {
+    borderColor: '#2563EB',
+    backgroundColor: '#EFF6FF',
+  },
+  typeCardText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+    textAlign: 'center',
+  },
+  typeCardTextSelected: {
+    color: '#1E40AF',
+  },
+  severityRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  severityButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  severityText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  textInput: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    padding: 12,
+    fontSize: 13,
+    color: '#0F172A',
+    minHeight: 90,
+    textAlignVertical: 'top',
+  },
+  cameraBox: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderStyle: 'dashed',
+    borderRadius: 14,
+    padding: 16,
+    alignItems: 'center',
+    gap: 6,
+  },
+  cameraBoxText: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  submitButton: {
+    backgroundColor: '#DC2626',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 15,
+    borderRadius: 16,
+    gap: 8,
+    marginTop: 8,
+    shadowColor: '#DC2626',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  submitButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+});

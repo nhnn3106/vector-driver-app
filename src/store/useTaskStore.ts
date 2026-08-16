@@ -1,64 +1,87 @@
 import { create } from 'zustand';
-import { api } from '../lib/api';
-
-export interface Task {
-  id: number;
-  orderId: number;
-  driverId: number;
-  status: string; // e.g. PENDING, IN_TRANSIT, DELIVERED
-  manifestId?: number;
-}
+import { Manifest, ManifestStop } from '../types';
+import { manifestApi } from '../api/manifestApi';
 
 interface TaskState {
-  tasks: Task[];
-  activeTask: Task | null;
-  driverStatus: string; // ONLINE, OFFLINE
+  manifests: Manifest[];
+  activeManifest: Manifest | null;
+  currentStop: ManifestStop | null;
   isLoading: boolean;
-  fetchTasks: () => Promise<void>;
-  updateTaskStatus: (taskId: number, status: string) => Promise<void>;
-  toggleDriverStatus: (driverId: number, status: string) => Promise<void>;
+  error: string | null;
+
+  fetchDriverManifests: (driverId?: string) => Promise<void>;
+  setActiveManifest: (manifest: Manifest | null) => void;
+  updateStopStatus: (
+    stopId: string,
+    status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED',
+    notes?: string
+  ) => Promise<void>;
 }
 
 export const useTaskStore = create<TaskState>((set, get) => ({
-  tasks: [],
-  activeTask: null,
-  driverStatus: 'OFFLINE',
+  manifests: [],
+  activeManifest: null,
+  currentStop: null,
   isLoading: false,
+  error: null,
 
-  fetchTasks: async () => {
-    set({ isLoading: true });
+  fetchDriverManifests: async (driverId?: string) => {
+    set({ isLoading: true, error: null });
     try {
-      // API Gateway routes /api/v1/tasks to Fleet service
-      const res = await api.get('/api/v1/tasks');
-      const tasks: Task[] = res.data;
-      
-      const active = tasks.find(t => t.status === 'IN_TRANSIT' || t.status === 'PENDING') || null;
-      set({ tasks, activeTask: active, isLoading: false });
-    } catch (error) {
-      console.log('Fetch tasks failed:', error);
+      const allManifests = await manifestApi.getManifests();
+      const list = driverId ? allManifests.filter((m) => m.driverId === driverId || !m.driverId) : allManifests;
+
+      // Find first active/assigned manifest
+      const active = list.find((m) => m.status === 'ASSIGNED' || m.status === 'IN_PROGRESS') || list[0] || null;
+
+      let currentStop: ManifestStop | null = null;
+      if (active && active.stops) {
+        const sorted = [...active.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+        currentStop = sorted.find((s) => s.status === 'PENDING' || s.status === 'IN_PROGRESS') || sorted[sorted.length - 1] || null;
+      }
+
+      set({
+        manifests: list,
+        activeManifest: active,
+        currentStop,
+      });
+    } catch (e: any) {
+      set({ error: e.message || 'Lỗi tải danh sách chuyến hàng' });
+    } finally {
       set({ isLoading: false });
     }
   },
 
-  updateTaskStatus: async (taskId, status) => {
-    set({ isLoading: true });
-    try {
-      await api.patch(`/api/v1/tasks/${taskId}/status`, { status });
-      await get().fetchTasks(); // Refresh tasks
-    } catch (error) {
-      console.log('Update task status failed:', error);
-      set({ isLoading: false });
+  setActiveManifest: (manifest) => {
+    let currentStop: ManifestStop | null = null;
+    if (manifest && manifest.stops) {
+      const sorted = [...manifest.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+      currentStop = sorted.find((s) => s.status === 'PENDING' || s.status === 'IN_PROGRESS') || sorted[sorted.length - 1] || null;
     }
+    set({ activeManifest: manifest, currentStop });
   },
 
-  toggleDriverStatus: async (driverId, status) => {
-    set({ isLoading: true });
-    try {
-      await api.patch(`/api/v1/drivers/${driverId}/status`, { status });
-      set({ driverStatus: status, isLoading: false });
-    } catch (error) {
-      console.log('Toggle driver status failed:', error);
-      set({ isLoading: false });
+  updateStopStatus: async (stopId, status, notes) => {
+    await manifestApi.updateStopStatus(stopId, status, notes);
+
+    const active = get().activeManifest;
+    if (active && active.stops) {
+      const updatedStops = active.stops.map((s) => (s.id === stopId ? { ...s, status } : s));
+      const sorted = [...updatedStops].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+      const nextStop = sorted.find((s) => s.status === 'PENDING' || s.status === 'IN_PROGRESS') || null;
+
+      // Check if all stops completed
+      const allDone = updatedStops.every((s) => s.status === 'COMPLETED' || s.status === 'FAILED');
+      const updatedManifest: Manifest = {
+        ...active,
+        status: allDone ? 'COMPLETED' : 'IN_PROGRESS',
+        stops: updatedStops,
+      };
+
+      set({
+        activeManifest: updatedManifest,
+        currentStop: nextStop,
+      });
     }
   },
 }));

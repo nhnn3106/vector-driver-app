@@ -1,0 +1,33 @@
+import axios from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { API_CONFIG } from './config';
+
+export const apiClient = axios.create({
+  baseURL: API_CONFIG.GATEWAY_URL,
+  timeout: 15000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+apiClient.interceptors.request.use(async (config) => {
+  try {
+    const token = await AsyncStorage.getItem('driver_token');
+    if (token && config.headers) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch (error) {
+    console.warn('[apiClient] Error reading token:', error);
+  }
+  return config;
+});
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      console.warn('[apiClient] Unauthorized 401 response');
+    }
+    return Promise.reject(error);
+  }
+);

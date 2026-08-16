@@ -1,0 +1,367 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  SafeAreaView,
+  TouchableOpacity,
+  Linking,
+  Alert,
+  Platform,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useTaskStore } from '../../store/useTaskStore';
+import { ManifestStop } from '../../types';
+
+export const StopDetailScreen = ({ route, navigation }: any) => {
+  const { stop } = route.params as { stop: ManifestStop };
+  const updateStopStatus = useTaskStore((state) => state.updateStopStatus);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const isPickup = stop.stopType === 'PICKUP';
+  const isCompleted = stop.status === 'COMPLETED';
+
+  // Open Google Maps / Apple Maps Navigation
+  const handleOpenMaps = () => {
+    if (stop.lat && stop.lng) {
+      const scheme = Platform.select({ ios: 'maps:0,0?q=', android: 'geo:0,0?q=' });
+      const latLng = `${stop.lat},${stop.lng}`;
+      const label = encodeURIComponent(stop.address || 'Điểm giao nhận');
+      const url = Platform.select({
+        ios: `${scheme}${label}@${latLng}`,
+        android: `${scheme}${latLng}(${label})`,
+      });
+
+      if (url) {
+        Linking.openURL(url).catch(() => {
+          Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${latLng}`);
+        });
+      }
+    } else if (stop.address) {
+      Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.address)}`);
+    } else {
+      Alert.alert('Thông báo', 'Điểm dừng chưa có tọa độ hợp lệ.');
+    }
+  };
+
+  const handleCall = () => {
+    const phone = stop.customerPhone || '0901234567';
+    Linking.openURL(`tel:${phone}`);
+  };
+
+  const handleCompletePickup = async () => {
+    setIsLoading(true);
+    try {
+      await updateStopStatus(stop.id, 'COMPLETED', 'Đã lấy hàng từ người gửi.');
+      Alert.alert('Thành công', 'Đã hoàn tất chặng Lấy Hàng!', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
+    } catch (e: any) {
+      Alert.alert('Lỗi', e.message || 'Không thể cập nhật trạng thái.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleProceedToPOD = () => {
+    navigation.navigate('ProofOfDelivery', { stop });
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={22} color="#0F172A" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Chi Tiết Điểm Dừng #{stop.sequenceOrder}</Text>
+        <View style={{ width: 22 }} />
+      </View>
+
+      <ScrollView contentContainerStyle={styles.container}>
+        {/* Main Badge Card */}
+        <View style={[styles.mainCard, isPickup ? styles.mainCardPickup : styles.mainCardDelivery]}>
+          <View style={styles.badgeRow}>
+            <View
+              style={[
+                styles.typeBadge,
+                isPickup ? { backgroundColor: '#10B981' } : { backgroundColor: '#F97316' },
+              ]}
+            >
+              <Text style={styles.typeBadgeText}>
+                {isPickup ? '📦 ĐIỂM LẤY HÀNG (PICKUP)' : '🏠 ĐIỂM GIAO HÀNG (DELIVERY)'}
+              </Text>
+            </View>
+            <Text style={styles.sequenceTag}>Thứ tự: Stop #{stop.sequenceOrder}</Text>
+          </View>
+
+          {stop.orderCode && (
+            <Text style={styles.orderCodeText}>Mã vận đơn: {stop.orderCode}</Text>
+          )}
+
+          <Text style={styles.addressText}>{stop.address || 'Không có địa chỉ cụ thể'}</Text>
+
+          {/* Map Navigate Button */}
+          <TouchableOpacity activeOpacity={0.85} onPress={handleOpenMaps} style={styles.navButton}>
+            <Ionicons name="navigate" size={18} color="#2563EB" />
+            <Text style={styles.navButtonText}>Mở Bản Đồ Chỉ Đường (GPS Navigation)</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Contact Info Card */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>THÔNG TIN LIÊN HỆ</Text>
+          <View style={styles.contactRow}>
+            <View style={styles.avatar}>
+              <Ionicons name="person" size={20} color="#64748B" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.contactName}>
+                {stop.customerName || (isPickup ? 'Người Gửi Hàng' : 'Người Nhận Hàng')}
+              </Text>
+              <Text style={styles.contactPhone}>{stop.customerPhone || '0901 234 567'}</Text>
+            </View>
+            <TouchableOpacity onPress={handleCall} style={styles.callButton}>
+              <Ionicons name="call" size={18} color="#10B981" />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Action Buttons */}
+        <View style={styles.actionsContainer}>
+          {isCompleted ? (
+            <View style={styles.completedBanner}>
+              <Ionicons name="checkmark-circle" size={24} color="#10B981" />
+              <Text style={styles.completedBannerText}>Chặng này đã được hoàn thành!</Text>
+            </View>
+          ) : isPickup ? (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleCompletePickup}
+              disabled={isLoading}
+              style={styles.primaryActionButton}
+            >
+              <Ionicons name="cube-sharp" size={20} color="#FFFFFF" />
+              <Text style={styles.primaryActionText}>XÁC NHẬN ĐÃ LẤY HÀNG (PICKED UP)</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleProceedToPOD}
+              style={styles.primaryActionButton}
+            >
+              <Ionicons name="camera-sharp" size={20} color="#FFFFFF" />
+              <Text style={styles.primaryActionText}>CHỤP ẢNH BẰNG CHỨNG & GIAO HÀNG (POD)</Text>
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => navigation.navigate('ReportIncident', { stop })}
+            style={styles.incidentLinkButton}
+          >
+            <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
+            <Text style={styles.incidentLinkText}>Báo cáo sự cố tại điểm dừng này</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  backButton: {
+    padding: 4,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  container: {
+    padding: 16,
+    gap: 14,
+  },
+  mainCard: {
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  mainCardPickup: {
+    borderLeftWidth: 6,
+    borderLeftColor: '#10B981',
+  },
+  mainCardDelivery: {
+    borderLeftWidth: 6,
+    borderLeftColor: '#F97316',
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  typeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  typeBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  sequenceTag: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  orderCodeText: {
+    fontSize: 12,
+    color: '#475569',
+    marginTop: 8,
+    fontWeight: '600',
+  },
+  addressText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginTop: 6,
+    lineHeight: 22,
+  },
+  navButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#EFF6FF',
+    paddingVertical: 12,
+    borderRadius: 12,
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  navButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#2563EB',
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  sectionTitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.5,
+    marginBottom: 10,
+  },
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  avatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  contactName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  contactPhone: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  callButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  actionsContainer: {
+    marginTop: 8,
+    gap: 10,
+  },
+  primaryActionButton: {
+    backgroundColor: '#2563EB',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 15,
+    borderRadius: 16,
+    gap: 8,
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  primaryActionText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  completedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#ECFDF5',
+    paddingVertical: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  completedBannerText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#065F46',
+  },
+  incidentLinkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+  },
+  incidentLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#DC2626',
+  },
+});

@@ -1,0 +1,78 @@
+import React from 'react';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
+
+import { useAuthStore } from '../store/useAuthStore';
+import { LoginScreen } from '../screens/auth/LoginScreen';
+import { HomeScreen } from '../screens/home/HomeScreen';
+import { ManifestDetailScreen } from '../screens/manifest/ManifestDetailScreen';
+import { StopDetailScreen } from '../screens/manifest/StopDetailScreen';
+import { ProofOfDeliveryScreen } from '../screens/manifest/ProofOfDeliveryScreen';
+import { ReportIncidentScreen } from '../screens/incident/ReportIncidentScreen';
+import { HistoryScreen } from '../screens/history/HistoryScreen';
+import { ProfileScreen } from '../screens/profile/ProfileScreen';
+
+const Tab = createBottomTabNavigator();
+const Stack = createNativeStackNavigator();
+
+function HomeTabs() {
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarActiveTintColor: '#2563EB',
+        tabBarInactiveTintColor: '#94A3B8',
+        tabBarStyle: {
+          height: 60,
+          paddingBottom: 8,
+          paddingTop: 8,
+          backgroundColor: '#FFFFFF',
+          borderTopColor: '#E2E8F0',
+        },
+        tabBarLabelStyle: {
+          fontSize: 10,
+          fontWeight: '700',
+        },
+        tabBarIcon: ({ focused, color, size }) => {
+          let iconName: any = 'home';
+          if (route.name === 'Home') {
+            iconName = focused ? 'home' : 'home-outline';
+          } else if (route.name === 'Manifest') {
+            iconName = focused ? 'map' : 'map-outline';
+          } else if (route.name === 'History') {
+            iconName = focused ? 'time' : 'time-outline';
+          } else if (route.name === 'Profile') {
+            iconName = focused ? 'person' : 'person-outline';
+          }
+          return <Ionicons name={iconName} size={20} color={color} />;
+        },
+      })}
+    >
+      <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Trang Chủ' }} />
+      <Tab.Screen name="Manifest" component={ManifestDetailScreen} options={{ tabBarLabel: 'Lộ Trình' }} />
+      <Tab.Screen name="History" component={HistoryScreen} options={{ tabBarLabel: 'Lịch Sử' }} />
+      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Hồ Sơ' }} />
+    </Tab.Navigator>
+  );
+}
+
+export function AppNavigator() {
+  const token = useAuthStore((state) => state.token);
+
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      {!token ? (
+        <Stack.Screen name="Login" component={LoginScreen} />
+      ) : (
+        <>
+          <Stack.Screen name="HomeTabs" component={HomeTabs} />
+          <Stack.Screen name="ManifestDetail" component={ManifestDetailScreen} />
+          <Stack.Screen name="StopDetail" component={StopDetailScreen} />
+          <Stack.Screen name="ProofOfDelivery" component={ProofOfDeliveryScreen} />
+          <Stack.Screen name="ReportIncident" component={ReportIncidentScreen} />
+        </>
+      )}
+    </Stack.Navigator>
+  );
+}

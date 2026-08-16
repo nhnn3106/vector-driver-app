@@ -1,19 +1,23 @@
+import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { useAuthStore } from '../store/useAuthStore';
+import '../global.css'; // Make sure Tailwind/Nativewind works
 
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
-import '../global.css';
+export default function RootLayout() {
+  const { checkAuth, isLoading } = useAuthStore();
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+  useEffect(() => {
+    checkAuth();
+  }, []);
 
-SplashScreen.preventAutoHideAsync();
+  if (isLoading) {
+    return null; // Or a splash screen
+  }
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
   return (
-    <>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </>
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+    </Stack>
   );
 }

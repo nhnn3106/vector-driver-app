@@ -27,6 +27,13 @@
         {
           "locationAlwaysAndWhenInUsePermission": "Cho phép ứng dụng Vector Driver sử dụng vị trí của bạn để tìm và điều phối các chuyến hàng phù hợp nhất."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép ứng dụng Vector Driver sử dụng thư viện ảnh của bạn để tải lên bằng chứng giao hàng.",
+          "cameraPermission": "Cho phép ứng dụng Vector Driver sử dụng máy ảnh của bạn để chụp bằng chứng giao hàng."
+        }
       ]
     ]
   }

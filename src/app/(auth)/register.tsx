@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { api } from '../../lib/api';
 import { DriverColors, DriverRadii } from '@/constants/driver-theme';
@@ -42,7 +43,8 @@ export default function RegisterScreen() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.title}>Join as Driver</Text>
       
       <View style={styles.field}>
@@ -107,7 +109,8 @@ export default function RegisterScreen() {
           <Text style={styles.link}>Login</Text>
         </TouchableOpacity>
       </View>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

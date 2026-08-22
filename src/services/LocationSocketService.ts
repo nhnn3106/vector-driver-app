@@ -41,12 +41,12 @@ class LocationSocketService {
   }
 
   emitLocation(driverId: string, latitude: number, longitude: number) {
-    if (!this.socket?.connected) {
-      console.warn('Socket not connected. Cannot emit location.');
+    if (!this.socket) {
+      console.warn('Socket not initialized. Cannot emit location.');
       return;
     }
     
-    // console.log(`Emitting location for driver ${driverId}: [${latitude.toFixed(5)}, ${longitude.toFixed(5)}]`);
+    console.log(`Emitting location for driver ${driverId}: [${latitude.toFixed(5)}, ${longitude.toFixed(5)}]`);
     this.socket.emit('updateLocation', {
       driverId,
       latitude,

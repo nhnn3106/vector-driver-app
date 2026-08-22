@@ -1,3 +1,4 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useEffect } from 'react';
 import {
   View,
@@ -5,8 +6,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  RefreshControl,
-  SafeAreaView,
+  RefreshControl
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -44,7 +44,7 @@ export const HomeScreen = ({ navigation }: any) => {
             <View style={styles.vehicleBadge}>
               <Ionicons name="car-sharp" size={14} color="#2563EB" />
               <Text style={styles.vehicleText}>
-                Xe: <strong>{vehicle?.plateNumber || '51K-123.45'}</strong> ({vehicle?.vehicleType || 'Xe tải'})
+                Xe: <Text style={{fontWeight: 'bold'}}>{vehicle?.plateNumber || '51K-123.45'}</Text> ({vehicle?.vehicleType || 'Xe tải'})
               </Text>
             </View>
           </View>

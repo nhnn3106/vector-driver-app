@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { authApi } from '../../api/authApi';
+import { fleetApi } from '../../api/fleetApi';
 
 export const LoginScreen = ({ navigation }: any) => {
   const [phone, setPhone] = useState('0987654321');
@@ -31,55 +32,30 @@ export const LoginScreen = ({ navigation }: any) => {
     try {
       // Authenticate with IAM
       const res = await authApi.login({ phoneOrEmail: phone, password });
+      const token = res.accessToken;
+
+      // Lấy profile driver thực tế
+      const driver = await authApi.getDriverProfile(res.user.id);
       
-      const mockDriver = {
-        id: res.user?.id || 'd-demo-1',
-        userId: res.user?.id || 'u-demo-1',
-        fullName: res.user?.fullName || 'Tài Xế Nguyễn Văn A',
-        phone: res.user?.phone || phone,
-        licenseNumber: 'B2-887766',
-        currentVehicleId: 'v-demo-1',
-        status: 'AVAILABLE' as const,
-      };
+      if (!driver) {
+        Alert.alert('Lỗi', 'Không tìm thấy thông tin tài xế của bạn.');
+        return;
+      }
 
-      const mockVehicle = {
-        id: 'v-demo-1',
-        plateNumber: '51K-999.88',
-        vehicleType: 'TRUCK',
-        maxWeight: 1000,
-        boxLength: 300,
-        boxWidth: 160,
-        boxHeight: 170,
-        currentDriverId: mockDriver.id,
-        status: 'ACTIVE',
-      };
+      // Lấy thông tin xe đang được gán
+      let vehicle = null;
+      if (driver.currentVehicleId) {
+        try {
+          vehicle = await fleetApi.getVehicleById(driver.currentVehicleId);
+        } catch (vErr) {
+          console.warn('Không thể lấy thông tin xe:', vErr);
+        }
+      }
 
-      await login(res.accessToken || 'token_demo_jwt', mockDriver, mockVehicle);
+      await login(token, driver, vehicle);
     } catch (e: any) {
-      // For demo purpose, fallback to mock driver login if backend is offline
-      const mockDriver = {
-        id: 'd-101',
-        userId: 'u-101',
-        fullName: 'Tài Xế Nguyễn Văn Tài',
-        phone: phone,
-        licenseNumber: 'B2-887766',
-        currentVehicleId: 'v-101',
-        status: 'AVAILABLE' as const,
-      };
-
-      const mockVehicle = {
-        id: 'v-101',
-        plateNumber: '51K-123.45',
-        vehicleType: 'TRUCK',
-        maxWeight: 1000,
-        boxLength: 300,
-        boxWidth: 160,
-        boxHeight: 170,
-        currentDriverId: 'd-101',
-        status: 'ACTIVE',
-      };
-
-      await login('demo_token', mockDriver, mockVehicle);
+      console.warn('Đăng nhập thất bại:', e);
+      Alert.alert('Lỗi Đăng Nhập', 'Sai tài khoản, mật khẩu hoặc hệ thống lỗi.');
     } finally {
       setIsLoading(false);
     }

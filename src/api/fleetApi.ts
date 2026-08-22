@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { API_CONFIG } from './config';
+import { API_CONFIG } from '../constants/config';
 import { DriverStatus, Task } from '../types';
 import axios from 'axios';
 
@@ -33,6 +33,17 @@ export const fleetApi = {
       return res.data?.data || res.data;
     } catch (e) {
       const res = await axios.patch(`${API_CONFIG.FLEET_URL}/api/v1/tasks/${taskId}/status`, { status });
+      return res.data?.data || res.data;
+    }
+  },
+
+  // Get vehicle by ID
+  getVehicleById: async (id: string) => {
+    try {
+      const res = await apiClient.get(`/api/v1/vehicles/${id}`);
+      return res.data?.data || res.data;
+    } catch (e) {
+      const res = await axios.get(`${API_CONFIG.FLEET_URL}/api/v1/vehicles/${id}`);
       return res.data?.data || res.data;
     }
   },

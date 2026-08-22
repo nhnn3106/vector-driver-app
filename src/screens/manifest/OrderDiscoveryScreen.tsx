@@ -1,5 +1,11 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useState } from 'react';
-import { View, FlatList, StyleSheet, SafeAreaView, Text } from 'react-native';
+import {
+  View,
+  FlatList,
+  StyleSheet,
+  Text
+} from 'react-native';
 import { DriverColors } from '../../constants/driver-theme';
 import { DiscoveryTab, DemoOrder } from '../../features/order-discovery/types';
 import { OrderTabs } from '../../features/order-discovery/components/OrderTabs';

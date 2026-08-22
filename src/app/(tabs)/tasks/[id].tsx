@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator, Alert } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { DriverColors, DriverRadii, DriverShadow } from '@/constants/driver-theme';
 import { findDemoOrderById } from '@/features/order-discovery/data/demoOrders';
 import { DemoOrderStatus } from '@/features/order-discovery/types';
+import { UploadService } from '@/services/uploadService';
 
 const numberFormatter = new Intl.NumberFormat('vi-VN');
 
@@ -21,6 +23,51 @@ export default function TaskDetailsScreen() {
   const router = useRouter();
   const order = findDemoOrderById(id);
   const [status, setStatus] = useState<DemoOrderStatus>(order?.status ?? 'available');
+  const [isUploading, setIsUploading] = useState(false);
+
+  const handleAction = async () => {
+    const current = statusCopy[status];
+    if (!current.next) return;
+
+    // Yêu cầu chụp ảnh cho "Đã lấy hàng" (accepted -> in-transit) và "Xác nhận đã giao" (in-transit -> delivered)
+    if (status === 'accepted' || status === 'in-transit') {
+      try {
+        const { status: cameraStatus } = await ImagePicker.requestCameraPermissionsAsync();
+        if (cameraStatus !== 'granted') {
+          Alert.alert('Quyền truy cập bị từ chối', 'Ứng dụng cần quyền sử dụng máy ảnh để chụp bằng chứng.');
+          return;
+        }
+
+        const result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.7,
+        });
+
+        if (result.canceled || !result.assets || result.assets.length === 0) {
+          return; // Tài xế huỷ chụp ảnh
+        }
+
+        setIsUploading(true);
+        const imageUri = result.assets[0].uri;
+        const uploadType = status === 'accepted' ? 'pickup' : 'delivery';
+        
+        // Gọi upload service
+        const fileUrl = await UploadService.uploadImage(imageUri, order?.id || 'demo-order', uploadType);
+        
+        console.log(`Evidence uploaded successfully to: ${fileUrl}`);
+        
+        // Cập nhật trạng thái
+        setStatus(current.next);
+      } catch (error) {
+        console.error('Upload error:', error);
+        Alert.alert('Lỗi', 'Không thể tải ảnh lên. Vui lòng thử lại.');
+      } finally {
+        setIsUploading(false);
+      }
+    } else {
+      setStatus(current.next);
+    }
+  };
 
   if (!order) {
     return (
@@ -128,11 +175,15 @@ export default function TaskDetailsScreen() {
       {current.action ? (
         <View style={styles.actionArea}>
           <Pressable
-            onPress={() => current.next && setStatus(current.next)}
-            style={({ pressed }) => [styles.primaryAction, pressed && styles.buttonPressed]}
+            onPress={handleAction}
+            disabled={isUploading}
+            style={({ pressed }) => [styles.primaryAction, pressed && styles.buttonPressed, isUploading && styles.buttonDisabled]}
           >
-            <Text style={styles.primaryActionText}>{current.action}</Text>
-            <Ionicons name="arrow-forward" size={20} color={DriverColors.background} />
+            {isUploading ? (
+              <ActivityIndicator color={DriverColors.background} size="small" style={{ marginRight: 9 }} />
+            ) : null}
+            <Text style={styles.primaryActionText}>{isUploading ? 'Đang xử lý...' : current.action}</Text>
+            {!isUploading && <Ionicons name="arrow-forward" size={20} color={DriverColors.background} />}
           </Pressable>
         </View>
       ) : (
@@ -207,6 +258,7 @@ const styles = StyleSheet.create({
   completedArea: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 20, borderTopWidth: 1, borderTopColor: DriverColors.border, backgroundColor: DriverColors.background },
   completedText: { marginLeft: 8, color: DriverColors.heading, fontSize: 15, fontWeight: '800' },
   buttonPressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
+  buttonDisabled: { opacity: 0.6 },
   notFound: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, backgroundColor: DriverColors.background },
   notFoundIcon: { alignItems: 'center', justifyContent: 'center', width: 90, height: 90, marginBottom: 22, borderRadius: DriverRadii.large, backgroundColor: DriverColors.surface },
   notFoundTitle: { color: DriverColors.heading, fontSize: 22, fontWeight: '800' },

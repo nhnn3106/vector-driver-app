@@ -1,4 +1,4 @@
-import { API_CONFIG } from './config';
+import { API_CONFIG } from '../constants/config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const storageApi = {

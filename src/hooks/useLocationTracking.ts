@@ -43,7 +43,7 @@ export function useLocationTracking() {
         {
           accuracy: Location.Accuracy.High,
           timeInterval: 3000, // Emit every ~3 seconds minimum
-          distanceInterval: 10, // Or when moved 10 meters
+          distanceInterval: 1, // Or when moved 1 meter
         },
         (location) => {
           if (driver?.id) {

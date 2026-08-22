@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { API_CONFIG } from './config';
+import { API_CONFIG } from '../constants/config';
 import axios from 'axios';
 
 export interface DriverLoginRequest {

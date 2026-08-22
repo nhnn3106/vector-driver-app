@@ -1,14 +1,16 @@
 import React, { useEffect } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
+import { authApi } from '../../api/authApi';
+import { fleetApi } from '../../api/fleetApi';
 import { DriverColors, DriverRadii, DriverShadow } from '@/constants/driver-theme';
 
 export default function DashboardScreen() {
-  const { driver, driverStatus, setDriverStatus } = useAuthStore();
+  const { driver, driverStatus, setDriverStatus, setDriver, setVehicle } = useAuthStore();
   const { 
     activeManifest, 
     fetchDriverManifests, 
@@ -23,10 +25,36 @@ export default function DashboardScreen() {
     fetchDriverManifests(driver?.id);
   }, [driver?.id]);
 
+  useEffect(() => {
+    const fetchDriverData = async () => {
+      // @ts-ignore
+      const userId = driver?.userId || driver?.id;
+      if (userId) {
+        try {
+          const profile = await authApi.getDriverProfile(userId);
+          if (profile) {
+            setDriver(profile);
+            if (profile.currentVehicleId) {
+              const vehicleData = await fleetApi.getVehicleById(profile.currentVehicleId);
+              setVehicle(vehicleData);
+            }
+          }
+        } catch (error) {
+          console.warn("Failed to fetch driver data", error);
+        }
+      }
+    };
+    fetchDriverData();
+  }, [driver?.id]);
+
   const isOnline = driverStatus === 'AVAILABLE' || driverStatus === 'BUSY';
 
   const handleToggleStatus = () => {
     if (driver) {
+      if (activeManifest && activeManifest.status !== 'COMPLETED' && activeManifest.status !== 'CANCELLED') {
+        Alert.alert('Lỗi', 'Không thể đổi trạng thái khi đang thực hiện đơn hàng.');
+        return;
+      }
       const newStatus = isOnline ? 'OFFLINE' : 'AVAILABLE';
       setDriverStatus(newStatus);
     }

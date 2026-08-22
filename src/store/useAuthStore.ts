@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Driver, DriverStatus, Vehicle } from '../types';
 import { fleetApi } from '../api/fleetApi';
@@ -20,27 +21,12 @@ interface AuthState {
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
-  token: null,
+  token: 'mock_token_6',
   driver: {
-    id: 'd101',
-    userId: 'u101',
-    fullName: 'Nguyễn Văn Tài (Tài Xế #01)',
-    phone: '0987654321',
-    licenseNumber: 'B2-998877',
-    currentVehicleId: 'v101',
-    status: 'AVAILABLE',
-  },
-  vehicle: {
-    id: 'v101',
-    plateNumber: '51K-888.88',
-    vehicleType: 'TRUCK',
-    maxWeight: 1000,
-    boxLength: 300,
-    boxWidth: 160,
-    boxHeight: 170,
-    currentDriverId: 'd101',
-    status: 'ACTIVE',
-  },
+    id: '40000000-0000-0000-0000-000000000012',
+    userId: '00000000-0000-0000-0000-000000000012',
+  } as any,
+  vehicle: null,
   driverStatus: 'AVAILABLE',
   isLoading: false,
 
@@ -54,6 +40,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setDriverStatus: async (status: DriverStatus) => {
     const driver = get().driver;
+    
+    if (driver?.currentVehicleId && status !== 'BUSY') {
+      // Allow changing status
+    }
+
     set({ driverStatus: status });
     if (driver?.id) {
       try {

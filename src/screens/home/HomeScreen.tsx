@@ -20,7 +20,16 @@ export const HomeScreen = ({ navigation }: any) => {
 
   useEffect(() => {
     fetchDriverManifests(driver?.id);
-  }, [driver]);
+
+    // Polling background refresh to automatically show new tasks
+    const intervalId = setInterval(() => {
+      if (driver?.id && driverStatus === 'AVAILABLE') {
+        fetchDriverManifests(driver?.id, true);
+      }
+    }, 10000);
+
+    return () => clearInterval(intervalId);
+  }, [driver, driverStatus]);
 
   const handleRefresh = () => {
     fetchDriverManifests(driver?.id);
@@ -121,12 +130,12 @@ export const HomeScreen = ({ navigation }: any) => {
                 />
                 <TouchableOpacity
                   activeOpacity={0.85}
-                  onPress={() => navigation.navigate('StopDetail', { stop: currentStop })}
+                  onPress={() => navigation.navigate('Route')}
                   style={styles.actionButton}
                 >
                   <Ionicons name="navigate" size={18} color="#FFFFFF" />
                   <Text style={styles.actionButtonText}>
-                    {currentStop.stopType === 'PICKUP' ? 'TIẾN HÀNH ĐẾN ĐIỂM LẤY HÀNG' : 'TIẾN HÀNH ĐẾN ĐIỂM GIAO HÀNG'}
+                    {currentStop.stopType === 'PICKUP' ? 'BẮT ĐẦU ĐI LẤY HÀNG' : 'BẮT ĐẦU ĐI GIAO HÀNG'}
                   </Text>
                 </TouchableOpacity>
               </View>

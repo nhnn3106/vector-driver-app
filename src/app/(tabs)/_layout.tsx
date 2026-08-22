@@ -8,7 +8,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: DriverColors.primary,
-        headerShown: true,
+        headerShown: true
       }}
     >
       <Tabs.Screen
@@ -18,18 +18,19 @@ export default function TabLayout() {
           tabBarIcon: ({ color }) => <Ionicons name="home" size={24} color={color} />,
         }}
       />
-      <Tabs.Screen
-        name="tasks"
-        options={{
-          title: 'Nhận đơn',
-          tabBarIcon: ({ color }) => <Ionicons name="list" size={24} color={color} />,
-        }}
-      />
+
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
           tabBarIcon: ({ color }) => <Ionicons name="person" size={24} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="route"
+        options={{
+          title: 'Lộ Trình',
+          tabBarIcon: ({ color }) => <Ionicons name="map" size={24} color={color} />,
         }}
       />
       <Tabs.Screen

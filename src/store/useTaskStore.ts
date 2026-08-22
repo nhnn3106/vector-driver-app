@@ -4,12 +4,13 @@ import { manifestApi } from '../api/manifestApi';
 
 interface TaskState {
   manifests: Manifest[];
+  offeredManifests: Manifest[];
   activeManifest: Manifest | null;
   currentStop: ManifestStop | null;
   isLoading: boolean;
   error: string | null;
 
-  fetchDriverManifests: (driverId?: string) => Promise<void>;
+  fetchDriverManifests: (driverId?: string, silent?: boolean) => Promise<void>;
   setActiveManifest: (manifest: Manifest | null) => void;
   updateStopStatus: (
     stopId: string,
@@ -18,23 +19,30 @@ interface TaskState {
   ) => Promise<void>;
   acceptManifest: (id: string) => Promise<void>;
   rejectManifest: (id: string) => Promise<void>;
+  location: { latitude: number; longitude: number; heading?: number } | null;
+  setLocation: (loc: { latitude: number; longitude: number; heading?: number } | null) => void;
 }
 
 export const useTaskStore = create<TaskState>((set, get) => ({
   manifests: [],
+  offeredManifests: [],
   activeManifest: null,
   currentStop: null,
   isLoading: false,
   error: null,
+  location: null,
+  setLocation: (loc) => set({ location: loc }),
 
-  fetchDriverManifests: async (driverId?: string) => {
-    set({ isLoading: true, error: null });
+  fetchDriverManifests: async (driverId?: string, silent: boolean = false) => {
+    if (!silent) set({ isLoading: true, error: null });
     try {
       const allManifests = await manifestApi.getManifests();
       const list = driverId ? allManifests.filter((m) => m.driverId === driverId || !m.driverId) : allManifests;
 
-      // Find first active/assigned/offered manifest
-      const active = list.find((m) => m.status === 'ASSIGNED' || m.status === 'IN_PROGRESS' || m.status === 'OFFERED') || list[0] || null;
+      const offeredList = list.filter((m) => m.status === 'OFFERED');
+      
+      // Find active/assigned manifest
+      const active = list.find((m) => m.status === 'ASSIGNED' || m.status === 'IN_PROGRESS') || null;
 
       let currentStop: ManifestStop | null = null;
       if (active && active.stops) {
@@ -44,13 +52,14 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
       set({
         manifests: list,
+        offeredManifests: offeredList,
         activeManifest: active,
         currentStop,
       });
     } catch (e: any) {
       set({ error: e.message || 'Lỗi tải danh sách chuyến hàng' });
     } finally {
-      set({ isLoading: false });
+      if (!silent) set({ isLoading: false });
     }
   },
 
@@ -91,13 +100,10 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await manifestApi.acceptManifest(id);
-      const { manifests, activeManifest } = get();
-      const updatedManifests = manifests.map(m => m.id === id ? { ...m, status: 'ASSIGNED' } : m);
       
-      set({ 
-        manifests: updatedManifests,
-        activeManifest: activeManifest?.id === id ? { ...activeManifest, status: 'ASSIGNED' } : activeManifest,
-      });
+      // Get the driverId from the first manifest to refetch
+      const driverId = get().manifests[0]?.driverId;
+      await get().fetchDriverManifests(driverId);
     } catch (e: any) {
       set({ error: e.message || 'Lỗi khi nhận chuyến' });
     } finally {
@@ -109,25 +115,10 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await manifestApi.rejectManifest(id);
-      const { manifests, activeManifest } = get();
-      const updatedManifests = manifests.filter(m => m.id !== id); // Remove from list on reject
       
-      let newActive = activeManifest;
-      if (activeManifest?.id === id) {
-        newActive = updatedManifests.find((m) => m.status === 'ASSIGNED' || m.status === 'IN_PROGRESS' || m.status === 'OFFERED') || updatedManifests[0] || null;
-      }
-      
-      let currentStop = null;
-      if (newActive && newActive.stops) {
-        const sorted = [...newActive.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
-        currentStop = sorted.find((s) => s.status === 'PENDING' || s.status === 'IN_PROGRESS') || sorted[sorted.length - 1] || null;
-      }
-
-      set({ 
-        manifests: updatedManifests,
-        activeManifest: newActive,
-        currentStop: currentStop,
-      });
+      // Get the driverId from the first manifest to refetch
+      const driverId = get().manifests[0]?.driverId;
+      await get().fetchDriverManifests(driverId);
     } catch (e: any) {
       set({ error: e.message || 'Lỗi khi từ chối chuyến' });
     } finally {

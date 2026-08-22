@@ -1,35 +1,47 @@
 import { API_CONFIG } from '../constants/config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { useAuthStore } from '../store/useAuthStore';
 
 export const storageApi = {
-  uploadImage: async (uri: string, filename?: string): Promise<string> => {
+  uploadImage: async (uri: string, filename?: string, stopType: 'PICKUP' | 'DELIVERY' = 'DELIVERY'): Promise<string> => {
     try {
-      const formData = new FormData();
+      const driverId = useAuthStore.getState().driver?.id;
       const fileType = uri.endsWith('.png') ? 'image/png' : 'image/jpeg';
-      const name = filename || `pod_${Date.now()}.jpg`;
+      const name = filename || `evidence_${Date.now()}.jpg`;
 
-      // @ts-ignore
-      formData.append('file', {
-        uri,
-        name,
-        type: fileType,
-      });
-
-      const token = await AsyncStorage.getItem('driver_token');
-      const res = await fetch(`${API_CONFIG.STORAGE_URL}/v1/upload`, {
-        method: 'POST',
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: formData,
-      });
-
-      if (!res.ok) {
-        throw new Error(`Upload failed with status ${res.status}`);
+      // 1. Lấy presigned URL từ backend
+      let endpointUrl = `${API_CONFIG.STORAGE_URL}/v1/upload/driver/evidence/${stopType.toLowerCase()}/presigned-url?fileName=${encodeURIComponent(name)}&contentType=${encodeURIComponent(fileType)}`;
+      if (driverId) {
+        endpointUrl += `&driverId=${encodeURIComponent(driverId)}`;
       }
+      
+      const presignedRes = await fetch(endpointUrl);
+      if (!presignedRes.ok) {
+        throw new Error('Failed to get presigned URL');
+      }
+      const { uploadUrl, fileUrl } = await presignedRes.json();
 
-      const data = await res.json();
-      return data.url || data.fileUrl || data.data?.url || uri;
+      // 2. Upload ảnh bằng XHR để đảm bảo tương thích RN
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState === 4) {
+            if (xhr.status === 200 || xhr.status === 204) {
+              resolve();
+            } else {
+              reject(new Error('Failed to upload image to storage, status: ' + xhr.status));
+            }
+          }
+        };
+        xhr.open('PUT', uploadUrl);
+        xhr.setRequestHeader('Content-Type', fileType);
+        
+        const fileUri = Platform.OS === 'ios' ? uri.replace('file://', '') : uri;
+        xhr.send({ uri: fileUri, type: fileType, name } as any);
+      });
+
+      return fileUrl;
     } catch (e: any) {
       console.warn('[storageApi] Upload fallback to local uri:', e.message);
       return uri;

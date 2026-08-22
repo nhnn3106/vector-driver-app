@@ -20,6 +20,7 @@ import { ManifestStop } from '../../types';
 export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const { stop } = route.params as { stop: ManifestStop };
   const updateStopStatus = useTaskStore((state) => state.updateStopStatus);
+  const isPickup = stop.stopType === 'PICKUP';
 
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [recipientNote, setRecipientNote] = useState<string>('');
@@ -65,24 +66,30 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
 
     setIsSubmitting(true);
     try {
-      // 1. Upload POD image to storage service
-      const uploadedUrl = await storageApi.uploadImage(imageUri, `pod_${stop.orderCode || stop.id}.jpg`);
+      // 1. Upload evidence image to storage service
+      const uploadedUrl = await storageApi.uploadImage(imageUri, `evidence_${stop.orderCode || stop.id}.jpg`, stop.stopType);
 
       // 2. Mark stop as COMPLETED
       await updateStopStatus(
         stop.id,
         'COMPLETED',
-        recipientNote || `Đã giao thành công kèm ảnh POD: ${uploadedUrl}`
+        recipientNote || (isPickup ? `Đã lấy hàng kèm ảnh: ${uploadedUrl}` : `Đã giao thành công kèm ảnh POD: ${uploadedUrl}`)
       );
 
-      Alert.alert('Thành công', 'Đã xác nhận giao hàng thành công!', [
+      Alert.alert('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : 'Đã xác nhận giao hàng thành công!', [
         {
-          text: 'Về Trang Chủ',
-          onPress: () => navigation.navigate('HomeTabs', { screen: 'Home' }),
+          text: isPickup ? 'Bắt đầu Lộ Trình' : 'Về Trang Chủ',
+          onPress: () => {
+            if (isPickup) {
+              navigation.navigate('Route');
+            } else {
+              navigation.navigate('HomeTabs', { screen: 'Home' });
+            }
+          },
         },
       ]);
     } catch (e: any) {
-      Alert.alert('Lỗi', e.message || 'Không thể lưu bằng chứng giao hàng.');
+      Alert.alert('Lỗi', e.message || 'Không thể lưu bằng chứng.');
     } finally {
       setIsSubmitting(false);
     }
@@ -94,7 +101,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Bằng Chứng Giao Hàng (POD)</Text>
+        <Text style={styles.headerTitle}>{isPickup ? 'Bằng Chứng Lấy Hàng' : 'Bằng Chứng Giao Hàng (POD)'}</Text>
         <View style={{ width: 22 }} />
       </View>
 
@@ -128,10 +135,10 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         )}
 
         {/* Note / Recipient Input */}
-        <Text style={styles.sectionLabel}>GHI CHÚ KHI BÀN GIAO</Text>
+        <Text style={styles.sectionLabel}>GHI CHÚ (NẾU CÓ)</Text>
         <TextInput
           style={styles.textInput}
-          placeholder="Nhập tên người nhận trực tiếp hoặc ghi chú (nếu có)..."
+          placeholder={isPickup ? "Ghi chú tình trạng hàng hoá khi lấy..." : "Nhập tên người nhận trực tiếp hoặc ghi chú (nếu có)..."}
           value={recipientNote}
           onChangeText={setRecipientNote}
           multiline
@@ -150,7 +157,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
           ) : (
             <>
               <Ionicons name="checkmark-done" size={20} color="#FFFFFF" />
-              <Text style={styles.submitButtonText}>HOÀN TẤT & XÁC NHẬN GIAO HÀNG</Text>
+              <Text style={styles.submitButtonText}>{isPickup ? 'HOÀN TẤT & XÁC NHẬN LẤY HÀNG' : 'HOÀN TẤT & XÁC NHẬN GIAO HÀNG'}</Text>
             </>
           )}
         </TouchableOpacity>

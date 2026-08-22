@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as Location from 'expo-location';
 import { useAuthStore } from '../store/useAuthStore';
 import { locationSocketService } from '../services/LocationSocketService';
+import { useTaskStore } from '../store/useTaskStore';
 
 export function useLocationTracking() {
   const { driver, driverStatus } = useAuthStore();
@@ -46,6 +47,13 @@ export function useLocationTracking() {
           distanceInterval: 1, // Or when moved 1 meter
         },
         (location) => {
+          // Lưu vào global store để RouteScreen lấy được
+          useTaskStore.getState().setLocation({
+            latitude: location.coords.latitude,
+            longitude: location.coords.longitude,
+            heading: location.coords.heading || 0,
+          });
+
           if (driver?.id) {
             locationSocketService.emitLocation(
               driver.id,

@@ -13,6 +13,7 @@ export default function DashboardScreen() {
   const { driver, driverStatus, setDriverStatus, setDriver, setVehicle } = useAuthStore();
   const { 
     activeManifest, 
+    offeredManifests,
     fetchDriverManifests, 
     acceptManifest,
     rejectManifest,
@@ -23,7 +24,17 @@ export default function DashboardScreen() {
 
   useEffect(() => {
     fetchDriverManifests(driver?.id);
-  }, [driver?.id]);
+
+    // Polling background refresh to automatically show new tasks
+    const intervalId = setInterval(() => {
+      const isOnline = driverStatus === 'AVAILABLE' || driverStatus === 'BUSY';
+      if (driver?.id && isOnline) {
+        fetchDriverManifests(driver?.id, true);
+      }
+    }, 10000);
+
+    return () => clearInterval(intervalId);
+  }, [driver?.id, driverStatus]);
 
   useEffect(() => {
     const fetchDriverData = async () => {
@@ -104,9 +115,7 @@ export default function DashboardScreen() {
           <View style={styles.taskCard}>
             <View style={styles.taskHeader}>
               <View>
-                <Text style={styles.assignmentLabel}>
-                  {activeManifest.status === 'OFFERED' ? 'New Assignment Offer' : 'Current Assignment'}
-                </Text>
+                <Text style={styles.assignmentLabel}>Current Assignment</Text>
                 <Text style={styles.orderTitle}>{activeManifest.manifestCode}</Text>
               </View>
               <View style={styles.statusPill}>
@@ -126,32 +135,61 @@ export default function DashboardScreen() {
               </View>
             </View>
 
-            {activeManifest.status === 'OFFERED' ? (
-              <View style={styles.actionRow}>
-                <TouchableOpacity 
-                  style={[styles.actionButton, styles.rejectButton]}
-                  onPress={() => rejectManifest(activeManifest.id)}
-                  disabled={isLoading}
-                >
-                  <Text style={styles.rejectButtonText}>Từ chối</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={[styles.actionButton, styles.acceptButton]}
-                  onPress={() => acceptManifest(activeManifest.id)}
-                  disabled={isLoading}
-                >
-                  {isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.acceptButtonText}>Nhận đơn</Text>}
-                </TouchableOpacity>
+            <TouchableOpacity 
+              style={styles.detailsButton}
+              onPress={() => router.push(`/(tabs)/tasks/${activeManifest.id}` as any)}
+            >
+              <Text style={styles.detailsButtonText}>Xem chi tiết</Text>
+              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Offered Task Cards */}
+        {offeredManifests && offeredManifests.length > 0 && isOnline && (
+          <View>
+            {offeredManifests.map((manifest) => (
+              <View key={manifest.id} style={styles.taskCard}>
+                <View style={styles.taskHeader}>
+                  <View>
+                    <Text style={styles.assignmentLabel}>New Assignment Offer</Text>
+                    <Text style={styles.orderTitle}>{manifest.manifestCode}</Text>
+                  </View>
+                  <View style={styles.statusPill}>
+                    <Text style={styles.statusText}>{manifest.status}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.routeSection}>
+                  <View style={styles.routeMarkers}>
+                    <View style={[styles.routeDot, styles.pickupDot]} />
+                    <View style={styles.routeLine} />
+                    <View style={[styles.routeDot, styles.dropoffDot]} />
+                  </View>
+                  <View style={styles.routeAddresses}>
+                    <Text style={styles.pickupAddress} numberOfLines={1}>Warehouse (Pickup)</Text>
+                    <Text style={styles.dropoffAddress} numberOfLines={1}>Customer Address (Dropoff)</Text>
+                  </View>
+                </View>
+
+                <View style={styles.actionRow}>
+                  <TouchableOpacity 
+                    style={[styles.actionButton, styles.rejectButton]}
+                    onPress={() => rejectManifest(manifest.id)}
+                    disabled={isLoading}
+                  >
+                    <Text style={styles.rejectButtonText}>Từ chối</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                    style={[styles.actionButton, styles.acceptButton]}
+                    onPress={() => acceptManifest(manifest.id)}
+                    disabled={isLoading}
+                  >
+                    {isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.acceptButtonText}>Nhận đơn</Text>}
+                  </TouchableOpacity>
+                </View>
               </View>
-            ) : (
-              <TouchableOpacity 
-                style={styles.detailsButton}
-                onPress={() => router.push(`/(tabs)/tasks/${activeManifest.id}` as any)}
-              >
-                <Text style={styles.detailsButtonText}>Xem chi tiết</Text>
-                <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-              </TouchableOpacity>
-            )}
+            ))}
           </View>
         )}
 

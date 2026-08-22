@@ -17,10 +17,19 @@ import { ManifestStop } from '../../types';
 export const StopDetailScreen = ({ route, navigation }: any) => {
   const { stop } = route.params as { stop: ManifestStop };
   const updateStopStatus = useTaskStore((state) => state.updateStopStatus);
+  const location = useTaskStore((state) => state.location);
   const [isLoading, setIsLoading] = useState(false);
 
   const isPickup = stop.stopType === 'PICKUP';
   const isCompleted = stop.status === 'COMPLETED';
+
+  // Khoảng cách tới điểm đến (mét)
+  const distanceToStop = React.useMemo(() => {
+    if (!location || !stop.lat || !stop.lng) return null;
+    return getDistanceFromLatLonInM(location.latitude, location.longitude, stop.lat, stop.lng);
+  }, [location, stop.lat, stop.lng]);
+
+  const isNearStop = distanceToStop !== null && distanceToStop < 20;
 
   // Open Google Maps / Apple Maps Navigation
   const handleOpenMaps = () => {
@@ -65,6 +74,10 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   };
 
   const handleProceedToPOD = () => {
+    if (!isNearStop) {
+      Alert.alert('Chưa đến nơi', 'Bạn cần ở gần điểm đến (dưới 20m) để thực hiện xác nhận.');
+      return;
+    }
     navigation.navigate('ProofOfDelivery', { stop });
   };
 
@@ -100,6 +113,12 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
           )}
 
           <Text style={styles.addressText}>{stop.address || 'Không có địa chỉ cụ thể'}</Text>
+
+          {distanceToStop !== null && (
+            <Text style={{ marginTop: 8, fontSize: 13, color: '#475569', fontWeight: '600' }}>
+              📍 Cách bạn: {distanceToStop < 1000 ? `${Math.round(distanceToStop)}m` : `${(distanceToStop / 1000).toFixed(1)}km`}
+            </Text>
+          )}
 
           {/* Map Navigate Button */}
           <TouchableOpacity activeOpacity={0.85} onPress={handleOpenMaps} style={styles.navButton}>
@@ -137,21 +156,26 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
           ) : isPickup ? (
             <TouchableOpacity
               activeOpacity={0.85}
-              onPress={handleCompletePickup}
-              disabled={isLoading}
-              style={styles.primaryActionButton}
+              onPress={handleProceedToPOD}
+              style={[styles.primaryActionButton, !isNearStop && styles.actionButtonDisabled]}
+              disabled={!isNearStop}
             >
-              <Ionicons name="cube-sharp" size={20} color="#FFFFFF" />
-              <Text style={styles.primaryActionText}>XÁC NHẬN ĐÃ LẤY HÀNG (PICKED UP)</Text>
+              <Ionicons name={isNearStop ? "camera-sharp" : "lock-closed"} size={20} color="#FFFFFF" />
+              <Text style={styles.primaryActionText}>
+                {isNearStop ? 'CHỤP ẢNH BẰNG CHỨNG & LẤY HÀNG' : 'Ở QUÁ XA ĐỂ NHẬN HÀNG'}
+              </Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleProceedToPOD}
-              style={styles.primaryActionButton}
+              style={[styles.primaryActionButton, !isNearStop && styles.actionButtonDisabled]}
+              disabled={!isNearStop}
             >
-              <Ionicons name="camera-sharp" size={20} color="#FFFFFF" />
-              <Text style={styles.primaryActionText}>CHỤP ẢNH BẰNG CHỨNG & GIAO HÀNG (POD)</Text>
+              <Ionicons name={isNearStop ? "camera-sharp" : "lock-closed"} size={20} color="#FFFFFF" />
+              <Text style={styles.primaryActionText}>
+                {isNearStop ? 'CHỤP ẢNH BẰNG CHỨNG & GIAO HÀNG (POD)' : 'Ở QUÁ XA ĐỂ GIAO HÀNG'}
+              </Text>
             </TouchableOpacity>
           )}
 
@@ -167,6 +191,18 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
       </ScrollView>
     </SafeAreaView>
   );
+};
+
+const getDistanceFromLatLonInM = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const R = 6371000; // Bán kính trái đất tính bằng mét
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
 };
 
 const styles = StyleSheet.create({
@@ -364,4 +400,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#DC2626',
   },
+  actionButtonDisabled: {
+    backgroundColor: '#94A3B8',
+    shadowOpacity: 0,
+    elevation: 0,
+  }
 });

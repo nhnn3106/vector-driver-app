@@ -16,6 +16,8 @@ interface TaskState {
     status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED',
     notes?: string
   ) => Promise<void>;
+  acceptManifest: (id: string) => Promise<void>;
+  rejectManifest: (id: string) => Promise<void>;
 }
 
 export const useTaskStore = create<TaskState>((set, get) => ({
@@ -31,8 +33,8 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       const allManifests = await manifestApi.getManifests();
       const list = driverId ? allManifests.filter((m) => m.driverId === driverId || !m.driverId) : allManifests;
 
-      // Find first active/assigned manifest
-      const active = list.find((m) => m.status === 'ASSIGNED' || m.status === 'IN_PROGRESS') || list[0] || null;
+      // Find first active/assigned/offered manifest
+      const active = list.find((m) => m.status === 'ASSIGNED' || m.status === 'IN_PROGRESS' || m.status === 'OFFERED') || list[0] || null;
 
       let currentStop: ManifestStop | null = null;
       if (active && active.stops) {
@@ -82,6 +84,54 @@ export const useTaskStore = create<TaskState>((set, get) => ({
         activeManifest: updatedManifest,
         currentStop: nextStop,
       });
+    }
+  },
+
+  acceptManifest: async (id: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      await manifestApi.acceptManifest(id);
+      const { manifests, activeManifest } = get();
+      const updatedManifests = manifests.map(m => m.id === id ? { ...m, status: 'ASSIGNED' } : m);
+      
+      set({ 
+        manifests: updatedManifests,
+        activeManifest: activeManifest?.id === id ? { ...activeManifest, status: 'ASSIGNED' } : activeManifest,
+      });
+    } catch (e: any) {
+      set({ error: e.message || 'Lỗi khi nhận chuyến' });
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  rejectManifest: async (id: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      await manifestApi.rejectManifest(id);
+      const { manifests, activeManifest } = get();
+      const updatedManifests = manifests.filter(m => m.id !== id); // Remove from list on reject
+      
+      let newActive = activeManifest;
+      if (activeManifest?.id === id) {
+        newActive = updatedManifests.find((m) => m.status === 'ASSIGNED' || m.status === 'IN_PROGRESS' || m.status === 'OFFERED') || updatedManifests[0] || null;
+      }
+      
+      let currentStop = null;
+      if (newActive && newActive.stops) {
+        const sorted = [...newActive.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+        currentStop = sorted.find((s) => s.status === 'PENDING' || s.status === 'IN_PROGRESS') || sorted[sorted.length - 1] || null;
+      }
+
+      set({ 
+        manifests: updatedManifests,
+        activeManifest: newActive,
+        currentStop: currentStop,
+      });
+    } catch (e: any) {
+      set({ error: e.message || 'Lỗi khi từ chối chuyến' });
+    } finally {
+      set({ isLoading: false });
     }
   },
 }));

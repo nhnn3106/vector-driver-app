@@ -1,43 +1,36 @@
 import React, { useEffect } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
-import { MetricCard } from '../../components/MetricCard';
 import { DriverColors, DriverRadii, DriverShadow } from '@/constants/driver-theme';
 
 export default function DashboardScreen() {
-  const { user } = useAuthStore();
+  const { driver, driverStatus, setDriverStatus } = useAuthStore();
   const { 
-    driverStatus, 
-    toggleDriverStatus, 
-    activeTask, 
-    fetchTasks, 
+    activeManifest, 
+    fetchDriverManifests, 
+    acceptManifest,
+    rejectManifest,
     isLoading 
   } = useTaskStore();
   
   const router = useRouter();
 
-  // Basic mock metrics
-  const mockMetrics = {
-    earnings: '$145.50',
-    deliveries: '8',
-    rating: '4.9',
-  };
-
   useEffect(() => {
-    fetchTasks();
-  }, []);
+    fetchDriverManifests(driver?.id);
+  }, [driver?.id]);
+
+  const isOnline = driverStatus === 'AVAILABLE' || driverStatus === 'BUSY';
 
   const handleToggleStatus = () => {
-    if (user) {
-      const newStatus = driverStatus === 'ONLINE' ? 'OFFLINE' : 'ONLINE';
-      toggleDriverStatus(user.id, newStatus);
+    if (driver) {
+      const newStatus = isOnline ? 'OFFLINE' : 'AVAILABLE';
+      setDriverStatus(newStatus);
     }
   };
-
-  const isOnline = driverStatus === 'ONLINE';
 
   return (
     <View style={styles.screen}>
@@ -57,43 +50,39 @@ export default function DashboardScreen() {
         )}
       </View>
 
-      <View style={styles.header}>
+      <SafeAreaView edges={['top']} style={styles.header}>
         <View style={styles.headerRow}>
           <View style={styles.driverInfo}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>
-                {user?.fullName?.charAt(0) || 'D'}
+                {driver?.fullName?.charAt(0) || 'D'}
               </Text>
             </View>
             <View>
               <Text style={styles.greeting}>Good morning,</Text>
-              <Text style={styles.driverName}>{user?.fullName || 'Driver'}</Text>
+              <Text style={styles.driverName}>{driver?.fullName || 'Driver'}</Text>
             </View>
           </View>
           <TouchableOpacity style={styles.notificationButton}>
             <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
+      </SafeAreaView>
 
-        <View style={styles.metrics}>
-          <MetricCard title="Earnings" value={mockMetrics.earnings} iconName="cash-outline" iconColor={DriverColors.success} />
-          <MetricCard title="Completed" value={mockMetrics.deliveries} iconName="cube-outline" />
-          <MetricCard title="Rating" value={mockMetrics.rating} iconName="star-outline" iconColor="#F59E0B" />
-        </View>
-      </View>
-
-      <View style={styles.bottomArea}>
+      <SafeAreaView edges={['bottom']} style={styles.bottomArea}>
         
         {/* Active Task Card */}
-        {activeTask && isOnline && (
+        {activeManifest && isOnline && (
           <View style={styles.taskCard}>
             <View style={styles.taskHeader}>
               <View>
-                <Text style={styles.assignmentLabel}>Current Assignment</Text>
-                <Text style={styles.orderTitle}>Order #{activeTask.orderId}</Text>
+                <Text style={styles.assignmentLabel}>
+                  {activeManifest.status === 'OFFERED' ? 'New Assignment Offer' : 'Current Assignment'}
+                </Text>
+                <Text style={styles.orderTitle}>{activeManifest.manifestCode}</Text>
               </View>
               <View style={styles.statusPill}>
-                <Text style={styles.statusText}>{activeTask.status}</Text>
+                <Text style={styles.statusText}>{activeManifest.status}</Text>
               </View>
             </View>
 
@@ -109,13 +98,32 @@ export default function DashboardScreen() {
               </View>
             </View>
 
-            <TouchableOpacity 
-              style={styles.detailsButton}
-              onPress={() => router.push(`/(tabs)/tasks/${activeTask.id}` as any)}
-            >
-              <Text style={styles.detailsButtonText}>View Details</Text>
-              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-            </TouchableOpacity>
+            {activeManifest.status === 'OFFERED' ? (
+              <View style={styles.actionRow}>
+                <TouchableOpacity 
+                  style={[styles.actionButton, styles.rejectButton]}
+                  onPress={() => rejectManifest(activeManifest.id)}
+                  disabled={isLoading}
+                >
+                  <Text style={styles.rejectButtonText}>Từ chối</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.actionButton, styles.acceptButton]}
+                  onPress={() => acceptManifest(activeManifest.id)}
+                  disabled={isLoading}
+                >
+                  {isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.acceptButtonText}>Nhận đơn</Text>}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity 
+                style={styles.detailsButton}
+                onPress={() => router.push(`/(tabs)/tasks/${activeManifest.id}` as any)}
+              >
+                <Text style={styles.detailsButtonText}>Xem chi tiết</Text>
+                <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+              </TouchableOpacity>
+            )}
           </View>
         )}
 
@@ -136,7 +144,7 @@ export default function DashboardScreen() {
             </>
           )}
         </TouchableOpacity>
-      </View>
+      </SafeAreaView>
     </View>
   );
 }
@@ -148,7 +156,7 @@ const styles = StyleSheet.create({
   gridCells: { flexDirection: 'row', flexWrap: 'wrap' },
   gridCell: { width: '25%', height: 128, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' },
   offlineOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
-  header: { position: 'absolute', top: 0, right: 0, left: 0, paddingTop: 56, paddingHorizontal: 16, paddingBottom: 24, backgroundColor: 'rgba(15,23,42,0.72)' },
+  header: { position: 'absolute', top: 0, right: 0, left: 0, paddingTop: 16, paddingHorizontal: 16, paddingBottom: 24, backgroundColor: 'rgba(15,23,42,0.72)' },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
   driverInfo: { flexDirection: 'row', alignItems: 'center' },
   avatar: { width: 48, height: 48, marginRight: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: DriverColors.border, borderRadius: DriverRadii.pill, backgroundColor: DriverColors.background },
@@ -156,8 +164,7 @@ const styles = StyleSheet.create({
   greeting: { color: 'rgba(255,255,255,0.9)', fontSize: 14 },
   driverName: { color: DriverColors.background, fontSize: 20, fontWeight: '700' },
   notificationButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: DriverRadii.pill, backgroundColor: 'rgba(255,255,255,0.2)' },
-  metrics: { flexDirection: 'row' },
-  bottomArea: { position: 'absolute', right: 16, bottom: 24, left: 16 },
+  bottomArea: { position: 'absolute', right: 0, bottom: 0, left: 0, paddingHorizontal: 16, paddingBottom: 24 },
   taskCard: { marginBottom: 16, padding: 20, borderWidth: 1, borderColor: DriverColors.border, borderRadius: DriverRadii.large, backgroundColor: DriverColors.background, ...DriverShadow },
   taskHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 },
   assignmentLabel: { marginBottom: 4, color: DriverColors.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
@@ -179,4 +186,11 @@ const styles = StyleSheet.create({
   onlineButton: { backgroundColor: DriverColors.success },
   offlineButton: { backgroundColor: DriverColors.heading },
   statusButtonText: { marginLeft: 12, color: DriverColors.background, fontSize: 20, fontWeight: '700', letterSpacing: 0.6 },
+  actionRow: { flexDirection: 'row', gap: 12, marginTop: 8 },
+  actionButton: { flex: 1, paddingVertical: 16, borderRadius: DriverRadii.small, alignItems: 'center', justifyContent: 'center' },
+  acceptButton: { backgroundColor: DriverColors.primary },
+  rejectButton: { backgroundColor: 'transparent', borderWidth: 1, borderColor: DriverColors.danger },
+  acceptButtonText: { color: DriverColors.background, fontSize: 16, fontWeight: '700' },
+  rejectButtonText: { color: DriverColors.danger, fontSize: 16, fontWeight: '700' },
 });
+

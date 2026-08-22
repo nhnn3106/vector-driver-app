@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { API_CONFIG } from './config';
+import { API_CONFIG } from '../constants/config';
 import { Manifest, ManifestStop } from '../types';
 import axios from 'axios';
 
@@ -43,6 +43,28 @@ export const manifestApi = {
       return res.data;
     } catch (e) {
       return { success: true, status };
+    }
+  },
+
+  // Accept manifest
+  acceptManifest: async (id: string): Promise<Manifest> => {
+    try {
+      const res = await apiClient.post(`/api/v1/manifests/${id}/accept`);
+      return res.data?.data || res.data;
+    } catch (e) {
+      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/manifests/${id}/accept`);
+      return res.data?.data || res.data;
+    }
+  },
+
+  // Reject manifest
+  rejectManifest: async (id: string): Promise<Manifest> => {
+    try {
+      const res = await apiClient.post(`/api/v1/manifests/${id}/reject`);
+      return res.data?.data || res.data;
+    } catch (e) {
+      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/manifests/${id}/reject`);
+      return res.data?.data || res.data;
     }
   },
 };

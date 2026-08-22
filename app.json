@@ -20,6 +20,14 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Cho phép ứng dụng Vector Driver sử dụng vị trí của bạn để tìm và điều phối các chuyến hàng phù hợp nhất."
+        }
+      ]
+    ]
   }
 }

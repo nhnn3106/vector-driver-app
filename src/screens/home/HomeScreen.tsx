@@ -11,7 +11,6 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
-import { locationService } from '../../services/locationService';
 import { StatusToggle } from '../../components/StatusToggle';
 import { StopCard } from '../../components/StopCard';
 
@@ -22,19 +21,6 @@ export const HomeScreen = ({ navigation }: any) => {
   useEffect(() => {
     fetchDriverManifests(driver?.id);
   }, [driver]);
-
-  // Start / Stop GPS location streaming based on status
-  useEffect(() => {
-    if (driverStatus === 'AVAILABLE' && driver?.id) {
-      locationService.startLocationTracking(driver.id, vehicle?.id);
-    } else {
-      locationService.stopLocationTracking();
-    }
-
-    return () => {
-      locationService.stopLocationTracking();
-    };
-  }, [driverStatus, driver, vehicle]);
 
   const handleRefresh = () => {
     fetchDriverManifests(driver?.id);

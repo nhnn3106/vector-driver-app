@@ -28,10 +28,10 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start --port 8090",
-    "android": "expo start --android --port 8090",
-    "ios": "expo start --ios --port 8090",
-    "web": "expo start --web --port 8090"
+    "start": "expo start --port 9090",
+    "android": "expo start --android --port 9090",
+    "ios": "expo start --ios --port 9090",
+    "web": "expo start --web --port 9090"
   },
   "private": true
 }

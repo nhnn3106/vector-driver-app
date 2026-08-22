@@ -4,9 +4,12 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuthStore } from '../store/useAuthStore';
+import { useLocationTracking } from '../hooks/useLocationTracking';
+import { OrderAlertListener } from '../components/OrderAlertListener';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { ManifestDetailScreen } from '../screens/manifest/ManifestDetailScreen';
+import { OrderDiscoveryScreen } from '../screens/manifest/OrderDiscoveryScreen';
 import { StopDetailScreen } from '../screens/manifest/StopDetailScreen';
 import { ProofOfDeliveryScreen } from '../screens/manifest/ProofOfDeliveryScreen';
 import { ReportIncidentScreen } from '../screens/incident/ReportIncidentScreen';
@@ -38,6 +41,8 @@ function HomeTabs() {
           let iconName: any = 'home';
           if (route.name === 'Home') {
             iconName = focused ? 'home' : 'home-outline';
+          } else if (route.name === 'Discovery') {
+            iconName = focused ? 'list' : 'list-outline';
           } else if (route.name === 'Manifest') {
             iconName = focused ? 'map' : 'map-outline';
           } else if (route.name === 'History') {
@@ -50,6 +55,7 @@ function HomeTabs() {
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Trang Chủ' }} />
+      <Tab.Screen name="Discovery" component={OrderDiscoveryScreen} options={{ tabBarLabel: 'Nhận Đơn' }} />
       <Tab.Screen name="Manifest" component={ManifestDetailScreen} options={{ tabBarLabel: 'Lộ Trình' }} />
       <Tab.Screen name="History" component={HistoryScreen} options={{ tabBarLabel: 'Lịch Sử' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Hồ Sơ' }} />
@@ -59,8 +65,12 @@ function HomeTabs() {
 
 export function AppNavigator() {
   const token = useAuthStore((state) => state.token);
+  
+  // Kích hoạt theo dõi vị trí toàn cục khi có token
+  useLocationTracking();
 
   return (
+    <>
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       {!token ? (
         <Stack.Screen name="Login" component={LoginScreen} />
@@ -74,5 +84,7 @@ export function AppNavigator() {
         </>
       )}
     </Stack.Navigator>
+    {token && <OrderAlertListener />}
+    </>
   );
 }

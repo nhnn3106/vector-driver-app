@@ -1,0 +1,243 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
+import React from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Alert
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useAuthStore } from '../../store/useAuthStore';
+
+export const ProfileScreen = ({ navigation }: any) => {
+  const { driver, vehicle, logout } = useAuthStore();
+
+  const handleLogout = () => {
+    Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn kết thúc ca làm việc và đăng xuất?', [
+      { text: 'Hủy', style: 'cancel' },
+      {
+        text: 'Đăng Xuất',
+        style: 'destructive',
+        onPress: async () => {
+          await logout();
+        },
+      },
+    ]);
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView contentContainerStyle={styles.container}>
+        {/* Profile Card */}
+        <View style={styles.profileCard}>
+          <View style={styles.avatar}>
+            <Ionicons name="person" size={40} color="#2563EB" />
+          </View>
+          <Text style={styles.name}>{driver?.fullName || 'Tài Xế Nguyễn Văn Tài'}</Text>
+          <Text style={styles.phone}>{driver?.phone || '0987 654 321'}</Text>
+
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>BẰNG LÁI: {driver?.licenseNumber || 'B2-998877'}</Text>
+          </View>
+        </View>
+
+        {/* Assigned Vehicle Info */}
+        <Text style={styles.sectionTitle}>PHƯƠNG TIỆN ĐƯỢC GÁN</Text>
+        <View style={styles.card}>
+          <View style={styles.vehicleRow}>
+            <Ionicons name="car-sport-sharp" size={28} color="#2563EB" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.plateNumber}>{vehicle?.plateNumber || '51K-888.88'}</Text>
+              <Text style={styles.vehicleType}>Loại xe: {vehicle?.vehicleType || 'Xe tải 1.5 Tấn'}</Text>
+            </View>
+            <View style={styles.activeTag}>
+              <Text style={styles.activeTagText}>HOẠT ĐỘNG</Text>
+            </View>
+          </View>
+
+          <View style={styles.vehicleSpecs}>
+            <View style={styles.specItem}>
+              <Text style={styles.specLabel}>Tải trọng max</Text>
+              <Text style={styles.specValue}>{vehicle?.maxWeight || 1000} kg</Text>
+            </View>
+            <View style={styles.specItem}>
+              <Text style={styles.specLabel}>Kích thước thùng</Text>
+              <Text style={styles.specValue}>
+                {vehicle?.boxLength || 300}x{vehicle?.boxWidth || 160}x{vehicle?.boxHeight || 170} cm
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* App Info */}
+        <Text style={styles.sectionTitle}>HỆ THỐNG</Text>
+        <View style={styles.card}>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Phiên bản App</Text>
+            <Text style={styles.infoValue}>1.0.0 (Vector Mobile)</Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Máy chủ Dispatcher</Text>
+            <Text style={styles.infoValue}>Online (AI VRP 2.0)</Text>
+          </View>
+        </View>
+
+        {/* Logout Button */}
+        <TouchableOpacity activeOpacity={0.85} onPress={handleLogout} style={styles.logoutButton}>
+          <Ionicons name="log-out-outline" size={20} color="#DC2626" />
+          <Text style={styles.logoutButtonText}>KẾT THÚC CA & ĐĂNG XUẤT</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  container: {
+    padding: 16,
+    gap: 14,
+  },
+  profileCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  avatar: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+    borderWidth: 2,
+    borderColor: '#BFDBFE',
+  },
+  name: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  phone: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  badge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 20,
+    marginTop: 10,
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  sectionTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.5,
+    marginTop: 6,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  vehicleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  plateNumber: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  vehicleType: {
+    fontSize: 12,
+    color: '#64748B',
+  },
+  activeTag: {
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  activeTagText: {
+    color: '#065F46',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  vehicleSpecs: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    marginTop: 12,
+    paddingTop: 10,
+  },
+  specItem: {
+    flex: 1,
+  },
+  specLabel: {
+    fontSize: 10,
+    color: '#94A3B8',
+  },
+  specValue: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+    marginTop: 2,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  infoLabel: {
+    fontSize: 12,
+    color: '#64748B',
+  },
+  infoValue: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#FEE2E2',
+    paddingVertical: 15,
+    borderRadius: 16,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  logoutButtonText: {
+    color: '#DC2626',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+});

@@ -1,10 +1,11 @@
 import { create } from 'zustand';
-import { Manifest, ManifestStop } from '../types';
+import { Manifest, ManifestAddonOffer, ManifestStop } from '../types';
 import { manifestApi } from '../api/manifestApi';
 
 interface TaskState {
   manifests: Manifest[];
   offeredManifests: Manifest[];
+  addonOffer: ManifestAddonOffer | null;
   activeManifest: Manifest | null;
   currentStop: ManifestStop | null;
   isLoading: boolean;
@@ -19,6 +20,10 @@ interface TaskState {
   ) => Promise<void>;
   acceptManifest: (id: string) => Promise<void>;
   rejectManifest: (id: string) => Promise<void>;
+  loadPendingAddonOffer: (driverId: string) => Promise<void>;
+  setAddonOffer: (offer: ManifestAddonOffer | null) => void;
+  acceptAddonOffer: (id: string, driverId: string) => Promise<void>;
+  rejectAddonOffer: (id: string, driverId: string) => Promise<void>;
   location: { latitude: number; longitude: number; heading?: number } | null;
   setLocation: (loc: { latitude: number; longitude: number; heading?: number } | null) => void;
 }
@@ -26,6 +31,7 @@ interface TaskState {
 export const useTaskStore = create<TaskState>((set, get) => ({
   manifests: [],
   offeredManifests: [],
+  addonOffer: null,
   activeManifest: null,
   currentStop: null,
   isLoading: false,
@@ -103,7 +109,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       
       // Get the driverId from the first manifest to refetch
       const driverId = get().manifests[0]?.driverId;
-      await get().fetchDriverManifests(driverId);
+      await get().fetchDriverManifests(driverId || undefined);
     } catch (e: any) {
       set({ error: e.message || 'Lỗi khi nhận chuyến' });
     } finally {
@@ -118,9 +124,48 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       
       // Get the driverId from the first manifest to refetch
       const driverId = get().manifests[0]?.driverId;
-      await get().fetchDriverManifests(driverId);
+      await get().fetchDriverManifests(driverId || undefined);
     } catch (e: any) {
       set({ error: e.message || 'Lỗi khi từ chối chuyến' });
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  loadPendingAddonOffer: async (driverId: string) => {
+    try {
+      const offers = await manifestApi.getPendingAddonOffers(driverId);
+      set({ addonOffer: offers[0] || null });
+    } catch (e: any) {
+      set({ error: e.message || 'Lỗi tải đề xuất ghép đơn' });
+    }
+  },
+
+  setAddonOffer: (offer) => set({ addonOffer: offer }),
+
+  acceptAddonOffer: async (id: string, driverId: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const manifest = await manifestApi.acceptAddonOffer(id, driverId);
+      set({ addonOffer: null });
+      get().setActiveManifest(manifest);
+      await get().fetchDriverManifests(driverId, true);
+    } catch (e: any) {
+      set({ error: e.message || 'Lỗi khi nhận đơn ghép' });
+      throw e;
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  rejectAddonOffer: async (id: string, driverId: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      await manifestApi.rejectAddonOffer(id, driverId);
+      set({ addonOffer: null });
+    } catch (e: any) {
+      set({ error: e.message || 'Lỗi khi từ chối đơn ghép' });
+      throw e;
     } finally {
       set({ isLoading: false });
     }

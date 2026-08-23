@@ -1,76 +1,177 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Modal, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { useAuthStore } from '../store/useAuthStore';
-import { dispatchSocketService } from '../services/DispatchSocketService';
+import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { dispatchApi } from '../api/dispatchApi';
+import { useAuthStore } from '../store/useAuthStore';
+import { useTaskStore } from '../store/useTaskStore';
+import { dispatchSocketService } from '../services/DispatchSocketService';
 
 export function OrderAlertListener() {
-  const { driver, driverStatus } = useAuthStore();
+  const { driver, driverStatus, token } = useAuthStore();
+  const {
+    addonOffer,
+    setAddonOffer,
+    loadPendingAddonOffer,
+    acceptAddonOffer,
+    rejectAddonOffer,
+    fetchDriverManifests,
+  } = useTaskStore();
   const [offeredManifest, setOfferedManifest] = useState<any>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [secondsRemaining, setSecondsRemaining] = useState(0);
 
   useEffect(() => {
-    // Only connect when driver is AVAILABLE
-    if (driver?.id && driverStatus === 'AVAILABLE') {
-      dispatchSocketService.connect(driver.id);
-    } else {
+    if (!driver?.id || driverStatus === 'OFFLINE') {
       dispatchSocketService.disconnect();
+      setAddonOffer(null);
+      return undefined;
     }
 
-    const unsubscribe = dispatchSocketService.onManifestOffered((manifest) => {
+    // A freelancer must stay connected while BUSY; add-on offers are sent to
+    // the driver who already owns an active route.
+    dispatchSocketService.connect(driver.id, token);
+    void loadPendingAddonOffer(driver.id);
+
+    const unsubscribeManifest = dispatchSocketService.onManifestOffered((manifest) => {
       setOfferedManifest(manifest);
+    });
+    const unsubscribeAddon = dispatchSocketService.onManifestAddonOffered((offer) => {
+      setAddonOffer(offer);
+    });
+    const unsubscribeResolved = dispatchSocketService.onManifestAddonResolved(() => {
+      setAddonOffer(null);
+    });
+    const unsubscribeUpdated = dispatchSocketService.onManifestUpdated(() => {
+      void fetchDriverManifests(driver.id, true);
     });
 
     return () => {
-      unsubscribe();
+      unsubscribeManifest();
+      unsubscribeAddon();
+      unsubscribeResolved();
+      unsubscribeUpdated();
       dispatchSocketService.disconnect();
     };
-  }, [driver?.id, driverStatus]);
+  }, [driver?.id, driverStatus, token]);
 
-  const handleAccept = async () => {
-    if (!offeredManifest) return;
+  useEffect(() => {
+    if (!addonOffer) {
+      setSecondsRemaining(0);
+      return undefined;
+    }
+
+    const updateRemaining = () => {
+      const remaining = Math.max(0, Math.ceil((new Date(addonOffer.expiresAt).getTime() - Date.now()) / 1000));
+      setSecondsRemaining(remaining);
+      if (remaining === 0) {
+        setAddonOffer(null);
+      }
+    };
+
+    updateRemaining();
+    const timer = setInterval(updateRemaining, 1000);
+    return () => clearInterval(timer);
+  }, [addonOffer?.id, addonOffer?.expiresAt]);
+
+  const handleAcceptManifest = async () => {
+    if (!offeredManifest || !driver?.id) return;
     setIsProcessing(true);
     try {
       await dispatchApi.acceptManifest(offeredManifest.id);
       setOfferedManifest(null);
-      // Here we might navigate to Manifest Detail or change status
-    } catch (e) {
-      console.error('Accept error', e);
+      await fetchDriverManifests(driver.id, true);
+    } catch (error) {
+      console.error('Accept manifest error', error);
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const handleReject = async () => {
-    if (!offeredManifest) return;
+  const handleRejectManifest = async () => {
+    if (!offeredManifest || !driver?.id) return;
     setIsProcessing(true);
     try {
       await dispatchApi.rejectManifest(offeredManifest.id);
       setOfferedManifest(null);
-    } catch (e) {
-      console.error('Reject error', e);
+      await fetchDriverManifests(driver.id, true);
+    } catch (error) {
+      console.error('Reject manifest error', error);
     } finally {
       setIsProcessing(false);
     }
   };
 
-  if (!offeredManifest) return null;
+  const handleAcceptAddon = async () => {
+    if (!addonOffer || !driver?.id) return;
+    setIsProcessing(true);
+    try {
+      await acceptAddonOffer(addonOffer.id, driver.id);
+    } catch (error) {
+      console.error('Accept add-on error', error);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleRejectAddon = async () => {
+    if (!addonOffer || !driver?.id) return;
+    setIsProcessing(true);
+    try {
+      await rejectAddonOffer(addonOffer.id, driver.id);
+    } catch (error) {
+      console.error('Reject add-on error', error);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const isAddon = !offeredManifest && !!addonOffer;
+  if (!offeredManifest && !addonOffer) return null;
+
+  const newStops = addonOffer?.proposedStops.filter((stop) => addonOffer.newOrderIds.includes(stop.orderId)) || [];
+  const pickupAddress = newStops.find((stop) => stop.type === 'PICKUP')?.address;
+  const deliveryAddress = newStops.find((stop) => stop.type === 'DELIVERY')?.address;
 
   return (
     <Modal visible transparent animationType="slide">
       <View style={styles.overlay}>
         <View style={styles.container}>
-          <Text style={styles.title}>ĐƠN HÀNG MỚI!</Text>
-          <Text style={styles.text}>Mã lộ trình: {offeredManifest.manifestCode}</Text>
-          <Text style={styles.text}>Số lượng đơn: {offeredManifest.totalOrders}</Text>
-          <Text style={styles.text}>Quãng đường: {offeredManifest.totalDistanceKm.toFixed(1)} km</Text>
+          {isAddon ? (
+            <>
+              <Text style={styles.title}>ĐƠN GHÉP MỚI</Text>
+              <Text style={styles.text}>Bạn có {addonOffer?.newOrderIds.length} đơn tiện đường.</Text>
+              {pickupAddress && <Text style={styles.text}>Lấy hàng: {pickupAddress}</Text>}
+              {deliveryAddress && <Text style={styles.text}>Giao hàng: {deliveryAddress}</Text>}
+              <Text style={styles.text}>
+                Thay đổi lộ trình: {addonOffer?.proposedMetrics.additionalDistanceKm >= 0 ? '+' : ''}
+                {addonOffer?.proposedMetrics.additionalDistanceKm.toFixed(1)} km, {addonOffer?.proposedMetrics.additionalMinutes >= 0 ? '+' : ''}
+                {addonOffer?.proposedMetrics.additionalMinutes} phút
+              </Text>
+              <Text style={styles.notice}>Lộ trình hiện tại chỉ được cập nhật sau khi bạn chấp nhận.</Text>
+              <Text style={styles.countdown}>Hết hạn sau: {secondsRemaining}s</Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.title}>ĐƠN HÀNG MỚI!</Text>
+              <Text style={styles.text}>Mã lộ trình: {offeredManifest.manifestCode}</Text>
+              <Text style={styles.text}>Số lượng đơn: {offeredManifest.totalOrders}</Text>
+              <Text style={styles.text}>Quãng đường: {offeredManifest.totalDistanceKm.toFixed(1)} km</Text>
+            </>
+          )}
 
           <View style={styles.buttonRow}>
-            <TouchableOpacity style={[styles.button, styles.btnReject]} onPress={handleReject} disabled={isProcessing}>
-              <Text style={styles.btnText}>Từ chối</Text>
+            <TouchableOpacity
+              style={[styles.button, styles.btnReject]}
+              onPress={isAddon ? handleRejectAddon : handleRejectManifest}
+              disabled={isProcessing}
+            >
+              <Text style={[styles.btnText, styles.rejectText]}>Từ chối</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.button, styles.btnAccept]} onPress={handleAccept} disabled={isProcessing}>
-              {isProcessing ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Nhận đơn</Text>}
+            <TouchableOpacity
+              style={[styles.button, styles.btnAccept]}
+              onPress={isAddon ? handleAcceptAddon : handleAcceptManifest}
+              disabled={isProcessing}
+            >
+              {isProcessing ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Chấp nhận</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -108,6 +209,18 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     color: '#333',
   },
+  notice: {
+    fontSize: 14,
+    color: '#475569',
+    marginTop: 6,
+  },
+  countdown: {
+    fontSize: 16,
+    color: '#DC2626',
+    fontWeight: '700',
+    textAlign: 'center',
+    marginTop: 14,
+  },
   buttonRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -130,5 +243,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: '#fff',
+  },
+  rejectText: {
+    color: '#334155',
   },
 });

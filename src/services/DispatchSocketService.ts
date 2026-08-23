@@ -1,14 +1,19 @@
 import { io, Socket } from 'socket.io-client';
 import { CONFIG } from '../constants/config';
+import { ManifestAddonOffer } from '../types';
 
 type ManifestListener = (manifest: any) => void;
+type AddonOfferListener = (offer: ManifestAddonOffer) => void;
 
 class DispatchSocketService {
   private socket: Socket | null = null;
   private isConnecting: boolean = false;
   private listeners: ManifestListener[] = [];
+  private addonOfferListeners: AddonOfferListener[] = [];
+  private addonOfferResolvedListeners: AddonOfferListener[] = [];
+  private manifestUpdatedListeners: ManifestListener[] = [];
 
-  connect(driverId: string) {
+  connect(driverId: string, token?: string | null) {
     if (this.socket?.connected || this.isConnecting) return;
     
     this.isConnecting = true;
@@ -18,6 +23,7 @@ class DispatchSocketService {
     this.socket = io(CONFIG.DISPATCH_SERVICE_URL, {
       transports: ['websocket'],
       query: { driverId },
+      auth: token ? { token } : undefined,
       reconnectionAttempts: 5,
     });
 
@@ -40,6 +46,22 @@ class DispatchSocketService {
       console.log('Received manifest.offered event!');
       this.listeners.forEach((listener) => listener(manifest));
     });
+
+    this.socket.on('manifest.addon.offered', (offer: ManifestAddonOffer) => {
+      console.log('Received manifest.addon.offered event!');
+      this.addonOfferListeners.forEach((listener) => listener(offer));
+    });
+
+    const handleAddonResolved = (offer: ManifestAddonOffer) => {
+      this.addonOfferResolvedListeners.forEach((listener) => listener(offer));
+    };
+    this.socket.on('manifest.addon.accepted', handleAddonResolved);
+    this.socket.on('manifest.addon.rejected', handleAddonResolved);
+    this.socket.on('manifest.addon.expired', handleAddonResolved);
+
+    this.socket.on('manifest.updated', (manifest) => {
+      this.manifestUpdatedListeners.forEach((listener) => listener(manifest));
+    });
   }
 
   disconnect() {
@@ -54,6 +76,27 @@ class DispatchSocketService {
     this.listeners.push(listener);
     return () => {
       this.listeners = this.listeners.filter((l) => l !== listener);
+    };
+  }
+
+  onManifestAddonOffered(listener: AddonOfferListener) {
+    this.addonOfferListeners.push(listener);
+    return () => {
+      this.addonOfferListeners = this.addonOfferListeners.filter((item) => item !== listener);
+    };
+  }
+
+  onManifestAddonResolved(listener: AddonOfferListener) {
+    this.addonOfferResolvedListeners.push(listener);
+    return () => {
+      this.addonOfferResolvedListeners = this.addonOfferResolvedListeners.filter((item) => item !== listener);
+    };
+  }
+
+  onManifestUpdated(listener: ManifestListener) {
+    this.manifestUpdatedListeners.push(listener);
+    return () => {
+      this.manifestUpdatedListeners = this.manifestUpdatedListeners.filter((item) => item !== listener);
     };
   }
 }

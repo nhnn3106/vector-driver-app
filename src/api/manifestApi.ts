@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import { API_CONFIG } from '../constants/config';
-import { Manifest, ManifestStop } from '../types';
+import { Manifest, ManifestAddonOffer, ManifestStop } from '../types';
 import axios from 'axios';
 
 export const manifestApi = {
@@ -64,6 +64,40 @@ export const manifestApi = {
       return res.data?.data || res.data;
     } catch (e) {
       const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/manifests/${id}/reject`);
+      return res.data?.data || res.data;
+    }
+  },
+
+  getPendingAddonOffers: async (driverId: string): Promise<ManifestAddonOffer[]> => {
+    try {
+      const res = await apiClient.get(`/api/v1/drivers/${driverId}/addon-offers`, {
+        params: { status: 'PENDING' },
+      });
+      return res.data?.data || res.data || [];
+    } catch (e) {
+      const res = await axios.get(`${API_CONFIG.DISPATCHER_URL}/api/v1/drivers/${driverId}/addon-offers`, {
+        params: { status: 'PENDING' },
+      });
+      return res.data?.data || res.data || [];
+    }
+  },
+
+  acceptAddonOffer: async (id: string, driverId: string): Promise<Manifest> => {
+    try {
+      const res = await apiClient.post(`/api/v1/addon-offers/${id}/accept`, { driverId });
+      return res.data?.data || res.data;
+    } catch (e) {
+      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/addon-offers/${id}/accept`, { driverId });
+      return res.data?.data || res.data;
+    }
+  },
+
+  rejectAddonOffer: async (id: string, driverId: string): Promise<ManifestAddonOffer> => {
+    try {
+      const res = await apiClient.post(`/api/v1/addon-offers/${id}/reject`, { driverId });
+      return res.data?.data || res.data;
+    } catch (e) {
+      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/addon-offers/${id}/reject`, { driverId });
       return res.data?.data || res.data;
     }
   },

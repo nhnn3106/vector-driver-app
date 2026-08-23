@@ -1,6 +1,6 @@
 // Bạn cần thay đổi IP này thành IP LAN của máy tính chạy server nếu test trên thiết bị thật (Expo Go)
 // Có thể tạo file .env trong thư mục gốc và khai báo EXPO_PUBLIC_LOCATION_SERVICE_URL
-const DEFAULT_HOST = '192.168.1.33'; 
+const DEFAULT_HOST = process.env.EXPO_PUBLIC_HOST_IP || '192.168.2.8'; 
 
 export const API_CONFIG = {
   GATEWAY_URL: process.env.GATEWAY_URL || `http://${DEFAULT_HOST}:8080`,

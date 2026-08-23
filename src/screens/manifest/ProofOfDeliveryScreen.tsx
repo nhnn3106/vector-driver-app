@@ -69,11 +69,15 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       // 1. Upload evidence image to storage service
       const uploadedUrl = await storageApi.uploadImage(imageUri, `evidence_${stop.orderCode || stop.id}.jpg`, stop.stopType);
 
-      // 2. Mark stop as COMPLETED
+      // 2. Evidence confirms physical handover. The backend maps SUCCESS to
+      // IN_TRANSIT for pickup and DELIVERED for delivery.
       await updateStopStatus(
         stop.id,
-        'COMPLETED',
-        recipientNote || (isPickup ? `Đã lấy hàng kèm ảnh: ${uploadedUrl}` : `Đã giao thành công kèm ảnh POD: ${uploadedUrl}`)
+        'SUCCESS',
+        {
+          evidenceImageUrl: uploadedUrl,
+          notes: recipientNote || (isPickup ? 'Pickup evidence captured.' : 'Delivery evidence captured.'),
+        },
       );
 
       Alert.alert('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : 'Đã xác nhận giao hàng thành công!', [

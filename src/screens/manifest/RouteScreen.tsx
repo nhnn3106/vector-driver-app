@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { StyleSheet, View, Text, Platform, TouchableOpacity } from 'react-native';
+import { Alert, StyleSheet, View, Text, Platform, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,7 +10,7 @@ import { useLocationTracking } from '../../hooks/useLocationTracking';
 
 export default function RouteScreen({ navigation }: any) {
   const mapRef = useRef<MapView>(null);
-  const { currentStop, location } = useTaskStore();
+  const { currentStop, location, updateStopStatus } = useTaskStore();
   
   // Track location
   useLocationTracking();
@@ -19,6 +19,7 @@ export default function RouteScreen({ navigation }: any) {
   const [distance, setDistance] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
   const [isRouting, setIsRouting] = useState(false);
+  const [isConfirmingArrival, setIsConfirmingArrival] = useState(false);
 
   const lastFetchedCoords = useRef<{ lat: number; lng: number } | null>(null);
 
@@ -166,6 +167,20 @@ export default function RouteScreen({ navigation }: any) {
     return getDistanceFromLatLonInMeters(location.latitude, location.longitude, currentStop.lat, currentStop.lng);
   }, [location, currentStop.lat, currentStop.lng]);
 
+  const hasArrived = currentStop.status === 'ARRIVED';
+
+  const handleConfirmArrival = async () => {
+    setIsConfirmingArrival(true);
+    try {
+      await updateStopStatus(currentStop.id, 'ARRIVED', { notes: 'Driver confirmed arrival at the stop.' });
+      navigation.navigate('ProofOfDelivery', { stop: { ...currentStop, status: 'ARRIVED' } });
+    } catch (error: any) {
+      Alert.alert('Không thể xác nhận', error.message || 'Vui lòng thử lại khi kết nối ổn định.');
+    } finally {
+      setIsConfirmingArrival(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <MapView
@@ -255,11 +270,20 @@ export default function RouteScreen({ navigation }: any) {
           {/* Action Button */}
           {distanceToStop !== null && distanceToStop < 20 && (
             <TouchableOpacity 
-              style={[styles.actionButton, isPickup ? styles.pickupAction : styles.deliveryAction]}
-              onPress={() => navigation.navigate('ProofOfDelivery', { stop: currentStop })}
+              style={[
+                styles.actionButton,
+                isPickup ? styles.pickupAction : styles.deliveryAction,
+                isConfirmingArrival && styles.actionButtonDisabled,
+              ]}
+              onPress={hasArrived ? () => navigation.navigate('ProofOfDelivery', { stop: currentStop }) : handleConfirmArrival}
+              disabled={isConfirmingArrival}
             >
               <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
-              <Text style={styles.actionButtonText}>Đã Tới Nơi - Báo Cáo</Text>
+              <Text style={styles.actionButtonText}>
+                {hasArrived
+                  ? (isPickup ? 'Chụp Bằng Chứng Lấy Hàng' : 'Chụp Bằng Chứng Giao Hàng')
+                  : (isPickup ? 'Xác Nhận Đã Đến Điểm Lấy' : 'Xác Nhận Đã Đến Điểm Giao')}
+              </Text>
             </TouchableOpacity>
           )}
         </View>
@@ -421,6 +445,9 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     marginTop: 16,
     gap: 8,
+  },
+  actionButtonDisabled: {
+    opacity: 0.6,
   },
   pickupAction: {
     backgroundColor: '#10B981',

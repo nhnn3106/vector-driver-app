@@ -21,13 +21,10 @@ interface AuthState {
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
-  token: 'mock_token_6',
-  driver: {
-    id: '40000000-0000-0000-0000-000000000012',
-    userId: '00000000-0000-0000-0000-000000000012',
-  } as any,
+  token: null,
+  driver: null,
   vehicle: null,
-  driverStatus: 'AVAILABLE',
+  driverStatus: 'OFFLINE',
   isLoading: false,
 
   setToken: async (token: string) => {

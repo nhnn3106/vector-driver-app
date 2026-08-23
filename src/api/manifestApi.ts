@@ -2,6 +2,17 @@ import { apiClient } from './client';
 import { API_CONFIG } from '../constants/config';
 import { Manifest, ManifestAddonOffer, ManifestStop } from '../types';
 import axios from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+type StopCompletionDetails = {
+  notes?: string;
+  evidenceImageUrl?: string;
+};
+
+const dispatcherHeaders = async () => {
+  const token = await AsyncStorage.getItem('driver_token');
+  return token ? { Authorization: `Bearer ${token}` } : undefined;
+};
 
 export const manifestApi = {
   // Get all manifests
@@ -32,17 +43,19 @@ export const manifestApi = {
     return all.filter((m) => m.driverId === driverId || !m.driverId);
   },
 
-  // Update stop status (e.g. IN_PROGRESS, COMPLETED, FAILED)
+  // Operational lifecycle: IN_PROGRESS -> ARRIVED -> SUCCESS.
+  // COMPLETED remains available only for manifests created by older app versions.
   updateStopStatus: async (
     stopId: string,
-    status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED',
-    notes?: string
+    status: 'IN_PROGRESS' | 'ARRIVED' | 'SUCCESS' | 'COMPLETED' | 'FAILED',
+    details?: StopCompletionDetails
   ) => {
     try {
-      const res = await apiClient.patch(`/api/v1/manifests/stops/${stopId}/status`, { status, notes });
+      const res = await apiClient.patch(`/api/v1/manifests/stops/${stopId}/status`, { status, ...details });
       return res.data;
     } catch (e) {
-      return { success: true, status };
+      const res = await axios.patch(`${API_CONFIG.DISPATCHER_URL}/api/v1/manifests/stops/${stopId}/status`, { status, ...details }, { headers: await dispatcherHeaders() });
+      return res.data;
     }
   },
 
@@ -52,7 +65,7 @@ export const manifestApi = {
       const res = await apiClient.post(`/api/v1/manifests/${id}/accept`);
       return res.data?.data || res.data;
     } catch (e) {
-      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/manifests/${id}/accept`);
+      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/manifests/${id}/accept`, undefined, { headers: await dispatcherHeaders() });
       return res.data?.data || res.data;
     }
   },
@@ -63,7 +76,7 @@ export const manifestApi = {
       const res = await apiClient.post(`/api/v1/manifests/${id}/reject`);
       return res.data?.data || res.data;
     } catch (e) {
-      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/manifests/${id}/reject`);
+      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/manifests/${id}/reject`, undefined, { headers: await dispatcherHeaders() });
       return res.data?.data || res.data;
     }
   },
@@ -77,6 +90,7 @@ export const manifestApi = {
     } catch (e) {
       const res = await axios.get(`${API_CONFIG.DISPATCHER_URL}/api/v1/drivers/${driverId}/addon-offers`, {
         params: { status: 'PENDING' },
+        headers: await dispatcherHeaders(),
       });
       return res.data?.data || res.data || [];
     }
@@ -87,7 +101,7 @@ export const manifestApi = {
       const res = await apiClient.post(`/api/v1/addon-offers/${id}/accept`, { driverId });
       return res.data?.data || res.data;
     } catch (e) {
-      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/addon-offers/${id}/accept`, { driverId });
+      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/addon-offers/${id}/accept`, { driverId }, { headers: await dispatcherHeaders() });
       return res.data?.data || res.data;
     }
   },
@@ -97,7 +111,7 @@ export const manifestApi = {
       const res = await apiClient.post(`/api/v1/addon-offers/${id}/reject`, { driverId });
       return res.data?.data || res.data;
     } catch (e) {
-      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/addon-offers/${id}/reject`, { driverId });
+      const res = await axios.post(`${API_CONFIG.DISPATCHER_URL}/api/v1/addon-offers/${id}/reject`, { driverId }, { headers: await dispatcherHeaders() });
       return res.data?.data || res.data;
     }
   },

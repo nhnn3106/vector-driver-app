@@ -21,7 +21,8 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const [isLoading, setIsLoading] = useState(false);
 
   const isPickup = stop.stopType === 'PICKUP';
-  const isCompleted = stop.status === 'COMPLETED';
+  const isCompleted = stop.status === 'SUCCESS' || stop.status === 'COMPLETED';
+  const hasArrived = stop.status === 'ARRIVED';
 
   // Khoảng cách tới điểm đến (mét)
   const distanceToStop = React.useMemo(() => {
@@ -59,13 +60,15 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
     Linking.openURL(`tel:${phone}`);
   };
 
-  const handleCompletePickup = async () => {
+  const handleConfirmArrival = async () => {
     setIsLoading(true);
     try {
-      await updateStopStatus(stop.id, 'COMPLETED', 'Đã lấy hàng từ người gửi.');
-      Alert.alert('Thành công', 'Đã hoàn tất chặng Lấy Hàng!', [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      if (!isNearStop) {
+        Alert.alert('Chưa đến điểm dừng', 'Hãy đến trong phạm vi 20m trước khi xác nhận đã đến nơi.');
+        return;
+      }
+      await updateStopStatus(stop.id, 'ARRIVED', { notes: 'Driver confirmed arrival at the stop.' });
+      navigation.navigate('ProofOfDelivery', { stop: { ...stop, status: 'ARRIVED' } });
     } catch (e: any) {
       Alert.alert('Lỗi', e.message || 'Không thể cập nhật trạng thái.');
     } finally {
@@ -149,7 +152,7 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Ionicons name="checkmark-circle" size={24} color="#10B981" />
               <Text style={styles.completedBannerText}>Chặng này đã được hoàn thành!</Text>
             </View>
-          ) : isPickup ? (
+          ) : hasArrived ? (
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleProceedToPOD}
@@ -157,18 +160,19 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             >
               <Ionicons name="camera-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
-                CHỤP ẢNH BẰNG CHỨNG & LẤY HÀNG
+                {isPickup ? 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN LẤY HÀNG' : 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN GIAO HÀNG'}
               </Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
               activeOpacity={0.85}
-              onPress={handleProceedToPOD}
-              style={styles.primaryActionButton}
+              onPress={handleConfirmArrival}
+              disabled={!isNearStop || isLoading}
+              style={[styles.primaryActionButton, (!isNearStop || isLoading) && styles.actionButtonDisabled]}
             >
-              <Ionicons name="camera-sharp" size={20} color="#FFFFFF" />
+              <Ionicons name="location-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
-                CHỤP ẢNH BẰNG CHỨNG & GIAO HÀNG (POD)
+                {isPickup ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM LẤY' : 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM GIAO'}
               </Text>
             </TouchableOpacity>
           )}

@@ -79,6 +79,47 @@ export interface Manifest {
   updatedAt: string;
 }
 
+export type ManifestAddonOfferStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'SUPERSEDED';
+
+export interface ManifestAddonOfferStop {
+  orderId: string;
+  orderCode?: string;
+  sequence: number;
+  type: ManifestStopType;
+  address?: string;
+  lat: number;
+  lng: number;
+  weightKg?: number;
+  volumeCbm?: number;
+}
+
+export interface ManifestAddonOfferMetrics {
+  totalOrders: number;
+  totalWeightKg: number;
+  totalVolumeCbm: number;
+  totalDistanceKm: number;
+  estimatedMinutes: number;
+  weightUtilizationPercent?: number;
+  volumeUtilizationPercent?: number;
+  additionalDistanceKm: number;
+  additionalMinutes: number;
+}
+
+export interface ManifestAddonOffer {
+  id: string;
+  manifestId: string;
+  driverId: string;
+  vehicleId: string;
+  baseManifestVersion: number;
+  newOrderIds: string[];
+  proposedStops: ManifestAddonOfferStop[];
+  proposedMetrics: ManifestAddonOfferMetrics;
+  status: ManifestAddonOfferStatus;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface IncidentReportRequest {
   driverId: string;
   taskId?: string;

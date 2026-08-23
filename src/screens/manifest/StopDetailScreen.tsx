@@ -74,10 +74,6 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   };
 
   const handleProceedToPOD = () => {
-    if (!isNearStop) {
-      Alert.alert('Chưa đến nơi', 'Bạn cần ở gần điểm đến (dưới 20m) để thực hiện xác nhận.');
-      return;
-    }
     navigation.navigate('ProofOfDelivery', { stop });
   };
 
@@ -157,24 +153,22 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleProceedToPOD}
-              style={[styles.primaryActionButton, !isNearStop && styles.actionButtonDisabled]}
-              disabled={!isNearStop}
+              style={styles.primaryActionButton}
             >
-              <Ionicons name={isNearStop ? "camera-sharp" : "lock-closed"} size={20} color="#FFFFFF" />
+              <Ionicons name="camera-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
-                {isNearStop ? 'CHỤP ẢNH BẰNG CHỨNG & LẤY HÀNG' : 'Ở QUÁ XA ĐỂ NHẬN HÀNG'}
+                CHỤP ẢNH BẰNG CHỨNG & LẤY HÀNG
               </Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleProceedToPOD}
-              style={[styles.primaryActionButton, !isNearStop && styles.actionButtonDisabled]}
-              disabled={!isNearStop}
+              style={styles.primaryActionButton}
             >
-              <Ionicons name={isNearStop ? "camera-sharp" : "lock-closed"} size={20} color="#FFFFFF" />
+              <Ionicons name="camera-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
-                {isNearStop ? 'CHỤP ẢNH BẰNG CHỨNG & GIAO HÀNG (POD)' : 'Ở QUÁ XA ĐỂ GIAO HÀNG'}
+                CHỤP ẢNH BẰNG CHỨNG & GIAO HÀNG (POD)
               </Text>
             </TouchableOpacity>
           )}

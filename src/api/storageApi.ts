@@ -43,8 +43,8 @@ export const storageApi = {
 
       return fileUrl;
     } catch (e: any) {
-      console.warn('[storageApi] Upload fallback to local uri:', e.message);
-      return uri;
+      console.error('[storageApi] Upload failed:', e.message);
+      throw e;
     }
   },
 };

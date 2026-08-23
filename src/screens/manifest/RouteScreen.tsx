@@ -161,6 +161,10 @@ export default function RouteScreen({ navigation }: any) {
 
   const isPickup = currentStop.stopType === 'PICKUP';
 
+  const distanceToStop = React.useMemo(() => {
+    if (!location || !currentStop.lat || !currentStop.lng) return null;
+    return getDistanceFromLatLonInMeters(location.latitude, location.longitude, currentStop.lat, currentStop.lng);
+  }, [location, currentStop.lat, currentStop.lng]);
 
   return (
     <View style={styles.container}>
@@ -249,13 +253,15 @@ export default function RouteScreen({ navigation }: any) {
           </View>
           
           {/* Action Button */}
-          <TouchableOpacity 
-            style={[styles.actionButton, isPickup ? styles.pickupAction : styles.deliveryAction]}
-            onPress={() => navigation.navigate('ProofOfDelivery', { stop: currentStop })}
-          >
-            <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
-            <Text style={styles.actionButtonText}>Đã Tới Nơi - Báo Cáo</Text>
-          </TouchableOpacity>
+          {distanceToStop !== null && distanceToStop < 20 && (
+            <TouchableOpacity 
+              style={[styles.actionButton, isPickup ? styles.pickupAction : styles.deliveryAction]}
+              onPress={() => navigation.navigate('ProofOfDelivery', { stop: currentStop })}
+            >
+              <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+              <Text style={styles.actionButtonText}>Đã Tới Nơi - Báo Cáo</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </SafeAreaView>
     </View>

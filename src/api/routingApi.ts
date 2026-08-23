@@ -40,20 +40,8 @@ export const routingApi = {
         coordinates
       };
     } catch (e: any) {
-      console.warn('[routingApi] getRoute Error, returning MOCK DATA for testing:', e);
-      // MOCK DATA: A simple offset route so the polyline is visible even if backend is down
-      const mockCoords = [
-        { latitude: origin.lat, longitude: origin.lng },
-        { latitude: origin.lat + (destination.lat - origin.lat) * 0.3, longitude: origin.lng + (destination.lng - origin.lng) * 0.2 },
-        { latitude: origin.lat + (destination.lat - origin.lat) * 0.6, longitude: origin.lng + (destination.lng - origin.lng) * 0.8 },
-        { latitude: destination.lat, longitude: destination.lng }
-      ];
-      
-      return { 
-        distance: 5.2, // Mock 5.2 km
-        duration: 15, // Mock 15 mins
-        coordinates: mockCoords 
-      };
+      console.error('[routingApi] getRoute Error:', e);
+      throw e;
     }
   }
 };

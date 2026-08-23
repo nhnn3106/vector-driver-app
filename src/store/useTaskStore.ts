@@ -15,8 +15,8 @@ interface TaskState {
   setActiveManifest: (manifest: Manifest | null) => void;
   updateStopStatus: (
     stopId: string,
-    status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED',
-    notes?: string
+    status: 'IN_PROGRESS' | 'ARRIVED' | 'SUCCESS' | 'COMPLETED' | 'FAILED',
+    details?: { notes?: string; evidenceImageUrl?: string }
   ) => Promise<void>;
   acceptManifest: (id: string) => Promise<void>;
   rejectManifest: (id: string) => Promise<void>;
@@ -53,7 +53,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       let currentStop: ManifestStop | null = null;
       if (active && active.stops) {
         const sorted = [...active.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
-        currentStop = sorted.find((s) => s.status === 'PENDING' || s.status === 'IN_PROGRESS') || sorted[sorted.length - 1] || null;
+        currentStop = sorted.find((s) => ['PENDING', 'IN_PROGRESS', 'ARRIVED'].includes(s.status)) || sorted[sorted.length - 1] || null;
       }
 
       set({
@@ -73,22 +73,22 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     let currentStop: ManifestStop | null = null;
     if (manifest && manifest.stops) {
       const sorted = [...manifest.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
-      currentStop = sorted.find((s) => s.status === 'PENDING' || s.status === 'IN_PROGRESS') || sorted[sorted.length - 1] || null;
+      currentStop = sorted.find((s) => ['PENDING', 'IN_PROGRESS', 'ARRIVED'].includes(s.status)) || sorted[sorted.length - 1] || null;
     }
     set({ activeManifest: manifest, currentStop });
   },
 
-  updateStopStatus: async (stopId, status, notes) => {
-    await manifestApi.updateStopStatus(stopId, status, notes);
+  updateStopStatus: async (stopId, status, details) => {
+    await manifestApi.updateStopStatus(stopId, status, details);
 
     const active = get().activeManifest;
     if (active && active.stops) {
       const updatedStops = active.stops.map((s) => (s.id === stopId ? { ...s, status } : s));
       const sorted = [...updatedStops].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
-      const nextStop = sorted.find((s) => s.status === 'PENDING' || s.status === 'IN_PROGRESS') || null;
+      const nextStop = sorted.find((s) => ['PENDING', 'IN_PROGRESS', 'ARRIVED'].includes(s.status)) || null;
 
       // Check if all stops completed
-      const allDone = updatedStops.every((s) => s.status === 'COMPLETED' || s.status === 'FAILED');
+      const allDone = updatedStops.every((s) => ['SUCCESS', 'COMPLETED', 'FAILED', 'CANCELED'].includes(s.status));
       const updatedManifest: Manifest = {
         ...active,
         status: allDone ? 'COMPLETED' : 'IN_PROGRESS',

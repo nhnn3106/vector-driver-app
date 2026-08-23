@@ -1,25 +1,101 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  RefreshControl
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { Manifest } from '../../types';
+import { useWalletStore } from '../../store/useWalletStore';
+import { Manifest, PaymentTransaction } from '../../types';
 
-export const HistoryScreen = ({ navigation }: any) => {
+export const HistoryScreen = ({ navigation, route }: any) => {
+  const initialTab = route?.params?.tab === 'transactions' ? 'wallet' : 'trips';
+  const [activeTab, setActiveTab] = useState<'trips' | 'wallet'>(initialTab);
+
   const driver = useAuthStore((state) => state.driver);
-  const { manifests, isLoading, fetchDriverManifests } = useTaskStore();
+  const { manifests, isLoading: isTaskLoading, fetchDriverManifests } = useTaskStore();
+  const { transactions, fetchTransactions, isLoading: isWalletLoading } = useWalletStore();
+
+  const userId = driver?.userId || driver?.id || '6';
 
   useEffect(() => {
-    fetchDriverManifests(driver?.id);
-  }, [driver]);
+    if (driver?.id) {
+      fetchDriverManifests(driver.id);
+    }
+    if (userId) {
+      fetchTransactions(userId);
+    }
+  }, [driver, userId]);
+
+  const handleRefresh = () => {
+    if (activeTab === 'trips') {
+      fetchDriverManifests(driver?.id);
+    } else {
+      fetchTransactions(userId);
+    }
+  };
+
+  const renderTransactionItem = ({ item }: { item: PaymentTransaction }) => {
+    const isPositive =
+      item.transactionType === 'DEPOSIT' ||
+      item.transactionType === 'ADVANCE_T0_DISBURSEMENT' ||
+      item.transactionType === 'TRIP_PAYOUT' ||
+      item.transactionType === 'MARGIN_LOAN';
+
+    const isCod = item.transactionType === 'COD_COLLECTED';
+
+    return (
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.codeText}>{item.description || item.transactionType}</Text>
+            <Text style={styles.dateText}>
+              {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : 'Vừa xong'}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.badge,
+              item.status === 'SUCCESS'
+                ? styles.badgeDone
+                : styles.badgeProgress,
+            ]}
+          >
+            <Text
+              style={[
+                styles.badgeText,
+                item.status === 'SUCCESS' ? styles.badgeTextDone : styles.badgeTextProgress,
+              ]}
+            >
+              {item.status || 'THÀNH CÔNG'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.txRow}>
+          <Text style={styles.txRef}>Mã GD: {item.referenceCode || `#TX-${item.id}`}</Text>
+          <Text
+            style={[
+              styles.txAmount,
+              isCod
+                ? { color: '#2563EB' }
+                : isPositive
+                ? { color: '#059669' }
+                : { color: '#DC2626' },
+            ]}
+          >
+            {isPositive ? '+' : isCod ? '+' : '-'}{item.amount.toLocaleString('vi-VN')} đ
+          </Text>
+        </View>
+      </View>
+    );
+  };
 
   const renderManifestItem = ({ item }: { item: Manifest }) => {
     const isDone = item.status === 'COMPLETED';
@@ -61,27 +137,82 @@ export const HistoryScreen = ({ navigation }: any) => {
     );
   };
 
+  const isLoading = activeTab === 'trips' ? isTaskLoading : isWalletLoading;
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Lịch Sử Chuyến Hàng</Text>
+        <Text style={styles.headerTitle}>Lịch Sử Hoạt Động</Text>
       </View>
 
-      <FlatList
-        data={manifests}
-        keyExtractor={(item) => item.id}
-        renderItem={renderManifestItem}
-        contentContainerStyle={styles.list}
-        refreshControl={
-          <RefreshControl refreshing={isLoading} onRefresh={() => fetchDriverManifests(driver?.id)} />
-        }
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons name="document-text-outline" size={48} color="#94A3B8" />
-            <Text style={styles.emptyText}>Chưa có lịch sử chuyến hàng nào.</Text>
-          </View>
-        }
-      />
+      {/* Tab Switcher */}
+      <View style={styles.tabContainer}>
+        <TouchableOpacity
+          style={[styles.tabButton, activeTab === 'trips' && styles.tabButtonActive]}
+          onPress={() => setActiveTab('trips')}
+        >
+          <Ionicons
+            name="map-outline"
+            size={16}
+            color={activeTab === 'trips' ? '#2563EB' : '#64748B'}
+          />
+          <Text
+            style={[styles.tabText, activeTab === 'trips' && styles.tabTextActive]}
+          >
+            Chuyến Hàng
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.tabButton, activeTab === 'wallet' && styles.tabButtonActive]}
+          onPress={() => setActiveTab('wallet')}
+        >
+          <Ionicons
+            name="wallet-outline"
+            size={16}
+            color={activeTab === 'wallet' ? '#2563EB' : '#64748B'}
+          />
+          <Text
+            style={[styles.tabText, activeTab === 'wallet' && styles.tabTextActive]}
+          >
+            Giao Dịch Ví
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {activeTab === 'trips' ? (
+        <FlatList
+          data={manifests}
+          keyExtractor={(item) => item.id}
+          renderItem={renderManifestItem}
+          contentContainerStyle={styles.list}
+          refreshControl={
+            <RefreshControl refreshing={isLoading} onRefresh={handleRefresh} />
+          }
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="document-text-outline" size={48} color="#94A3B8" />
+              <Text style={styles.emptyText}>Chưa có lịch sử chuyến hàng nào.</Text>
+            </View>
+          }
+        />
+      ) : (
+        <FlatList
+          data={transactions}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={renderTransactionItem}
+          contentContainerStyle={styles.list}
+          refreshControl={
+            <RefreshControl refreshing={isLoading} onRefresh={handleRefresh} />
+          }
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="receipt-outline" size={48} color="#94A3B8" />
+              <Text style={styles.emptyText}>Chưa có giao dịch biến động số dư nào.</Text>
+            </View>
+          }
+        />
+      )}
     </SafeAreaView>
   );
 };
@@ -184,5 +315,50 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 13,
     color: '#94A3B8',
+  },
+  tabContainer: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    gap: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  tabButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    gap: 6,
+  },
+  tabButtonActive: {
+    backgroundColor: '#DBEAFE',
+  },
+  tabText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  tabTextActive: {
+    color: '#2563EB',
+  },
+  txRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 10,
+  },
+  txRef: {
+    fontSize: 12,
+    color: '#64748B',
+    fontFamily: 'monospace',
+  },
+  txAmount: {
+    fontSize: 16,
+    fontWeight: '900',
   },
 });

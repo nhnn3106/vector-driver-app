@@ -1,19 +1,41 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { DriverColors, DriverRadii, DriverShadow } from '../../constants/driver-theme';
 import { useNavigation } from '@react-navigation/native';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useWalletStore } from '../../store/useWalletStore';
 
 export function WalletScreen() {
   const navigation = useNavigation<any>();
+  const driver = useAuthStore((state) => state.driver);
+  const { wallet, isLoading, fetchWallet } = useWalletStore();
 
-  const balance = 1250000;
-  const codHolding = 4500000;
-  const codLimit = 5000000;
-  const isCodLocked = codHolding >= codLimit;
+  const userId = driver?.userId || driver?.id || '6';
+
+  useEffect(() => {
+    if (userId) {
+      fetchWallet(userId);
+    }
+  }, [userId]);
+
+  const handleRefresh = () => {
+    if (userId) {
+      fetchWallet(userId);
+    }
+  };
+
+  const balance = wallet?.balance ?? 0;
+  const codHolding = wallet?.codHoldingBalance ?? 0;
+  const codLimit = wallet?.codLimit ?? 5000000;
+  const isCodLocked = wallet?.isCodLocked ?? (codHolding >= codLimit && codLimit > 0);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.contentContainer}
+      refreshControl={<RefreshControl refreshing={isLoading} onRefresh={handleRefresh} />}
+    >
       
       {/* Wallet Balance Card */}
       <View style={styles.balanceCard}>

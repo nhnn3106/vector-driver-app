@@ -1,13 +1,27 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { DriverColors, DriverRadii, DriverShadow } from '../../constants/driver-theme';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useWalletStore } from '../../store/useWalletStore';
 
 export function CodSettlementScreen() {
   const navigation = useNavigation<any>();
-  const codHolding = 4500000;
+  const driver = useAuthStore((state) => state.driver);
+  const { wallet, codQrData, isLoading, fetchCodQr, fetchWallet } = useWalletStore();
+
+  const driverId = driver?.id || driver?.userId || '6';
+
+  useEffect(() => {
+    if (driverId) {
+      fetchCodQr(driverId);
+      fetchWallet(driverId, true);
+    }
+  }, [driverId]);
+
+  const codHolding = codQrData?.amountToSettle ?? wallet?.codHoldingBalance ?? 0;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -24,31 +38,37 @@ export function CodSettlementScreen() {
         <Text style={styles.amount}>{codHolding.toLocaleString('vi-VN')} <Text style={styles.currency}>đ</Text></Text>
 
         <View style={styles.qrContainer}>
-          <View style={styles.qrDashed}>
-            <Ionicons name="qr-code-outline" size={160} color={DriverColors.heading} />
-            <View style={styles.qrBadge}>
-              <Text style={styles.qrBadgeText}>VietQR</Text>
+          {isLoading && !codQrData ? (
+            <ActivityIndicator size="large" color={DriverColors.primary} />
+          ) : codQrData?.qrImageUrl ? (
+            <Image source={{ uri: codQrData.qrImageUrl }} style={styles.qrImage} />
+          ) : (
+            <View style={styles.qrDashed}>
+              <Ionicons name="qr-code-outline" size={160} color={DriverColors.heading} />
+              <View style={styles.qrBadge}>
+                <Text style={styles.qrBadgeText}>VietQR</Text>
+              </View>
             </View>
-          </View>
+          )}
         </View>
 
         <View style={styles.infoCard}>
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Ngân hàng</Text>
-            <Text style={styles.rowValue}>Vietcombank</Text>
+            <Text style={styles.rowValue}>{codQrData?.bankName || 'MBBank'}</Text>
           </View>
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Chủ tài khoản</Text>
-            <Text style={styles.rowValue}>CÔNG TY TNHH VECTOR</Text>
+            <Text style={styles.rowValue}>{codQrData?.accountHolder || 'CONG TY CP VECTOR LOGISTICS'}</Text>
           </View>
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Số tài khoản</Text>
-            <Text style={[styles.rowValue, styles.mono]}>0123456789</Text>
+            <Text style={[styles.rowValue, styles.mono]}>{codQrData?.accountNumber || '0987654321'}</Text>
           </View>
           <View style={[styles.row, styles.divider]}>
             <Text style={styles.rowLabel}>Nội dung CK</Text>
             <View style={styles.contentBadge}>
-              <Text style={styles.contentBadgeText}>COD TX9832</Text>
+              <Text style={styles.contentBadgeText}>{codQrData?.transferContent || `VEC COD ${driverId}`}</Text>
             </View>
           </View>
         </View>
@@ -116,6 +136,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 32,
     ...DriverShadow,
+  },
+  qrImage: {
+    width: 210,
+    height: 210,
+    resizeMode: 'contain',
   },
   qrDashed: {
     borderWidth: 4,

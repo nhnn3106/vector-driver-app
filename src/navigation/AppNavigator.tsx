@@ -15,6 +15,10 @@ import { ReportIncidentScreen } from '../screens/incident/ReportIncidentScreen';
 import { HistoryScreen } from '../screens/history/HistoryScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import RouteScreen from '../screens/manifest/RouteScreen';
+import { WalletScreen } from '../screens/finance/WalletScreen';
+import { AdvanceScreen } from '../screens/finance/AdvanceScreen';
+import { CodSettlementScreen } from '../screens/finance/CodSettlementScreen';
+import { WithdrawScreen } from '../screens/finance/WithdrawScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -45,6 +49,8 @@ function HomeTabs() {
             iconName = focused ? 'list' : 'list-outline';
           } else if (route.name === 'Manifest') {
             iconName = focused ? 'map' : 'map-outline';
+          } else if (route.name === 'Wallet') {
+            iconName = focused ? 'wallet' : 'wallet-outline';
           } else if (route.name === 'History') {
             iconName = focused ? 'time' : 'time-outline';
           } else if (route.name === 'Profile') {
@@ -56,6 +62,7 @@ function HomeTabs() {
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Trang Chủ' }} />
       <Tab.Screen name="Manifest" component={ManifestDetailScreen} options={{ tabBarLabel: 'Lộ Trình' }} />
+      <Tab.Screen name="Wallet" component={WalletScreen} options={{ tabBarLabel: 'Ví & Thanh toán' }} />
       <Tab.Screen name="History" component={HistoryScreen} options={{ tabBarLabel: 'Lịch Sử' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Hồ Sơ' }} />
     </Tab.Navigator>
@@ -81,6 +88,9 @@ export function AppNavigator() {
           <Stack.Screen name="ProofOfDelivery" component={ProofOfDeliveryScreen} />
           <Stack.Screen name="ReportIncident" component={ReportIncidentScreen} />
           <Stack.Screen name="Route" component={RouteScreen} />
+          <Stack.Screen name="Advance" component={AdvanceScreen} />
+          <Stack.Screen name="CodSettlement" component={CodSettlementScreen} />
+          <Stack.Screen name="Withdraw" component={WithdrawScreen} />
         </>
       )}
     </Stack.Navigator>

@@ -33,7 +33,7 @@ class DispatchSocketService {
 
     this.socket.on('connect_error', (error) => {
       this.isConnecting = false;
-      console.error('Dispatch Socket Connection Error:', error.message);
+      // console.error('Dispatch Socket Connection Error:', error.message);
     });
 
     this.socket.on('manifest.offered', (manifest) => {

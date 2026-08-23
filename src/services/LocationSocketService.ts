@@ -28,7 +28,7 @@ class LocationSocketService {
 
     this.socket.on('connect_error', (error) => {
       this.isConnecting = false;
-      console.error('Location Socket Connection Error:', error.message);
+      // console.error('Location Socket Connection Error:', error.message);
     });
   }
 

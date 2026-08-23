@@ -132,3 +132,64 @@ export interface IncidentReportRequest {
   lng?: number;
   evidenceImages?: string;
 }
+
+export interface Wallet {
+  id: number;
+  userId: number | string;
+  balance: number;
+  holdBalance: number;
+  codHoldingBalance: number;
+  codLimit: number;
+  isCodLocked: boolean;
+  depositBalance?: number;
+  marginLoanBalance?: number;
+  creditLimit?: number;
+  currency: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CodSettlementQrDto {
+  driverId: number | string;
+  amountToSettle: number;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  transferContent: string;
+  qrImageUrl: string;
+}
+
+export interface DriverAdvanceT0 {
+  id: number;
+  advanceCode: string;
+  driverId: number | string;
+  manifestId: string;
+  manifestCode?: string;
+  tripEarnings: number;
+  feeRate: number;
+  feeAmount: number;
+  netDisbursed: number;
+  status: string;
+  disbursedAt?: string;
+}
+
+export interface PaymentTransaction {
+  id: number;
+  amount: number;
+  orderId?: string;
+  transactionType:
+    | 'DEPOSIT'
+    | 'WITHDRAWAL'
+    | 'COD_COLLECTED'
+    | 'COD_SETTLEMENT'
+    | 'ADVANCE_T0_DISBURSEMENT'
+    | 'TRIP_PAYOUT'
+    | 'MARGIN_LOAN'
+    | 'PLATFORM_FEE'
+    | string;
+  status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'REVERSED' | string;
+  referenceCode?: string;
+  description?: string;
+  createdAt: string;
+}
+

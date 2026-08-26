@@ -173,6 +173,38 @@ export interface DriverAdvanceT0 {
   disbursedAt?: string;
 }
 
+export interface BankAccount {
+  id: number;
+  userId: string;
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  isDefault: boolean;
+  createdAt?: string;
+}
+
+export type WithdrawalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface WithdrawalRequest {
+  id: number;
+  requestCode: string;
+  userId: string;
+  /** Số tiền trừ khỏi ví, đã bao gồm phí. */
+  amount: number;
+  feeAmount: number;
+  /** Số thực nhận về ngân hàng. */
+  netAmount: number;
+  status: WithdrawalStatus;
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  rejectReason?: string | null;
+  requestedAt: string;
+  processedAt?: string | null;
+}
+
 export interface PaymentTransaction {
   id: number;
   amount: number;

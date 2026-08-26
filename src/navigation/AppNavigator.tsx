@@ -20,6 +20,7 @@ import { WalletScreen } from '../screens/finance/WalletScreen';
 import { AdvanceScreen } from '../screens/finance/AdvanceScreen';
 import { CodSettlementScreen } from '../screens/finance/CodSettlementScreen';
 import { WithdrawScreen } from '../screens/finance/WithdrawScreen';
+import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -95,6 +96,7 @@ export function AppNavigator() {
           <Stack.Screen name="Advance" component={AdvanceScreen} />
           <Stack.Screen name="CodSettlement" component={CodSettlementScreen} />
           <Stack.Screen name="Withdraw" component={WithdrawScreen} />
+          <Stack.Screen name="BankAccounts" component={BankAccountsScreen} />
         </>
       )}
     </Stack.Navigator>

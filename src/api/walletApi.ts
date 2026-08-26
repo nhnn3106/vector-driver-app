@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import { API_CONFIG } from '../constants/config';
-import { CodSettlementQrDto, DriverAdvanceT0, PaymentTransaction, Wallet } from '../types';
+import { BankAccount, CodSettlementQrDto, DriverAdvanceT0, PaymentTransaction, Wallet, WithdrawalRequest } from '../types';
 import axios from 'axios';
 
 export const walletApi = {
@@ -78,5 +78,51 @@ export const walletApi = {
       const res = await axios.post(`${API_CONFIG.PAYMENT_URL}/api/v1/wallets/cod/collect`, data);
       return res.data?.data || res.data;
     }
+  },
+};
+
+/**
+ * Tài khoản ngân hàng và lệnh rút.
+ *
+ * Backend lấy chủ ví từ token; `walletUserId` chỉ cần trong giai đoạn ví tài xế
+ * còn khoá theo id hồ sơ Fleet chứ chưa phải id người dùng IAM. Nó vẫn phải qua
+ * kiểm tra quyền sở hữu ở server nên không dùng để chạm vào ví người khác được.
+ */
+export const withdrawalApi = {
+  getBankAccounts: async (walletUserId: string | number): Promise<BankAccount[]> => {
+    const res = await apiClient.get('/api/v1/wallets/bank-accounts', { params: { walletUserId } });
+    return res.data ?? [];
+  },
+
+  addBankAccount: async (
+    walletUserId: string | number,
+    data: { bankCode: string; bankName: string; accountNumber: string; accountHolder: string; isDefault?: boolean },
+  ): Promise<BankAccount> => {
+    const res = await apiClient.post('/api/v1/wallets/bank-accounts', data, { params: { walletUserId } });
+    return res.data;
+  },
+
+  setDefaultBankAccount: async (walletUserId: string | number, id: number): Promise<BankAccount> => {
+    const res = await apiClient.patch(`/api/v1/wallets/bank-accounts/${id}/default`, undefined, {
+      params: { walletUserId },
+    });
+    return res.data;
+  },
+
+  deleteBankAccount: async (walletUserId: string | number, id: number): Promise<void> => {
+    await apiClient.delete(`/api/v1/wallets/bank-accounts/${id}`, { params: { walletUserId } });
+  },
+
+  getWithdrawals: async (walletUserId: string | number): Promise<WithdrawalRequest[]> => {
+    const res = await apiClient.get('/api/v1/wallets/withdrawals', { params: { walletUserId } });
+    return res.data ?? [];
+  },
+
+  requestWithdrawal: async (
+    walletUserId: string | number,
+    data: { amount: number; bankAccountId?: number },
+  ): Promise<WithdrawalRequest> => {
+    const res = await apiClient.post('/api/v1/wallets/withdrawals', data, { params: { walletUserId } });
+    return res.data;
   },
 };

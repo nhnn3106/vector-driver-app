@@ -1,12 +1,14 @@
 import { create } from 'zustand';
-import { CodSettlementQrDto, DriverAdvanceT0, PaymentTransaction, Wallet } from '../types';
-import { walletApi } from '../api/walletApi';
+import { BankAccount, CodSettlementQrDto, DriverAdvanceT0, PaymentTransaction, Wallet, WithdrawalRequest } from '../types';
+import { walletApi, withdrawalApi } from '../api/walletApi';
 
 interface WalletState {
   wallet: Wallet | null;
   codQrData: CodSettlementQrDto | null;
   transactions: PaymentTransaction[];
   advances: DriverAdvanceT0[];
+  bankAccounts: BankAccount[];
+  withdrawals: WithdrawalRequest[];
   isLoading: boolean;
   error: string | null;
 
@@ -20,6 +22,24 @@ interface WalletState {
   }) => Promise<DriverAdvanceT0>;
   fetchTransactions: (userId: string | number) => Promise<void>;
   fetchAdvances: (driverId: string | number) => Promise<void>;
+  fetchBankAccounts: (walletUserId: string | number) => Promise<void>;
+  addBankAccount: (
+    walletUserId: string | number,
+    data: { bankCode: string; bankName: string; accountNumber: string; accountHolder: string },
+  ) => Promise<BankAccount>;
+  fetchWithdrawals: (walletUserId: string | number) => Promise<void>;
+  requestWithdrawal: (
+    walletUserId: string | number,
+    data: { amount: number; bankAccountId?: number },
+  ) => Promise<WithdrawalRequest>;
+}
+
+/**
+ * payment-service trả lý do cụ thể trong body ("còn nợ COD", "số dư không đủ").
+ * Lấy đúng thông điệp đó thay vì báo "Request failed with status code 409".
+ */
+function serverMessage(error: any, fallback: string): string {
+  return error?.response?.data?.message || error?.message || fallback;
 }
 
 export const useWalletStore = create<WalletState>((set, get) => ({
@@ -27,6 +47,8 @@ export const useWalletStore = create<WalletState>((set, get) => ({
   codQrData: null,
   transactions: [],
   advances: [],
+  bankAccounts: [],
+  withdrawals: [],
   isLoading: false,
   error: null,
 
@@ -88,6 +110,56 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       set({ advances: list });
     } catch (e: any) {
       console.warn('Lỗi tải lịch sử ứng cước:', e);
+    }
+  },
+
+  fetchBankAccounts: async (walletUserId: string | number) => {
+    try {
+      const list = await withdrawalApi.getBankAccounts(walletUserId);
+      set({ bankAccounts: list });
+    } catch (e: any) {
+      console.warn('Lỗi tải tài khoản ngân hàng:', e);
+    }
+  },
+
+  addBankAccount: async (walletUserId, data) => {
+    set({ isLoading: true, error: null });
+    try {
+      const account = await withdrawalApi.addBankAccount(walletUserId, data);
+      await get().fetchBankAccounts(walletUserId);
+      return account;
+    } catch (e: any) {
+      const message = serverMessage(e, 'Không thêm được tài khoản ngân hàng');
+      set({ error: message });
+      throw new Error(message);
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  fetchWithdrawals: async (walletUserId: string | number) => {
+    try {
+      const list = await withdrawalApi.getWithdrawals(walletUserId);
+      set({ withdrawals: list });
+    } catch (e: any) {
+      console.warn('Lỗi tải lịch sử rút tiền:', e);
+    }
+  },
+
+  requestWithdrawal: async (walletUserId, data) => {
+    set({ isLoading: true, error: null });
+    try {
+      const request = await withdrawalApi.requestWithdrawal(walletUserId, data);
+      // Số dư khả dụng giảm ngay khi tạo lệnh nên phải nạp lại ví.
+      await get().fetchWallet(walletUserId, true);
+      await get().fetchWithdrawals(walletUserId);
+      return request;
+    } catch (e: any) {
+      const message = serverMessage(e, 'Không tạo được lệnh rút tiền');
+      set({ error: message });
+      throw new Error(message);
+    } finally {
+      set({ isLoading: false });
     }
   },
 }));

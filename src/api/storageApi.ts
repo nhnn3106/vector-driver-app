@@ -11,7 +11,7 @@ export const storageApi = {
       const name = filename || `evidence_${Date.now()}.jpg`;
 
       // 1. Lấy presigned URL từ backend
-      let endpointUrl = `${API_CONFIG.STORAGE_URL}/v1/upload/driver/evidence/${stopType.toLowerCase()}/presigned-url?fileName=${encodeURIComponent(name)}&contentType=${encodeURIComponent(fileType)}`;
+      let endpointUrl = `${API_CONFIG.GATEWAY_URL}/api/v1/upload/driver/evidence/${stopType.toLowerCase()}/presigned-url?fileName=${encodeURIComponent(name)}&contentType=${encodeURIComponent(fileType)}`;
       if (driverId) {
         endpointUrl += `&driverId=${encodeURIComponent(driverId)}`;
       }

@@ -127,9 +127,17 @@ export function OrderAlertListener() {
   const isAddon = !offeredManifest && !!addonOffer;
   if (!offeredManifest && !addonOffer) return null;
 
-  const newStops = addonOffer?.proposedStops.filter((stop) => addonOffer.newOrderIds.includes(stop.orderId)) || [];
+  // Socket payloads can outlive a backend deployment. Guard every optional
+  // collection so an incomplete add-on offer cannot crash the entire app.
+  const newOrderIds = Array.isArray(addonOffer?.newOrderIds) ? addonOffer.newOrderIds : [];
+  const proposedStops = Array.isArray(addonOffer?.proposedStops) ? addonOffer.proposedStops : [];
+  const newStops = proposedStops.filter((stop) => newOrderIds.includes(stop.orderId));
   const pickupAddress = newStops.find((stop) => stop.type === 'PICKUP')?.address;
   const deliveryAddress = newStops.find((stop) => stop.type === 'DELIVERY')?.address;
+  const additionalDistance = addonOffer?.proposedMetrics?.additionalDistanceKm;
+  const additionalMinutes = addonOffer?.proposedMetrics?.additionalMinutes;
+  const hasAdditionalDistance = Number.isFinite(additionalDistance);
+  const hasAdditionalMinutes = Number.isFinite(additionalMinutes);
 
   return (
     <Modal visible transparent animationType="slide">
@@ -138,13 +146,11 @@ export function OrderAlertListener() {
           {isAddon ? (
             <>
               <Text style={styles.title}>ĐƠN GHÉP MỚI</Text>
-              <Text style={styles.text}>Bạn có {addonOffer?.newOrderIds.length} đơn tiện đường.</Text>
+              <Text style={styles.text}>Bạn có {newOrderIds.length} đơn tiện đường.</Text>
               {pickupAddress && <Text style={styles.text}>Lấy hàng: {pickupAddress}</Text>}
               {deliveryAddress && <Text style={styles.text}>Giao hàng: {deliveryAddress}</Text>}
               <Text style={styles.text}>
-                Thay đổi lộ trình: {addonOffer?.proposedMetrics.additionalDistanceKm >= 0 ? '+' : ''}
-                {addonOffer?.proposedMetrics.additionalDistanceKm.toFixed(1)} km, {addonOffer?.proposedMetrics.additionalMinutes >= 0 ? '+' : ''}
-                {addonOffer?.proposedMetrics.additionalMinutes} phút
+                Thay đổi lộ trình: {hasAdditionalDistance ? `${additionalDistance! >= 0 ? '+' : ''}${additionalDistance!.toFixed(1)} km` : '--'}, {hasAdditionalMinutes ? `${additionalMinutes! >= 0 ? '+' : ''}${additionalMinutes!} phút` : '--'}
               </Text>
               <Text style={styles.notice}>Lộ trình hiện tại chỉ được cập nhật sau khi bạn chấp nhận.</Text>
               <Text style={styles.countdown}>Hết hạn sau: {secondsRemaining}s</Text>

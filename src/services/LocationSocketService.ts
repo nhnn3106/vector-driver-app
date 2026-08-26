@@ -5,14 +5,16 @@ class LocationSocketService {
   private socket: Socket | null = null;
   private isConnecting: boolean = false;
 
-  connect() {
+  connect(token?: string | null) {
     if (this.socket?.connected || this.isConnecting) return;
     
     this.isConnecting = true;
     console.log(`Connecting to Location Socket at ${CONFIG.LOCATION_SERVICE_URL}...`);
     
     this.socket = io(CONFIG.LOCATION_SERVICE_URL, {
+      path: CONFIG.LOCATION_SOCKET_PATH,
       transports: ['websocket'],
+      auth: token ? { token } : undefined,
       reconnectionAttempts: 5,
     });
 

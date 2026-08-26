@@ -5,7 +5,8 @@ import { useAuthStore } from '@/store/useAuthStore';
 export class UploadService {
   static async getPresignedUrl(endpoint: string, fileName: string, contentType: string, driverId?: string): Promise<{ uploadUrl: string; fileUrl: string }> {
     try {
-      let url = `${API_CONFIG.STORAGE_URL}${endpoint}?fileName=${encodeURIComponent(fileName)}&contentType=${encodeURIComponent(contentType)}`;
+      const gatewayEndpoint = endpoint.startsWith('/api/') ? endpoint : `/api${endpoint}`;
+      let url = `${API_CONFIG.GATEWAY_URL}${gatewayEndpoint}?fileName=${encodeURIComponent(fileName)}&contentType=${encodeURIComponent(contentType)}`;
       if (driverId) {
         url += `&driverId=${encodeURIComponent(driverId)}`;
       }

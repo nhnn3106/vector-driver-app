@@ -16,7 +16,16 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "com.thebao657.vectordriverapp"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -25,7 +34,10 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Cho phép ứng dụng Vector Driver sử dụng vị trí của bạn để tìm và điều phối các chuyến hàng phù hợp nhất."
+          "locationAlwaysAndWhenInUsePermission": "Cho phép ứng dụng Vector Driver sử dụng vị trí của bạn để tìm và điều phối các chuyến hàng phù hợp nhất.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       [
@@ -34,7 +46,13 @@
           "photosPermission": "Cho phép ứng dụng Vector Driver sử dụng thư viện ảnh của bạn để tải lên bằng chứng giao hàng.",
           "cameraPermission": "Cho phép ứng dụng Vector Driver sử dụng máy ảnh của bạn để chụp bằng chứng giao hàng."
         }
-      ]
-    ]
+      ],
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a424ae92-e1ad-474b-874d-c8e19a893d11"
+      }
+    }
   }
 }

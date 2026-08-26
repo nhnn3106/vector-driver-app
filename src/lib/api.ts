@@ -1,13 +1,9 @@
 import axios from 'axios';
 import { storage } from './storage';
-import { Platform } from 'react-native';
-
-// API Gateway base URL. Use 10.0.2.2 for Android Emulator, localhost for iOS/Web.
-// Adjust this according to your local network if testing on a real device.
-const API_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
+import { API_CONFIG } from '../constants/config';
 
 export const api = axios.create({
-  baseURL: API_URL,
+  baseURL: API_CONFIG.GATEWAY_URL,
   headers: {
     'Content-Type': 'application/json',
   },

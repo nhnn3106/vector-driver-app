@@ -3,9 +3,13 @@ import * as Location from 'expo-location';
 import { useAuthStore } from '../store/useAuthStore';
 import { locationSocketService } from '../services/LocationSocketService';
 import { useTaskStore } from '../store/useTaskStore';
+import {
+  startLocationTracking as startBackgroundLocationTracking,
+  stopLocationTracking as stopBackgroundLocationTracking,
+} from '../services/locationService';
 
 export function useLocationTracking() {
-  const { driver, driverStatus } = useAuthStore();
+  const { driver, driverStatus, token } = useAuthStore();
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
 
   useEffect(() => {
@@ -13,18 +17,21 @@ export function useLocationTracking() {
     const isTrackingActive = driver && (driverStatus === 'AVAILABLE' || driverStatus === 'BUSY');
 
     if (isTrackingActive) {
-      locationSocketService.connect();
+      locationSocketService.connect(token);
       startLocationTracking();
+      void startBackgroundLocationTracking();
     } else {
       stopLocationTracking();
       locationSocketService.disconnect();
+      void stopBackgroundLocationTracking();
     }
 
     return () => {
       stopLocationTracking();
       locationSocketService.disconnect();
+      void stopBackgroundLocationTracking();
     };
-  }, [driver?.id, driverStatus]);
+  }, [driver?.id, driverStatus, token]);
 
   const startLocationTracking = async () => {
     try {

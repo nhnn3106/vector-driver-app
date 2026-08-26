@@ -1,15 +1,14 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Alert, StyleSheet, View, Text, Platform, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import MapView, { Marker, Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
 import { routingApi } from '../../api/routingApi';
 import { DriverColors } from '../../constants/driver-theme';
 import { useLocationTracking } from '../../hooks/useLocationTracking';
+import RouteMap from '../../components/RouteMap';
 
 export default function RouteScreen({ navigation }: any) {
-  const mapRef = useRef<MapView>(null);
   const { currentStop, location, updateStopStatus } = useTaskStore();
   
   // Track location
@@ -79,53 +78,6 @@ export default function RouteScreen({ navigation }: any) {
     fetchRoute();
   }, [currentStop?.id, location?.latitude, location?.longitude]);
 
-  const lastCameraUpdate = useRef<{ lat: number; lng: number; heading: number; time: number } | null>(null);
-
-  // Update map camera to follow driver (3rd person view)
-  useEffect(() => {
-    if (!location || !mapRef.current) return;
-    
-    const now = Date.now();
-    const last = lastCameraUpdate.current;
-    
-    // Throttle camera updates to avoid jitter (e.g., at most once per 2 seconds, or if significant turn)
-    let shouldUpdate = false;
-    if (!last) {
-      shouldUpdate = true;
-    } else {
-      const timeDiff = now - last.time;
-      const headingDiff = Math.abs((location.heading || 0) - last.heading);
-      const dist = getDistanceFromLatLonInMeters(
-        location.latitude,
-        location.longitude,
-        last.lat,
-        last.lng
-      );
-      
-      // Update if > 2 seconds have passed, OR turned more than 15 degrees, OR moved more than 20 meters
-      if (timeDiff > 2000 || headingDiff > 15 || dist > 20) {
-        shouldUpdate = true;
-      }
-    }
-
-    if (shouldUpdate) {
-      // Smoothly animate the camera to follow the user in a 3D perspective
-      mapRef.current.animateCamera({
-        center: { latitude: location.latitude, longitude: location.longitude },
-        pitch: 65, // 3D perspective
-        heading: location.heading || 0,
-        zoom: 18,
-      }, { duration: 1500 });
-      
-      lastCameraUpdate.current = {
-        lat: location.latitude,
-        lng: location.longitude,
-        heading: location.heading || 0,
-        time: now,
-      };
-    }
-  }, [location?.latitude, location?.longitude, location?.heading]);
-
   // Calculate dynamic route coords that trim the passed points
   const displayRouteCoords = React.useMemo(() => {
     if (!location || routeCoords.length === 0) return routeCoords;
@@ -183,53 +135,12 @@ export default function RouteScreen({ navigation }: any) {
 
   return (
     <View style={styles.container}>
-      <MapView
-        ref={mapRef}
-        style={styles.map}
-        initialRegion={{
-          latitude: location?.latitude || 10.8231,
-          longitude: location?.longitude || 106.6297,
-          latitudeDelta: 0.01,
-          longitudeDelta: 0.01,
-        }}
-        showsUserLocation={false}
-        showsCompass={false}
-        showsScale={false}
-      >
-        {/* Driver Location Marker */}
-        {location && (
-          <Marker
-            coordinate={{ latitude: location.latitude, longitude: location.longitude }}
-            anchor={{ x: 0.5, y: 0.5 }}
-            rotation={location.heading || 0}
-            flat
-          >
-            <View style={styles.driverMarker}>
-              <Ionicons name="navigate-circle" size={42} color={DriverColors.primary} />
-            </View>
-          </Marker>
-        )}
-
-        {/* Destination Marker */}
-        {currentStop.lat && currentStop.lng && (
-          <Marker
-            coordinate={{ latitude: currentStop.lat, longitude: currentStop.lng }}
-          >
-            <View style={[styles.destMarker, isPickup ? styles.pickupMarker : styles.deliveryMarker]}>
-              <Ionicons name={isPickup ? "cube" : "home"} size={16} color="#FFF" />
-            </View>
-          </Marker>
-        )}
-
-        {/* Route Polyline */}
-        {displayRouteCoords.length > 0 && (
-          <Polyline
-            coordinates={displayRouteCoords}
-            strokeColor={isPickup ? "#10B981" : "#2563EB"}
-            strokeWidth={6}
-          />
-        )}
-      </MapView>
+      <RouteMap
+        location={location}
+        currentStop={currentStop}
+        routeCoords={displayRouteCoords}
+        isPickup={isPickup}
+      />
 
       {/* Back Button */}
       <SafeAreaView style={styles.backButtonContainer} pointerEvents="box-none">
@@ -300,9 +211,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: DriverColors.surface,
-  },
-  map: {
-    ...StyleSheet.absoluteFillObject,
   },
   emptyContainer: {
     flex: 1,
@@ -390,33 +298,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#334155',
-  },
-  driverMarker: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.7)',
-    borderRadius: 30,
-    padding: 2,
-  },
-  destMarker: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    elevation: 4,
-  },
-  pickupMarker: {
-    backgroundColor: '#10B981',
-  },
-  deliveryMarker: {
-    backgroundColor: '#F97316',
   },
   backButtonContainer: {
     position: 'absolute',

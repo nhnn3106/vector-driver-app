@@ -24,41 +24,27 @@ Authenticate a user with username and password.
 
 ---
 
-## 2. Register by Phone
-Register a new account using a phone number.
+## 2. Register a Driver
+Create a pending driver profile. The account receives the `DRIVER` role and
+Fleet creates the corresponding driver projection asynchronously.
 
 - **Method**: `POST`
-- **Endpoint**: `/register/phone`
+- **Endpoint**: `/register-driver`
 
-**Request Body (`PhoneRegisterRequest`)**:
+**Request Body (`DriverRegisterRequest`)**:
 ```json
 {
+  "fullName": "string",
   "phoneNumber": "string",
+  "email": "string (optional)",
   "password": "string",
-  "displayName": "string"
+  "nationalId": "string",
+  "licenseNumber": "string",
+  "licenseClass": "B2"
 }
 ```
 
-**Response**: Standard `AuthResponse` where `data` might contain a register-token or OTP verification details.
-
----
-
-## 3. Register by Email
-Register a new account using an email address.
-
-- **Method**: `POST`
-- **Endpoint**: `/register/email`
-
-**Request Body (`EmailRegisterRequest`)**:
-```json
-{
-  "email": "string",
-  "password": "string",
-  "displayName": "string"
-}
-```
-
-**Response**: Standard `AuthResponse` where `data` might contain a register-token or OTP verification details.
+**Response**: Standard `AuthResponse` where `data` is a `TokenResponse`.
 
 ---
 

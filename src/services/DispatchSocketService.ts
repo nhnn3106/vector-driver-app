@@ -21,6 +21,7 @@ class DispatchSocketService {
     
     // Pass driverId as query so gateway can map it
     this.socket = io(CONFIG.DISPATCH_SERVICE_URL, {
+      path: CONFIG.DISPATCH_SOCKET_PATH,
       transports: ['websocket'],
       query: { driverId },
       auth: token ? { token } : undefined,

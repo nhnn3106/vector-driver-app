@@ -5,7 +5,7 @@ import { locationSocketService } from '../services/LocationSocketService';
 import { useTaskStore } from '../store/useTaskStore';
 
 export function useLocationTracking() {
-  const { driver, driverStatus } = useAuthStore();
+  const { driver, driverStatus, token } = useAuthStore();
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
 
   useEffect(() => {
@@ -13,7 +13,7 @@ export function useLocationTracking() {
     const isTrackingActive = driver && (driverStatus === 'AVAILABLE' || driverStatus === 'BUSY');
 
     if (isTrackingActive) {
-      locationSocketService.connect();
+      locationSocketService.connect(token);
       startLocationTracking();
     } else {
       stopLocationTracking();
@@ -24,7 +24,7 @@ export function useLocationTracking() {
       stopLocationTracking();
       locationSocketService.disconnect();
     };
-  }, [driver?.id, driverStatus]);
+  }, [driver?.id, driverStatus, token]);
 
   const startLocationTracking = async () => {
     try {

@@ -20,6 +20,16 @@ export interface DriverLoginResponse {
   };
 }
 
+export interface ForgotPasswordRequest {
+  username: string;
+}
+
+export interface ResetPasswordRequest {
+  username: string;
+  otp: string;
+  newPassword: string;
+}
+
 export const authApi = {
   login: async (request: DriverLoginRequest): Promise<DriverLoginResponse> => {
     try {
@@ -29,6 +39,22 @@ export const authApi = {
       // Direct call fallback
       const res = await axios.post(`${API_CONFIG.IAM_URL}/api/v1/auth/login`, request);
       return res.data?.data || res.data;
+    }
+  },
+
+  forgotPassword: async (request: ForgotPasswordRequest): Promise<void> => {
+    try {
+      await apiClient.post("/api/v1/auth/forgot-password", request);
+    } catch {
+      await axios.post(API_CONFIG.IAM_URL + "/api/v1/auth/forgot-password", request);
+    }
+  },
+
+  resetPassword: async (request: ResetPasswordRequest): Promise<void> => {
+    try {
+      await apiClient.post("/api/v1/auth/reset-password", request);
+    } catch {
+      await axios.post(API_CONFIG.IAM_URL + "/api/v1/auth/reset-password", request);
     }
   },
 

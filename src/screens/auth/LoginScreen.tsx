@@ -101,6 +101,14 @@ export const LoginScreen = ({ navigation }: any) => {
           </View>
 
           <TouchableOpacity
+            onPress={() => navigation.navigate("ForgotPassword")}
+            style={styles.forgotPasswordButton}
+            accessibilityRole="button"
+          >
+            <Text style={styles.forgotPasswordText}>Quên mật khẩu?</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             activeOpacity={0.85}
             onPress={handleLogin}
             disabled={isLoading}
@@ -204,12 +212,21 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 24,
+    marginTop: 16,
     shadowColor: '#2563EB',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 6,
     elevation: 4,
+  },
+  forgotPasswordButton: {
+    alignSelf: "flex-end",
+    marginTop: 10,
+  },
+  forgotPasswordText: {
+    color: "#2563EB",
+    fontSize: 12,
+    fontWeight: "700",
   },
   loginButtonText: {
     color: '#FFFFFF',

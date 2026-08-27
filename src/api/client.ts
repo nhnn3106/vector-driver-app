@@ -31,3 +31,24 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+/**
+ * Nhiều module gọi thẳng từng service bằng `axios.get/post` chứ không qua
+ * `apiClient` (đường dự phòng khi gateway không sẵn sàng). Từ khi fleet, order,
+ * payment và storage bật xác thực, những lời gọi đó sẽ nhận 401 nếu thiếu token.
+ *
+ * Gắn interceptor lên instance axios mặc định để mọi đường đều mang token.
+ * `apiClient` tạo bằng `axios.create` nên không thừa hưởng cái này — không có
+ * chuyện gắn token hai lần.
+ */
+axios.interceptors.request.use(async (config) => {
+  try {
+    const token = await AsyncStorage.getItem('driver_token');
+    if (token && config.headers && !config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch (error) {
+    console.warn('[axios] Error reading token:', error);
+  }
+  return config;
+});

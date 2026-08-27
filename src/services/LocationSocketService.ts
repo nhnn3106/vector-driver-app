@@ -5,12 +5,16 @@ class LocationSocketService {
   private socket: Socket | null = null;
   private isConnecting: boolean = false;
 
+  /**
+   * location-service xác thực ngay ở bước bắt tay: thiếu token là bị từ chối
+   * kết nối, và toạ độ gửi lên phải khớp với tài xế trong token.
+   */
   connect(token?: string | null) {
     if (this.socket?.connected || this.isConnecting) return;
-    
+
     this.isConnecting = true;
     console.log(`Connecting to Location Socket at ${CONFIG.LOCATION_SERVICE_URL}...`);
-    
+
     this.socket = io(CONFIG.LOCATION_SERVICE_URL, {
       path: CONFIG.LOCATION_SOCKET_PATH,
       transports: ['websocket'],
@@ -30,7 +34,7 @@ class LocationSocketService {
 
     this.socket.on('connect_error', (error) => {
       this.isConnecting = false;
-      // console.error('Location Socket Connection Error:', error.message);
+      console.warn(`Location socket bị từ chối: ${error.message}`);
     });
   }
 

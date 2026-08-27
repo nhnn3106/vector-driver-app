@@ -19,7 +19,12 @@ export const storageApi = {
         endpointUrl += `&driverId=${encodeURIComponent(driverId)}`;
       }
       
-      const presignedRes = await fetch(endpointUrl);
+      // storage-service đã bật xác thực; bước xin presigned URL phải kèm token.
+      // Bước PUT sau đó đi thẳng lên S3 bằng chữ ký trong URL nên không cần token.
+      const token = await AsyncStorage.getItem('driver_token');
+      const presignedRes = await fetch(endpointUrl, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!presignedRes.ok) {
         throw new Error('Failed to get presigned URL');
       }

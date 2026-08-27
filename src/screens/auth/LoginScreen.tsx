@@ -88,7 +88,7 @@ export const LoginScreen = ({ navigation }: any) => {
         }
       }
 
-      await login(token, driver, vehicle);
+      await login(token, res.refreshToken, res.expiresIn, driver, vehicle);
     } catch (error: unknown) {
       console.warn('Đăng nhập thất bại:', error);
       Alert.alert('Đăng nhập thất bại', getLoginErrorMessage(error));

@@ -45,6 +45,11 @@ export const authApi = {
     return res.data?.data || res.data;
   },
 
+  refresh: async (refreshToken: string): Promise<DriverLoginResponse> => {
+    const res = await apiClient.post('/v1/auth/refresh', { refreshToken });
+    return res.data?.data || res.data;
+  },
+
   registerDriver: async (request: DriverRegistrationRequest): Promise<DriverLoginResponse> => {
     const res = await apiClient.post('/v1/auth/register-driver', request);
     return res.data?.data || res.data;

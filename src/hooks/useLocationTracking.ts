@@ -9,17 +9,24 @@ import {
 } from '../services/locationService';
 
 export function useLocationTracking() {
-  const { driver, driverStatus, token } = useAuthStore();
+  const { driver, driverStatus, token, ensureValidAccessToken } = useAuthStore();
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
 
   useEffect(() => {
     // Chỉ bật socket và tracking khi tài xế đăng nhập và đang ONLINE / AVAILABLE
     const isTrackingActive = driver && (driverStatus === 'AVAILABLE' || driverStatus === 'BUSY');
 
+    let isDisposed = false;
+
     if (isTrackingActive) {
-      locationSocketService.connect(token);
-      startLocationTracking();
-      void startBackgroundLocationTracking();
+      void (async () => {
+        const validToken = await ensureValidAccessToken();
+        if (isDisposed || !validToken) return;
+
+        locationSocketService.connect(validToken, () => ensureValidAccessToken(true));
+        void startLocationTracking();
+        void startBackgroundLocationTracking();
+      })();
     } else {
       stopLocationTracking();
       locationSocketService.disconnect();
@@ -27,6 +34,7 @@ export function useLocationTracking() {
     }
 
     return () => {
+      isDisposed = true;
       stopLocationTracking();
       locationSocketService.disconnect();
       void stopBackgroundLocationTracking();

@@ -32,39 +32,38 @@ export default function RouteMap({
   isPickup,
 }: RouteMapProps) {
   const mapRef = useRef<MapView>(null);
-  const lastCameraUpdate = useRef<{ lat: number; lng: number; heading: number; time: number } | null>(null);
+  const lastCameraUpdate = useRef<{ lat: number; lng: number; time: number } | null>(null);
 
   useEffect(() => {
     if (!location || !mapRef.current) return;
 
     const now = Date.now();
     const last = lastCameraUpdate.current;
-    const heading = location.heading ?? 0;
     const hasMovedEnough =
       !last ||
       now - last.time > 2000 ||
-      Math.abs(heading - last.heading) > 15 ||
       getDistanceInMeters(location.latitude, location.longitude, last.lat, last.lng) > 20;
 
     if (!hasMovedEnough) return;
 
-    mapRef.current.animateCamera(
+    // Region animation changes only the visible area. Unlike camera animation,
+    // it never applies the driver's heading to the map orientation.
+    mapRef.current.animateToRegion(
       {
-        center: { latitude: location.latitude, longitude: location.longitude },
-        pitch: 65,
-        heading,
-        zoom: 18,
+        latitude: location.latitude,
+        longitude: location.longitude,
+        latitudeDelta: 0.0045,
+        longitudeDelta: 0.0045,
       },
-      { duration: 1500 },
+      1500,
     );
 
     lastCameraUpdate.current = {
       lat: location.latitude,
       lng: location.longitude,
-      heading,
       time: now,
     };
-  }, [location?.heading, location?.latitude, location?.longitude]);
+  }, [location?.latitude, location?.longitude]);
 
   const hasDestinationCoordinates = currentStop.lat !== null && currentStop.lng !== null;
 
@@ -80,13 +79,13 @@ export default function RouteMap({
       }}
       showsUserLocation={false}
       showsCompass={false}
-      showsScale={false}>
+      showsScale={false}
+      pitchEnabled={false}
+      rotateEnabled={false}>
       {location && (
         <Marker
           coordinate={{ latitude: location.latitude, longitude: location.longitude }}
-          anchor={{ x: 0.5, y: 0.5 }}
-          rotation={location.heading ?? 0}
-          flat>
+          anchor={{ x: 0.5, y: 0.5 }}>
           <View style={styles.driverMarker}>
             <Ionicons name="navigate-circle" size={42} color={DriverColors.primary} />
           </View>

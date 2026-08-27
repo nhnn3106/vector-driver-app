@@ -113,6 +113,7 @@ export default function RouteScreen({ navigation }: any) {
   }
 
   const isPickup = currentStop.stopType === 'PICKUP';
+  const isReturn = currentStop.stopType === 'RETURN';
 
   const distanceToStop = React.useMemo(() => {
     if (!location || !currentStop.lat || !currentStop.lng) return null;
@@ -154,7 +155,7 @@ export default function RouteScreen({ navigation }: any) {
         <View style={styles.infoPanel}>
           <View style={styles.badgeRow}>
             <View style={[styles.badge, isPickup ? styles.pickupBadge : styles.deliveryBadge]}>
-              <Text style={styles.badgeText}>{isPickup ? 'ĐANG ĐẾN ĐIỂM LẤY HÀNG' : 'ĐANG ĐẾN ĐIỂM GIAO'}</Text>
+              <Text style={styles.badgeText}>{isPickup ? 'ĐANG ĐẾN ĐIỂM LẤY HÀNG' : isReturn ? 'ĐANG ĐẾN ĐIỂM HOÀN HÀNG' : 'ĐANG ĐẾN ĐIỂM GIAO'}</Text>
             </View>
             <Text style={styles.sequenceText}>Trạm #{currentStop.sequenceOrder}</Text>
           </View>

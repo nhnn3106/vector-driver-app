@@ -11,6 +11,7 @@ interface StopCardProps {
 
 export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) => {
   const isPickup = stop.stopType === 'PICKUP';
+  const isReturn = stop.stopType === 'RETURN';
   const isCompleted = stop.status === 'COMPLETED';
   const isFailed = stop.status === 'FAILED';
 
@@ -48,7 +49,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
                   isPickup ? styles.typePickup : styles.typeDelivery,
                 ]}
               >
-                {isPickup ? '📦 LẤY HÀNG (PICKUP)' : '🏠 GIAO HÀNG (DELIVERY)'}
+                {isPickup ? '📦 LẤY HÀNG (PICKUP)' : isReturn ? '↩️ HOÀN HÀNG (RETURN)' : '🏠 GIAO HÀNG (DELIVERY)'}
               </Text>
               {isCurrent && (
                 <View style={styles.currentBadge}>

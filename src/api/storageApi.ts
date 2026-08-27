@@ -4,14 +4,17 @@ import { Platform } from 'react-native';
 import { useAuthStore } from '../store/useAuthStore';
 
 export const storageApi = {
-  uploadImage: async (uri: string, filename?: string, stopType: 'PICKUP' | 'DELIVERY' = 'DELIVERY'): Promise<string> => {
+  uploadImage: async (uri: string, filename?: string, stopType: 'PICKUP' | 'DELIVERY' | 'RETURN' = 'DELIVERY'): Promise<string> => {
     try {
       const driverId = useAuthStore.getState().driver?.id;
       const fileType = uri.endsWith('.png') ? 'image/png' : 'image/jpeg';
       const name = filename || `evidence_${Date.now()}.jpg`;
 
       // 1. Lấy presigned URL từ backend
-      let endpointUrl = `${API_CONFIG.GATEWAY_URL}/api/v1/upload/driver/evidence/${stopType.toLowerCase()}/presigned-url?fileName=${encodeURIComponent(name)}&contentType=${encodeURIComponent(fileType)}`;
+      // Storage has pickup and delivery evidence buckets. A return handover
+      // uses the delivery-proof bucket while remaining a RETURN operational stop.
+      const evidenceType = stopType === 'RETURN' ? 'delivery' : stopType.toLowerCase();
+      let endpointUrl = `${API_CONFIG.GATEWAY_URL}/api/v1/upload/driver/evidence/${evidenceType}/presigned-url?fileName=${encodeURIComponent(name)}&contentType=${encodeURIComponent(fileType)}`;
       if (driverId) {
         endpointUrl += `&driverId=${encodeURIComponent(driverId)}`;
       }

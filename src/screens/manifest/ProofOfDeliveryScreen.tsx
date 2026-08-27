@@ -21,6 +21,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const { stop } = route.params as { stop: ManifestStop };
   const updateStopStatus = useTaskStore((state) => state.updateStopStatus);
   const isPickup = stop.stopType === 'PICKUP';
+  const isReturn = stop.stopType === 'RETURN';
 
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [recipientNote, setRecipientNote] = useState<string>('');
@@ -76,7 +77,11 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         'SUCCESS',
         {
           evidenceImageUrl: uploadedUrl,
-          notes: recipientNote || (isPickup ? 'Pickup evidence captured.' : 'Delivery evidence captured.'),
+          notes: recipientNote || (isPickup
+            ? 'Pickup evidence captured.'
+            : isReturn
+              ? 'Return-to-pickup evidence captured.'
+              : 'Delivery evidence captured.'),
         },
       );
 
@@ -105,7 +110,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>{isPickup ? 'Bằng Chứng Lấy Hàng' : 'Bằng Chứng Giao Hàng (POD)'}</Text>
+        <Text style={styles.headerTitle}>{isPickup ? 'Bằng Chứng Lấy Hàng' : isReturn ? 'Bằng Chứng Hoàn Hàng' : 'Bằng Chứng Giao Hàng (POD)'}</Text>
         <View style={{ width: 22 }} />
       </View>
 

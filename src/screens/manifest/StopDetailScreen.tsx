@@ -21,6 +21,7 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const [isLoading, setIsLoading] = useState(false);
 
   const isPickup = stop.stopType === 'PICKUP';
+  const isReturn = stop.stopType === 'RETURN';
   const isCompleted = stop.status === 'SUCCESS' || stop.status === 'COMPLETED';
   const hasArrived = stop.status === 'ARRIVED';
 
@@ -97,11 +98,11 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             <View
               style={[
                 styles.typeBadge,
-                isPickup ? { backgroundColor: '#10B981' } : { backgroundColor: '#F97316' },
+                isPickup ? { backgroundColor: '#10B981' } : isReturn ? { backgroundColor: '#7C3AED' } : { backgroundColor: '#F97316' },
               ]}
             >
               <Text style={styles.typeBadgeText}>
-                {isPickup ? '📦 ĐIỂM LẤY HÀNG (PICKUP)' : '🏠 ĐIỂM GIAO HÀNG (DELIVERY)'}
+                {isPickup ? '📦 ĐIỂM LẤY HÀNG (PICKUP)' : isReturn ? '↩️ ĐIỂM HOÀN HÀNG (RETURN)' : '🏠 ĐIỂM GIAO HÀNG (DELIVERY)'}
               </Text>
             </View>
             <Text style={styles.sequenceTag}>Thứ tự: Stop #{stop.sequenceOrder}</Text>

@@ -16,6 +16,7 @@ class LocationSocketService {
     console.log(`Connecting to Location Socket at ${CONFIG.LOCATION_SERVICE_URL}...`);
 
     this.socket = io(CONFIG.LOCATION_SERVICE_URL, {
+      path: CONFIG.LOCATION_SOCKET_PATH,
       transports: ['websocket'],
       auth: token ? { token } : undefined,
       reconnectionAttempts: 5,

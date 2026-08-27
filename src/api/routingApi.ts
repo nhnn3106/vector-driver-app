@@ -1,4 +1,3 @@
-import { API_CONFIG } from '../constants/config';
 import { apiClient } from './client';
 
 export interface LatLng {
@@ -15,7 +14,7 @@ export interface RouteResponse {
 export const routingApi = {
   getRoute: async (origin: LatLng, destination: LatLng): Promise<RouteResponse> => {
     try {
-      const response = await apiClient.post(`${API_CONFIG.AI_ROUTING_URL}/api/v1/routes/calculate`, {
+      const response = await apiClient.post('/api/v1/routes/calculate', {
         locations: [
           { latitude: origin.lat, longitude: origin.lng },
           { latitude: destination.lat, longitude: destination.lng }

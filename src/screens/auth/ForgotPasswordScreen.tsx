@@ -80,7 +80,7 @@ export const ForgotPasswordScreen = ({ navigation }: any) => {
           </>}
           {step === 'reset' && <>
             <Label text="Mã xác thực" />
-            <Field icon="shield-checkmark-outline" placeholder="Nhập mã đã nhận" value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, ''))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} />
+            <Field icon="shield-checkmark-outline" placeholder="Nhập mã đã nhận" value={otp} onChangeText={(value: string) => setOtp(value.replace(/\D/g, ''))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} />
             <Label text="Mật khẩu mới" />
             <Field icon="lock-closed-outline" placeholder="Nhập mật khẩu mới" value={newPassword} onChangeText={setNewPassword} secureTextEntry autoComplete="new-password" />
             <Label text="Xác nhận mật khẩu mới" />

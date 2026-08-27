@@ -135,7 +135,11 @@ export const HomeScreen = ({ navigation }: any) => {
                 >
                   <Ionicons name="navigate" size={18} color="#FFFFFF" />
                   <Text style={styles.actionButtonText}>
-                    {currentStop.stopType === 'PICKUP' ? 'BẮT ĐẦU ĐI LẤY HÀNG' : 'BẮT ĐẦU ĐI GIAO HÀNG'}
+                    {currentStop.stopType === 'PICKUP'
+                      ? 'BẮT ĐẦU ĐI LẤY HÀNG'
+                      : currentStop.stopType === 'RETURN'
+                        ? 'BẮT ĐẦU ĐI HOÀN HÀNG'
+                        : 'BẮT ĐẦU ĐI GIAO HÀNG'}
                   </Text>
                 </TouchableOpacity>
               </View>

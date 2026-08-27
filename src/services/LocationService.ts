@@ -1,8 +1,7 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { api } from '../lib/api';
+import { apiClient } from '../api/client';
 import { useAuthStore } from '../store/useAuthStore';
-import { useTaskStore } from '../store/useTaskStore';
 
 const LOCATION_TASK_NAME = 'BACKGROUND_LOCATION_TASK';
 
@@ -16,17 +15,14 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
     const { locations } = data as { locations: Location.LocationObject[] };
     const location = locations[0];
     
-    // Check if user is online
-    const driverStatus = useTaskStore.getState().driverStatus;
-    const user = useAuthStore.getState().user;
+    const { driverStatus, driver } = useAuthStore.getState();
     
-    if (driverStatus === 'ONLINE' && user) {
+    if ((driverStatus === 'AVAILABLE' || driverStatus === 'BUSY') && driver) {
       try {
-        await api.post('/api/v1/drivers/location', {
-          driverId: user.id,
+        await apiClient.post('/api/v1/locations/update', {
+          driverId: driver.id,
           latitude: location.coords.latitude,
           longitude: location.coords.longitude,
-          timestamp: location.timestamp,
         });
         console.log('Location synced in background');
       } catch (err) {

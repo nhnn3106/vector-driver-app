@@ -29,22 +29,40 @@ interface CurrentUserResponse {
   roles: string[];
 }
 
+export interface ForgotPasswordRequest {
+  username: string;
+}
+
+export interface ResetPasswordRequest {
+  username: string;
+  otp: string;
+  newPassword: string;
+}
+
 export const authApi = {
   login: async (request: DriverLoginRequest): Promise<DriverLoginResponse> => {
-    const res = await apiClient.post('/api/v1/auth/login', request);
+    const res = await apiClient.post('/v1/auth/login', request);
     return res.data?.data || res.data;
   },
 
   registerDriver: async (request: DriverRegistrationRequest): Promise<DriverLoginResponse> => {
-    const res = await apiClient.post('/api/v1/auth/register-driver', request);
+    const res = await apiClient.post('/v1/auth/register-driver', request);
     return res.data?.data || res.data;
   },
 
   getCurrentUser: async (accessToken: string): Promise<CurrentUserResponse> => {
-    const res = await apiClient.get('/api/v1/auth/me', {
+    const res = await apiClient.get('/v1/auth/me', {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     return res.data?.data || res.data;
+  },
+
+  forgotPassword: async (request: ForgotPasswordRequest): Promise<void> => {
+    await apiClient.post('/v1/auth/forgot-password', request);
+  },
+
+  resetPassword: async (request: ResetPasswordRequest): Promise<void> => {
+    await apiClient.post('/v1/auth/reset-password', request);
   },
 
   getDriverProfile: async (userId: string, accessToken: string): Promise<Driver> => {

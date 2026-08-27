@@ -29,7 +29,7 @@ export const HomeScreen = ({ navigation }: any) => {
     }, 10000);
 
     return () => clearInterval(intervalId);
-  }, [driver, driverStatus]);
+  }, [driver?.id, driverStatus, fetchDriverManifests]);
 
   const handleRefresh = () => {
     fetchDriverManifests(driver?.id);

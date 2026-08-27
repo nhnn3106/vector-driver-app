@@ -3,9 +3,35 @@ import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Driver, DriverStatus, Vehicle } from '../types';
 import { fleetApi } from '../api/fleetApi';
+import { authApi } from '../api/authApi';
+
+const AUTH_STORAGE_KEYS = [
+  'driver_token',
+  'driver_refresh_token',
+  'driver_token_expires_at',
+  'driver_profile',
+  'driver_vehicle',
+] as const;
+const ACCESS_TOKEN_REFRESH_BUFFER_MS = 60_000;
+
+let refreshInFlight: Promise<string | null> | null = null;
+
+const persistSession = async (accessToken: string, refreshToken: string, expiresIn: number) => {
+  const tokenExpiresAt = Date.now() + Math.max(0, expiresIn) * 1000;
+  await AsyncStorage.multiSet([
+    ['driver_token', accessToken],
+    ['driver_refresh_token', refreshToken],
+    ['driver_token_expires_at', String(tokenExpiresAt)],
+  ]);
+  return tokenExpiresAt;
+};
+
+const clearPersistedSession = () => AsyncStorage.multiRemove([...AUTH_STORAGE_KEYS]);
 
 interface AuthState {
   token: string | null;
+  refreshToken: string | null;
+  tokenExpiresAt: number | null;
   driver: Driver | null;
   vehicle: Vehicle | null;
   driverStatus: DriverStatus;
@@ -15,13 +41,16 @@ interface AuthState {
   setDriver: (driver: Driver | null) => void;
   setVehicle: (vehicle: Vehicle | null) => void;
   setDriverStatus: (status: DriverStatus) => Promise<void>;
-  login: (token: string, driver: Driver, vehicle?: Vehicle) => Promise<void>;
+  login: (token: string, refreshToken: string, expiresIn: number, driver: Driver, vehicle?: Vehicle) => Promise<void>;
+  ensureValidAccessToken: (forceRefresh?: boolean) => Promise<string | null>;
   logout: () => Promise<void>;
   initializeAuth: () => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   token: null,
+  refreshToken: null,
+  tokenExpiresAt: null,
   driver: null,
   vehicle: null,
   driverStatus: 'OFFLINE',
@@ -29,7 +58,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setToken: async (token: string) => {
     await AsyncStorage.setItem('driver_token', token);
-    set({ token });
+    set({ token, tokenExpiresAt: null });
   },
 
   setDriver: (driver) => set({ driver }),
@@ -52,41 +81,132 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  login: async (token, driver, vehicle) => {
-    await AsyncStorage.setItem('driver_token', token);
+  login: async (token, refreshToken, expiresIn, driver, vehicle) => {
+    const tokenExpiresAt = await persistSession(token, refreshToken, expiresIn);
     await AsyncStorage.setItem('driver_profile', JSON.stringify(driver));
     if (vehicle) {
       await AsyncStorage.setItem('driver_vehicle', JSON.stringify(vehicle));
     }
     set({
       token,
+      refreshToken,
+      tokenExpiresAt,
       driver,
       vehicle: vehicle || null,
       driverStatus: driver.status || 'AVAILABLE',
     });
   },
 
+  ensureValidAccessToken: async (forceRefresh = false) => {
+    const { token, refreshToken, tokenExpiresAt } = get();
+    const tokenHasEnoughLifetime =
+      token && tokenExpiresAt && tokenExpiresAt - Date.now() > ACCESS_TOKEN_REFRESH_BUFFER_MS;
+
+    if (!forceRefresh && tokenHasEnoughLifetime) {
+      return token;
+    }
+
+    if (!refreshToken) {
+      console.warn('Phiên đăng nhập không còn refresh token. Vui lòng đăng nhập lại.');
+      await clearPersistedSession();
+      set({
+        token: null,
+        refreshToken: null,
+        tokenExpiresAt: null,
+        driver: null,
+        vehicle: null,
+        driverStatus: 'OFFLINE',
+      });
+      return null;
+    }
+
+    if (refreshInFlight) {
+      return refreshInFlight;
+    }
+
+    refreshInFlight = (async () => {
+      try {
+        const refreshedSession = await authApi.refresh(refreshToken);
+        if (!refreshedSession.accessToken || !refreshedSession.refreshToken) {
+          throw new Error('IAM did not return a complete refreshed session.');
+        }
+
+        const refreshedTokenExpiresAt = await persistSession(
+          refreshedSession.accessToken,
+          refreshedSession.refreshToken,
+          refreshedSession.expiresIn,
+        );
+        set({
+          token: refreshedSession.accessToken,
+          refreshToken: refreshedSession.refreshToken,
+          tokenExpiresAt: refreshedTokenExpiresAt,
+        });
+        return refreshedSession.accessToken;
+      } catch (error) {
+        console.warn('Không thể làm mới phiên đăng nhập tài xế:', error);
+        await clearPersistedSession();
+        set({
+          token: null,
+          refreshToken: null,
+          tokenExpiresAt: null,
+          driver: null,
+          vehicle: null,
+          driverStatus: 'OFFLINE',
+        });
+        return null;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+
+    return refreshInFlight;
+  },
+
   logout: async () => {
-    await AsyncStorage.removeItem('driver_token');
-    await AsyncStorage.removeItem('driver_profile');
-    await AsyncStorage.removeItem('driver_vehicle');
-    set({ token: null, driver: null, vehicle: null, driverStatus: 'OFFLINE' });
+    await clearPersistedSession();
+    set({
+      token: null,
+      refreshToken: null,
+      tokenExpiresAt: null,
+      driver: null,
+      vehicle: null,
+      driverStatus: 'OFFLINE',
+    });
   },
 
   initializeAuth: async () => {
     set({ isLoading: true });
     try {
-      const token = await AsyncStorage.getItem('driver_token');
-      const profileStr = await AsyncStorage.getItem('driver_profile');
-      const vehicleStr = await AsyncStorage.getItem('driver_vehicle');
+      const storedValues = await AsyncStorage.multiGet([...AUTH_STORAGE_KEYS]);
+      const stored = Object.fromEntries(storedValues);
+      const token = stored.driver_token;
+      const refreshToken = stored.driver_refresh_token;
+      const tokenExpiresAt = Number(stored.driver_token_expires_at);
+      const profileStr = stored.driver_profile;
+      const vehicleStr = stored.driver_vehicle;
 
-      if (token && profileStr) {
+      if (token && refreshToken && Number.isFinite(tokenExpiresAt) && profileStr) {
+        const driver = JSON.parse(profileStr) as Driver;
+        const vehicle = vehicleStr ? JSON.parse(vehicleStr) as Vehicle : null;
+
+        if (tokenExpiresAt - Date.now() <= ACCESS_TOKEN_REFRESH_BUFFER_MS) {
+          // Do not expose an expired token to sockets while the session is refreshed.
+          set({ refreshToken, tokenExpiresAt });
+          const refreshedToken = await get().ensureValidAccessToken();
+          if (!refreshedToken) return;
+        } else {
+          set({ token, refreshToken, tokenExpiresAt });
+        }
+
         set({
-          token,
-          driver: JSON.parse(profileStr),
-          vehicle: vehicleStr ? JSON.parse(vehicleStr) : null,
-          driverStatus: 'AVAILABLE',
+          driver,
+          vehicle,
+          driverStatus: driver.status || 'AVAILABLE',
         });
+      } else if (token || profileStr) {
+        // Sessions written by older app versions have no refresh token. Clear them
+        // instead of repeatedly opening an unauthorized location socket.
+        await clearPersistedSession();
       }
     } catch (e) {
       console.warn('Error loading auth from storage:', e);

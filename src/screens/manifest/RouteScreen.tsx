@@ -5,15 +5,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
 import { routingApi } from '../../api/routingApi';
 import { DriverColors } from '../../constants/driver-theme';
-import { useLocationTracking } from '../../hooks/useLocationTracking';
 import RouteMap from '../../components/RouteMap';
 
 export default function RouteScreen({ navigation }: any) {
   const { currentStop, location, updateStopStatus } = useTaskStore();
   
-  // Track location
-  useLocationTracking();
-
   const [routeCoords, setRouteCoords] = useState<{ latitude: number; longitude: number }[]>([]);
   const [distance, setDistance] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);

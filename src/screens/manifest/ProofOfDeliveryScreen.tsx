@@ -1,5 +1,5 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -26,6 +26,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [recipientNote, setRecipientNote] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const submitInFlight = useRef(false);
 
   // Take photo with camera
   const handleTakePhoto = async () => {
@@ -60,11 +61,14 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   };
 
   const handleSubmitPOD = async () => {
+    if (isSubmitting || submitInFlight.current) return;
+
     if (!imageUri) {
       Alert.alert('Chưa có ảnh', 'Vui lòng chụp ảnh kiện hàng hoặc chữ ký người nhận.');
       return;
     }
 
+    submitInFlight.current = true;
     setIsSubmitting(true);
     try {
       // 1. Upload evidence image to storage service
@@ -90,17 +94,26 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
           text: isPickup ? 'Bắt đầu Lộ Trình' : 'Về Trang Chủ',
           onPress: () => {
             if (isPickup) {
-              navigation.navigate('Route');
+              // Return to the existing route instead of stacking another map
+              // and location-tracking screen after every pickup.
+              navigation.goBack();
             } else {
-              navigation.navigate('HomeTabs', { screen: 'Home' });
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }],
+              });
             }
           },
         },
-      ]);
+      ], { cancelable: false });
     } catch (e: any) {
+      submitInFlight.current = false;
       Alert.alert('Lỗi', e.message || 'Không thể lưu bằng chứng.');
     } finally {
-      setIsSubmitting(false);
+      // Keep the action locked after success until the dialog navigates away.
+      if (!submitInFlight.current) {
+        setIsSubmitting(false);
+      }
     }
   };
 

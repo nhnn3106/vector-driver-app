@@ -138,6 +138,12 @@ export function OrderAlertListener() {
   const additionalMinutes = addonOffer?.proposedMetrics?.additionalMinutes;
   const hasAdditionalDistance = Number.isFinite(additionalDistance);
   const hasAdditionalMinutes = Number.isFinite(additionalMinutes);
+  const totalWeightKg = addonOffer?.proposedMetrics?.totalWeightKg;
+  const weightUtilizationPercent = addonOffer?.proposedMetrics?.weightUtilizationPercent;
+  const totalVolumeCbm = addonOffer?.proposedMetrics?.totalVolumeCbm;
+  const volumeUtilizationPercent = addonOffer?.proposedMetrics?.volumeUtilizationPercent;
+  const hasWeightInfo = Number.isFinite(totalWeightKg) && Number.isFinite(weightUtilizationPercent);
+  const hasVolumeInfo = Number.isFinite(totalVolumeCbm) && Number.isFinite(volumeUtilizationPercent);
 
   return (
     <Modal visible transparent animationType="slide">
@@ -152,6 +158,16 @@ export function OrderAlertListener() {
               <Text style={styles.text}>
                 Thay đổi lộ trình: {hasAdditionalDistance ? `${additionalDistance! >= 0 ? '+' : ''}${additionalDistance!.toFixed(1)} km` : '--'}, {hasAdditionalMinutes ? `${additionalMinutes! >= 0 ? '+' : ''}${additionalMinutes!} phút` : '--'}
               </Text>
+              {hasWeightInfo && (
+                <Text style={styles.text}>
+                  Tải trọng: {totalWeightKg}kg ({weightUtilizationPercent}%)
+                </Text>
+              )}
+              {hasVolumeInfo && (
+                <Text style={styles.text}>
+                  Thể tích: {totalVolumeCbm}m³ ({volumeUtilizationPercent}%)
+                </Text>
+              )}
               <Text style={styles.notice}>Lộ trình hiện tại chỉ được cập nhật sau khi bạn chấp nhận.</Text>
               <Text style={styles.countdown}>Hết hạn sau: {secondsRemaining}s</Text>
             </>

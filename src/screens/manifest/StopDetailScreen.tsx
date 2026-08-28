@@ -22,7 +22,7 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
 
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
-  const isCompleted = stop.status === 'SUCCESS' || stop.status === 'COMPLETED';
+  const isCompleted = stop.status === 'COMPLETED';
   const hasArrived = stop.status === 'ARRIVED';
 
   // Khoảng cách tới điểm đến (mét)

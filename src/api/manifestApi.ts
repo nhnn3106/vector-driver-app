@@ -25,11 +25,10 @@ export const manifestApi = {
     return all.filter((m) => m.driverId === driverId || !m.driverId);
   },
 
-  // Operational lifecycle: IN_PROGRESS -> ARRIVED -> SUCCESS.
-  // COMPLETED remains available only for manifests created by older app versions.
+  // Operational lifecycle: IN_PROGRESS -> ARRIVED -> COMPLETED.
   updateStopStatus: async (
     stopId: string,
-    status: 'IN_PROGRESS' | 'ARRIVED' | 'SUCCESS' | 'COMPLETED' | 'FAILED',
+    status: 'IN_PROGRESS' | 'ARRIVED' | 'COMPLETED' | 'FAILED',
     details?: StopCompletionDetails
   ) => {
     const res = await apiClient.patch(`/api/v1/manifests/stops/${stopId}/status`, { status, ...details });

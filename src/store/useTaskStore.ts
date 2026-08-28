@@ -15,7 +15,7 @@ interface TaskState {
   setActiveManifest: (manifest: Manifest | null) => void;
   updateStopStatus: (
     stopId: string,
-    status: 'IN_PROGRESS' | 'ARRIVED' | 'SUCCESS' | 'COMPLETED' | 'FAILED',
+    status: 'IN_PROGRESS' | 'ARRIVED' | 'COMPLETED' | 'FAILED',
     details?: { notes?: string; evidenceImageUrl?: string }
   ) => Promise<void>;
   acceptManifest: (id: string) => Promise<void>;
@@ -88,7 +88,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       const nextStop = sorted.find((s) => ['PENDING', 'IN_PROGRESS', 'ARRIVED'].includes(s.status)) || null;
 
       // Check if all stops completed
-      const allDone = updatedStops.every((s) => ['SUCCESS', 'COMPLETED', 'FAILED', 'CANCELED'].includes(s.status));
+      const allDone = updatedStops.every((s) => ['COMPLETED', 'FAILED', 'CANCELED'].includes(s.status));
       const updatedManifest: Manifest = {
         ...active,
         status: allDone ? 'COMPLETED' : 'IN_PROGRESS',

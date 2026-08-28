@@ -1,6 +1,6 @@
 export type DriverStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
 export type TaskType = 'PICKUP' | 'DELIVERY' | 'RETURN';
-export type TaskStatus = 'ASSIGNED' | 'EN_ROUTE' | 'ARRIVED' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
+export type TaskStatus = 'ASSIGNED' | 'EN_ROUTE' | 'ARRIVED' | 'FAILED' | 'CANCELLED';
 
 export interface Task {
   id: string;
@@ -14,7 +14,7 @@ export interface Task {
   lng?: number;
 }
 export type ManifestStopType = 'PICKUP' | 'DELIVERY' | 'RETURN';
-export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'ARRIVED' | 'SUCCESS' | 'COMPLETED' | 'FAILED' | 'CANCELED';
+export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'ARRIVED' | 'COMPLETED' | 'FAILED' | 'CANCELED';
 export type ManifestStatus = 'DRAFT' | 'OFFERED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELED' | 'REJECTED';
 export type IncidentType = 'BREAKDOWN' | 'ACCIDENT' | 'WEATHER' | 'TRAFFIC_JAM';
 export type IncidentSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';

@@ -74,11 +74,11 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       // 1. Upload evidence image to storage service
       const uploadedUrl = await storageApi.uploadImage(imageUri, `evidence_${stop.orderCode || stop.id}.jpg`, stop.stopType);
 
-      // 2. Evidence confirms physical handover. The backend maps SUCCESS to
+      // 2. Evidence confirms physical handover. The backend maps COMPLETED to
       // IN_TRANSIT for pickup and DELIVERED for delivery.
       await updateStopStatus(
         stop.id,
-        'SUCCESS',
+        'COMPLETED',
         {
           evidenceImageUrl: uploadedUrl,
           notes: recipientNote || (isPickup

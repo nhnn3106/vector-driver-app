@@ -14,7 +14,7 @@ export const fleetApi = {
     return res.data?.data || res.data || [];
   },
 
-  // Update task status (EN_ROUTE, ARRIVED, SUCCESS, FAILED)
+  // Update task status (EN_ROUTE, ARRIVED, COMPLETED, FAILED)
   updateTaskStatus: async (taskId: string, status: string) => {
     const res = await apiClient.patch(`/api/v1/tasks/${taskId}/status`, { status });
     return res.data?.data || res.data;

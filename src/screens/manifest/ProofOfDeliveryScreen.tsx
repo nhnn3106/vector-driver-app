@@ -14,17 +14,22 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useTaskStore } from '../../store/useTaskStore';
+import { useAuthStore } from '../../store/useAuthStore';
 import { storageApi } from '../../api/storageApi';
+import { walletApi } from '../../api/walletApi';
 import { ManifestStop } from '../../types';
 
 export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const { stop } = route.params as { stop: ManifestStop };
   const updateStopStatus = useTaskStore((state) => state.updateStopStatus);
+  const driver = useAuthStore((state) => state.driver);
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
+  const isCodEligible = !isPickup && !isReturn;
 
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [recipientNote, setRecipientNote] = useState<string>('');
+  const [codAmountInput, setCodAmountInput] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const submitInFlight = useRef(false);
 
@@ -89,7 +94,29 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         },
       );
 
-      Alert.alert('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : 'Đã xác nhận giao hàng thành công!', [
+      // 3. Delivery is already confirmed above; recording the cash collected
+      // is a separate, best-effort step so a wallet hiccup never blocks the
+      // driver from closing out a stop they've physically completed.
+      let codWarning: string | null = null;
+      const codAmount = Number(codAmountInput.replace(',', '.'));
+      if (isCodEligible && codAmountInput.trim() !== '' && Number.isFinite(codAmount) && codAmount > 0) {
+        if (!driver?.id) {
+          codWarning = 'Không xác định được tài xế nên chưa ghi nhận được tiền COD. Vui lòng báo admin.';
+        } else {
+          try {
+            await walletApi.recordCodCollection({
+              driverId: driver.id,
+              orderId: stop.orderId,
+              orderCode: stop.orderCode || undefined,
+              amount: codAmount,
+            });
+          } catch (codError: any) {
+            codWarning = `Đã xác nhận giao hàng nhưng CHƯA ghi nhận được ${codAmount.toLocaleString('vi-VN')}đ tiền COD (${codError.message || 'lỗi không xác định'}). Vui lòng báo admin để đối soát thủ công.`;
+          }
+        }
+      }
+
+      Alert.alert('Thành công', codWarning || (isPickup ? 'Đã xác nhận lấy hàng thành công!' : 'Đã xác nhận giao hàng thành công!'), [
         {
           text: isPickup ? 'Bắt đầu Lộ Trình' : 'Về Trang Chủ',
           onPress: () => {
@@ -154,6 +181,20 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
               <Text style={styles.photoButtonText}>Chọn Từ Thư Viện</Text>
             </TouchableOpacity>
           </View>
+        )}
+
+        {/* COD Collection Input */}
+        {isCodEligible && (
+          <>
+            <Text style={styles.sectionLabel}>SỐ TIỀN COD ĐÃ THU (NẾU CÓ)</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="Nhập số tiền mặt đã thu của khách, để trống nếu không thu tiền..."
+              value={codAmountInput}
+              onChangeText={setCodAmountInput}
+              keyboardType="numeric"
+            />
+          </>
         )}
 
         {/* Note / Recipient Input */}

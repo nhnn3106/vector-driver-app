@@ -47,7 +47,14 @@
           "cameraPermission": "Cho phép ứng dụng Vector Driver sử dụng máy ảnh của bạn để chụp bằng chứng giao hàng."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#0056D2"
+        }
+      ]
     ],
     "extra": {
       "eas": {

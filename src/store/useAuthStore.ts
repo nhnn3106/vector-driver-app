@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Driver, DriverStatus, Vehicle } from '../types';
 import { fleetApi } from '../api/fleetApi';
 import { authApi } from '../api/authApi';
+import { unregisterPushNotificationsAsync } from '../services/pushNotificationService';
 
 const AUTH_STORAGE_KEYS = [
   'driver_token',
@@ -163,6 +164,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    // Gọi trong khi token còn hợp lệ, trước khi xoá session khỏi storage.
+    await unregisterPushNotificationsAsync();
     await clearPersistedSession();
     set({
       token: null,

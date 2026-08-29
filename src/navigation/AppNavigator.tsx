@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useAuthStore } from '../store/useAuthStore';
 import { useLocationTracking } from '../hooks/useLocationTracking';
+import { usePushNotifications } from '../hooks/usePushNotifications';
 import { OrderAlertListener } from '../components/OrderAlertListener';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
@@ -22,6 +23,7 @@ import { AdvanceScreen } from '../screens/finance/AdvanceScreen';
 import { CodSettlementScreen } from '../screens/finance/CodSettlementScreen';
 import { WithdrawScreen } from '../screens/finance/WithdrawScreen';
 import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
+import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -74,9 +76,11 @@ function HomeTabs() {
 
 export function AppNavigator() {
   const token = useAuthStore((state) => state.token);
-  
+
   // Kích hoạt theo dõi vị trí toàn cục khi có token
   useLocationTracking();
+  // Đăng ký Expo push token và điều hướng khi bấm vào thông báo
+  usePushNotifications();
 
   return (
     <>
@@ -99,6 +103,7 @@ export function AppNavigator() {
           <Stack.Screen name="CodSettlement" component={CodSettlementScreen} />
           <Stack.Screen name="Withdraw" component={WithdrawScreen} />
           <Stack.Screen name="BankAccounts" component={BankAccountsScreen} />
+          <Stack.Screen name="Notifications" component={NotificationsScreen} />
         </>
       )}
     </Stack.Navigator>

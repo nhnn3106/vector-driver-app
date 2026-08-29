@@ -10,9 +10,15 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useNotificationStore } from '../../store/useNotificationStore';
 
 export const ProfileScreen = ({ navigation }: any) => {
   const { driver, vehicle, logout } = useAuthStore();
+  const { unreadCount, fetchUnreadCount } = useNotificationStore();
+
+  React.useEffect(() => {
+    fetchUnreadCount();
+  }, []);
 
   const handleLogout = () => {
     Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn kết thúc ca làm việc và đăng xuất?', [
@@ -73,6 +79,20 @@ export const ProfileScreen = ({ navigation }: any) => {
 
         {/* App Info */}
         <Text style={styles.sectionTitle}>HỆ THỐNG</Text>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => navigation.navigate('Notifications')}
+          style={[styles.card, styles.menuRow]}
+        >
+          <Ionicons name="notifications-outline" size={20} color="#2563EB" />
+          <Text style={styles.menuRowText}>Thông báo</Text>
+          {unreadCount > 0 && (
+            <View style={styles.menuBadge}>
+              <Text style={styles.menuBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+            </View>
+          )}
+          <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        </TouchableOpacity>
         <View style={styles.card}>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Phiên bản App</Text>
@@ -207,6 +227,31 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#334155',
     marginTop: 2,
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  menuRowText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  menuBadge: {
+    backgroundColor: '#DC2626',
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
   },
   infoRow: {
     flexDirection: 'row',

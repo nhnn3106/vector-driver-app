@@ -58,6 +58,14 @@ export interface ManifestStop {
   packageWeight?: number;
   createdAt?: string;
   updatedAt?: string;
+  /** Tiền hàng cần thu hộ từ người nhận (0/undefined = không cần thu hộ). */
+  codAmount?: number;
+  /** "COD" hay "PREPAID" — cách doanh nghiệp trả phí ship của đơn này. */
+  paymentMethod?: string;
+  /** Tổng giá trị khai báo của kiện hàng — cơ sở escrow ví tài xế lúc lấy hàng. */
+  declaredValue?: number;
+  /** Id người dùng IAM của doanh nghiệp đặt đơn. */
+  businessUserId?: string;
 }
 
 export interface Manifest {
@@ -152,6 +160,17 @@ export interface Wallet {
 export interface CodSettlementQrDto {
   driverId: number | string;
   amountToSettle: number;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  transferContent: string;
+  qrImageUrl: string;
+}
+
+export interface DeliveryCollectionQrDto {
+  orderId: string;
+  orderCode: string;
+  amount: number;
   bankName: string;
   accountNumber: string;
   accountHolder: string;

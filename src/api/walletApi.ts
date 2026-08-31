@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import { API_CONFIG } from '../constants/config';
-import { BankAccount, CodSettlementQrDto, DriverAdvanceT0, PaymentTransaction, Wallet, WithdrawalRequest } from '../types';
+import { BankAccount, CodSettlementQrDto, DeliveryCollectionQrDto, DriverAdvanceT0, PaymentTransaction, Wallet, WithdrawalRequest } from '../types';
 import axios from 'axios';
 
 export const walletApi = {
@@ -47,6 +47,19 @@ export const walletApi = {
     amount: number;
   }): Promise<Wallet> => {
     const res = await apiClient.post('/api/v1/wallets/cod/collect', data);
+    return res.data?.data || res.data;
+  },
+
+  // Mã VietQR để khách nhận hàng chuyển khoản tiền hàng thay vì trả tiền mặt
+  getDeliveryCollectionQr: async (params: {
+    orderId: string;
+    orderCode: string;
+    driverId: number | string;
+    businessUserId: string;
+    codAmount: number;
+    declaredValue?: number;
+  }): Promise<DeliveryCollectionQrDto> => {
+    const res = await apiClient.get('/api/v1/wallets/delivery-collection/qr', { params });
     return res.data?.data || res.data;
   },
 };

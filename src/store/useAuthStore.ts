@@ -10,21 +10,29 @@ const AUTH_STORAGE_KEYS = [
   'driver_token',
   'driver_refresh_token',
   'driver_token_expires_at',
+  'driver_refresh_token_expires_at',
   'driver_profile',
   'driver_vehicle',
 ] as const;
 const ACCESS_TOKEN_REFRESH_BUFFER_MS = 60_000;
+const REFRESH_TOKEN_REFRESH_BUFFER_MS = 60_000;
 
 let refreshInFlight: Promise<string | null> | null = null;
 
-const persistSession = async (accessToken: string, refreshToken: string, expiresIn: number) => {
+const persistSession = async (
+  accessToken: string,
+  refreshToken: string,
+  expiresIn: number,
+  refreshTokenExpiresAt: number,
+) => {
   const tokenExpiresAt = Date.now() + Math.max(0, expiresIn) * 1000;
   await AsyncStorage.multiSet([
     ['driver_token', accessToken],
     ['driver_refresh_token', refreshToken],
     ['driver_token_expires_at', String(tokenExpiresAt)],
+    ['driver_refresh_token_expires_at', String(refreshTokenExpiresAt)],
   ]);
-  return tokenExpiresAt;
+  return { tokenExpiresAt, refreshTokenExpiresAt };
 };
 
 const clearPersistedSession = () => AsyncStorage.multiRemove([...AUTH_STORAGE_KEYS]);
@@ -33,6 +41,7 @@ interface AuthState {
   token: string | null;
   refreshToken: string | null;
   tokenExpiresAt: number | null;
+  refreshTokenExpiresAt: number | null;
   driver: Driver | null;
   vehicle: Vehicle | null;
   driverStatus: DriverStatus;
@@ -42,7 +51,14 @@ interface AuthState {
   setDriver: (driver: Driver | null) => void;
   setVehicle: (vehicle: Vehicle | null) => void;
   setDriverStatus: (status: DriverStatus) => Promise<void>;
-  login: (token: string, refreshToken: string, expiresIn: number, driver: Driver, vehicle?: Vehicle) => Promise<void>;
+  login: (
+    token: string,
+    refreshToken: string,
+    expiresIn: number,
+    refreshTokenExpiresAt: number,
+    driver: Driver,
+    vehicle?: Vehicle | null,
+  ) => Promise<void>;
   ensureValidAccessToken: (forceRefresh?: boolean) => Promise<string | null>;
   logout: () => Promise<void>;
   initializeAuth: () => Promise<void>;
@@ -52,6 +68,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   token: null,
   refreshToken: null,
   tokenExpiresAt: null,
+  refreshTokenExpiresAt: null,
   driver: null,
   vehicle: null,
   driverStatus: 'OFFLINE',
@@ -82,8 +99,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  login: async (token, refreshToken, expiresIn, driver, vehicle) => {
-    const tokenExpiresAt = await persistSession(token, refreshToken, expiresIn);
+  login: async (token, refreshToken, expiresIn, refreshTokenExpiresAt, driver, vehicle) => {
+    const { tokenExpiresAt: newTokenExpiresAt, refreshTokenExpiresAt: newRefreshTokenExpiresAt } =
+      await persistSession(token, refreshToken, expiresIn, refreshTokenExpiresAt);
     await AsyncStorage.setItem('driver_profile', JSON.stringify(driver));
     if (vehicle) {
       await AsyncStorage.setItem('driver_vehicle', JSON.stringify(vehicle));
@@ -91,7 +109,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({
       token,
       refreshToken,
-      tokenExpiresAt,
+      tokenExpiresAt: newTokenExpiresAt,
+      refreshTokenExpiresAt: newRefreshTokenExpiresAt,
       driver,
       vehicle: vehicle || null,
       driverStatus: driver.status || 'AVAILABLE',
@@ -114,6 +133,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         token: null,
         refreshToken: null,
         tokenExpiresAt: null,
+        refreshTokenExpiresAt: null,
         driver: null,
         vehicle: null,
         driverStatus: 'OFFLINE',
@@ -132,15 +152,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           throw new Error('IAM did not return a complete refreshed session.');
         }
 
-        const refreshedTokenExpiresAt = await persistSession(
-          refreshedSession.accessToken,
-          refreshedSession.refreshToken,
-          refreshedSession.expiresIn,
-        );
+        const { tokenExpiresAt: refreshedTokenExpiresAt, refreshTokenExpiresAt: refreshedRefreshTokenExpiresAt } =
+          await persistSession(
+            refreshedSession.accessToken,
+            refreshedSession.refreshToken,
+            refreshedSession.expiresIn,
+            refreshedSession.refreshTokenExpiresAt,
+          );
         set({
           token: refreshedSession.accessToken,
           refreshToken: refreshedSession.refreshToken,
           tokenExpiresAt: refreshedTokenExpiresAt,
+          refreshTokenExpiresAt: refreshedRefreshTokenExpiresAt,
         });
         return refreshedSession.accessToken;
       } catch (error) {
@@ -150,6 +173,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           token: null,
           refreshToken: null,
           tokenExpiresAt: null,
+          refreshTokenExpiresAt: null,
           driver: null,
           vehicle: null,
           driverStatus: 'OFFLINE',
@@ -171,6 +195,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       token: null,
       refreshToken: null,
       tokenExpiresAt: null,
+      refreshTokenExpiresAt: null,
       driver: null,
       vehicle: null,
       driverStatus: 'OFFLINE',
@@ -185,6 +210,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const token = stored.driver_token;
       const refreshToken = stored.driver_refresh_token;
       const tokenExpiresAt = Number(stored.driver_token_expires_at);
+      const refreshTokenExpiresAt = Number(stored.driver_refresh_token_expires_at);
       const profileStr = stored.driver_profile;
       const vehicleStr = stored.driver_vehicle;
 
@@ -192,13 +218,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const driver = JSON.parse(profileStr) as Driver;
         const vehicle = vehicleStr ? JSON.parse(vehicleStr) as Vehicle : null;
 
-        if (tokenExpiresAt - Date.now() <= ACCESS_TOKEN_REFRESH_BUFFER_MS) {
-          // Do not expose an expired token to sockets while the session is refreshed.
-          set({ refreshToken, tokenExpiresAt });
-          const refreshedToken = await get().ensureValidAccessToken();
+        const accessTokenNearExpiry = tokenExpiresAt - Date.now() <= ACCESS_TOKEN_REFRESH_BUFFER_MS;
+        const refreshTokenNearExpiry =
+          Number.isFinite(refreshTokenExpiresAt) &&
+          refreshTokenExpiresAt - Date.now() <= REFRESH_TOKEN_REFRESH_BUFFER_MS;
+
+        if (accessTokenNearExpiry || refreshTokenNearExpiry) {
+          // Do not expose a soon-to-expire session to sockets while a fresh pair is issued.
+          set({ refreshToken, tokenExpiresAt, refreshTokenExpiresAt });
+          const refreshedToken = await get().ensureValidAccessToken(true);
           if (!refreshedToken) return;
         } else {
-          set({ token, refreshToken, tokenExpiresAt });
+          set({ token, refreshToken, tokenExpiresAt, refreshTokenExpiresAt });
         }
 
         set({

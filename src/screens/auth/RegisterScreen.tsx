@@ -195,7 +195,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
         return;
       }
 
-      await login(auth.accessToken, auth.refreshToken, auth.expiresIn, driverProfile);
+      await login(auth.accessToken, auth.refreshToken, auth.expiresIn, auth.refreshTokenExpiresAt, driverProfile);
       await submitRegistrationDocuments(driverProfile.id);
 
       Alert.alert(

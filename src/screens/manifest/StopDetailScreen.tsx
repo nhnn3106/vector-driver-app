@@ -1,5 +1,5 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
+import { useWalletStore } from '../../store/useWalletStore';
+import { useAuthStore } from '../../store/useAuthStore';
 import { ManifestStop } from '../../types';
+
+const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
 export const StopDetailScreen = ({ route, navigation }: any) => {
   const { stop } = route.params as { stop: ManifestStop };
@@ -20,10 +24,32 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const location = useTaskStore((state) => state.location);
   const [isLoading, setIsLoading] = useState(false);
 
+  const driver = useAuthStore((state) => state.driver);
+  const wallet = useWalletStore((state) => state.wallet);
+  const fetchWallet = useWalletStore((state) => state.fetchWallet);
+
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
   const isCompleted = stop.status === 'COMPLETED';
   const hasArrived = stop.status === 'ARRIVED';
+
+  const declaredValue = stop.declaredValue ?? 0;
+  const codAmount = stop.codAmount ?? 0;
+
+  // Escrow trừ ví lúc xác nhận đã lấy hàng — kiểm trước ở đây để không cho tài
+  // xế cầm hàng lên rồi mới biết ví không đủ (lúc đó không "trả lại" được nữa).
+  useEffect(() => {
+    if (isPickup && declaredValue > 0 && driver?.id) {
+      void fetchWallet(driver.id, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPickup, declaredValue, driver?.id]);
+
+  const insufficientForPickup = isPickup && declaredValue > 0 && (wallet?.balance ?? 0) < declaredValue;
+
+  const handleGoTopUp = () => {
+    navigation.navigate('HomeTabs', { screen: 'Wallet' });
+  };
 
   // Khoảng cách tới điểm đến (mét)
   const distanceToStop = React.useMemo(() => {
@@ -66,6 +92,13 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
     try {
       if (!isNearStop) {
         Alert.alert('Chưa đến điểm dừng', 'Hãy đến trong phạm vi 20m trước khi xác nhận đã đến nơi.');
+        return;
+      }
+      if (insufficientForPickup) {
+        Alert.alert(
+          'Ví không đủ tiền',
+          `Kiện hàng này có giá trị khai báo ${VND_FORMATTER.format(declaredValue)}đ, ví của bạn cần đủ số này để lấy hàng. Vui lòng nạp thêm trước khi tiếp tục.`,
+        );
         return;
       }
       await updateStopStatus(stop.id, 'ARRIVED', { notes: 'Driver confirmed arrival at the stop.' });
@@ -127,6 +160,34 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
           </TouchableOpacity>
         </View>
 
+        {/* Tổng tiền cần thu — hiện xuyên suốt, kể cả sau khi đã giao xong để đối chiếu */}
+        {!isPickup && !isReturn && codAmount > 0 && (
+          <View style={styles.codCard}>
+            <Ionicons name="cash-outline" size={22} color="#EA580C" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.codLabel}>Tổng tiền cần thu</Text>
+              <Text style={styles.codAmount}>{VND_FORMATTER.format(codAmount)}đ</Text>
+            </View>
+          </View>
+        )}
+
+        {/* Cảnh báo escrow không đủ trước khi lấy hàng */}
+        {isPickup && insufficientForPickup && (
+          <View style={styles.warningCard}>
+            <Ionicons name="alert-circle" size={22} color="#B45309" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.warningTitle}>Ví không đủ để lấy hàng</Text>
+              <Text style={styles.warningText}>
+                Kiện hàng trị giá {VND_FORMATTER.format(declaredValue)}đ, ví của bạn hiện có{' '}
+                {VND_FORMATTER.format(wallet?.balance ?? 0)}đ. Nạp thêm trước khi xác nhận đã đến điểm lấy.
+              </Text>
+              <TouchableOpacity onPress={handleGoTopUp} style={styles.warningButton}>
+                <Text style={styles.warningButtonText}>Nạp tiền ngay</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         {/* Contact Info Card */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>THÔNG TIN LIÊN HỆ</Text>
@@ -168,8 +229,8 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleConfirmArrival}
-              disabled={!isNearStop || isLoading}
-              style={[styles.primaryActionButton, (!isNearStop || isLoading) && styles.actionButtonDisabled]}
+              disabled={!isNearStop || isLoading || insufficientForPickup}
+              style={[styles.primaryActionButton, (!isNearStop || isLoading || insufficientForPickup) && styles.actionButtonDisabled]}
             >
               <Ionicons name="location-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
@@ -403,5 +464,61 @@ const styles = StyleSheet.create({
     backgroundColor: '#94A3B8',
     shadowOpacity: 0,
     elevation: 0,
-  }
+  },
+  codCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFF7ED',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+  },
+  codLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#C2410C',
+    textTransform: 'uppercase',
+  },
+  codAmount: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#9A3412',
+    marginTop: 2,
+  },
+  warningCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  warningTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  warningText: {
+    fontSize: 12,
+    color: '#92400E',
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  warningButton: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    backgroundColor: '#B45309',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  warningButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
 });

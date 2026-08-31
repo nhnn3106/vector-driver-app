@@ -11,6 +11,7 @@ export interface DriverLoginResponse {
   refreshToken: string;
   tokenType: string;
   expiresIn: number;
+  refreshTokenExpiresAt: number;
   isRoleSelected: boolean;
 }
 

@@ -17,7 +17,9 @@ import { useTaskStore } from '../../store/useTaskStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { storageApi } from '../../api/storageApi';
 import { walletApi } from '../../api/walletApi';
-import { ManifestStop } from '../../types';
+import { ManifestStop, DeliveryCollectionQrDto } from '../../types';
+
+const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
 export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const { stop } = route.params as { stop: ManifestStop };
@@ -26,12 +28,40 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
   const isCodEligible = !isPickup && !isReturn;
+  const codAmount = stop.codAmount ?? 0;
+  const needsCollection = isCodEligible && codAmount > 0;
 
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [recipientNote, setRecipientNote] = useState<string>('');
-  const [codAmountInput, setCodAmountInput] = useState<string>('');
+  const [collectionMethod, setCollectionMethod] = useState<'CASH' | 'QR' | null>(null);
+  const [qrData, setQrData] = useState<DeliveryCollectionQrDto | null>(null);
+  const [isLoadingQr, setIsLoadingQr] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const submitInFlight = useRef(false);
+
+  // Khách chuyển khoản: hiện QR "VEC GIAO {orderCode}" ngay, không đợi khách quét
+  // xong mới cho tài xế đi tiếp — khớp tinh thần "không cần kiểm tra" của cả 2 nhánh.
+  const handleChooseQr = async () => {
+    setCollectionMethod('QR');
+    if (qrData || !driver?.id) return;
+    setIsLoadingQr(true);
+    try {
+      const data = await walletApi.getDeliveryCollectionQr({
+        orderId: stop.orderId,
+        orderCode: stop.orderCode || stop.orderId,
+        driverId: driver.id,
+        businessUserId: stop.businessUserId || '',
+        codAmount,
+        declaredValue: stop.declaredValue,
+      });
+      setQrData(data);
+    } catch (e: any) {
+      Alert.alert('Lỗi', e.message || 'Không tạo được mã QR thu tiền.');
+      setCollectionMethod(null);
+    } finally {
+      setIsLoadingQr(false);
+    }
+  };
 
   // Take photo with camera
   const handleTakePhoto = async () => {
@@ -72,6 +102,10 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       Alert.alert('Chưa có ảnh', 'Vui lòng chụp ảnh kiện hàng hoặc chữ ký người nhận.');
       return;
     }
+    if (needsCollection && !collectionMethod) {
+      Alert.alert('Chưa chọn cách thu tiền', 'Chọn khách trả tiền mặt hoặc chuyển khoản trước khi hoàn tất.');
+      return;
+    }
 
     submitInFlight.current = true;
     setIsSubmitting(true);
@@ -94,29 +128,11 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         },
       );
 
-      // 3. Delivery is already confirmed above; recording the cash collected
-      // is a separate, best-effort step so a wallet hiccup never blocks the
-      // driver from closing out a stop they've physically completed.
-      let codWarning: string | null = null;
-      const codAmount = Number(codAmountInput.replace(',', '.'));
-      if (isCodEligible && codAmountInput.trim() !== '' && Number.isFinite(codAmount) && codAmount > 0) {
-        if (!driver?.id) {
-          codWarning = 'Không xác định được tài xế nên chưa ghi nhận được tiền COD. Vui lòng báo admin.';
-        } else {
-          try {
-            await walletApi.recordCodCollection({
-              driverId: driver.id,
-              orderId: stop.orderId,
-              orderCode: stop.orderCode || undefined,
-              amount: codAmount,
-            });
-          } catch (codError: any) {
-            codWarning = `Đã xác nhận giao hàng nhưng CHƯA ghi nhận được ${codAmount.toLocaleString('vi-VN')}đ tiền COD (${codError.message || 'lỗi không xác định'}). Vui lòng báo admin để đối soát thủ công.`;
-          }
-        }
-      }
+      // 3. Việc tất toán tiền hàng/escrow diễn ra tự động ở payment-service khi
+      // order.delivered tới (xem WalletService.settleOrderDelivery) — không cần
+      // tài xế tự gọi API nào thêm ở đây, kể cả khi chọn thu tiền mặt.
 
-      Alert.alert('Thành công', codWarning || (isPickup ? 'Đã xác nhận lấy hàng thành công!' : 'Đã xác nhận giao hàng thành công!'), [
+      Alert.alert('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : 'Đã xác nhận giao hàng thành công!', [
         {
           text: isPickup ? 'Bắt đầu Lộ Trình' : 'Về Trang Chủ',
           onPress: () => {
@@ -183,17 +199,47 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
           </View>
         )}
 
-        {/* COD Collection Input */}
-        {isCodEligible && (
+        {/* Thu tiền hàng — chỉ hiện khi đơn cần thu hộ */}
+        {needsCollection && (
           <>
-            <Text style={styles.sectionLabel}>SỐ TIỀN COD ĐÃ THU (NẾU CÓ)</Text>
-            <TextInput
-              style={styles.textInput}
-              placeholder="Nhập số tiền mặt đã thu của khách, để trống nếu không thu tiền..."
-              value={codAmountInput}
-              onChangeText={setCodAmountInput}
-              keyboardType="numeric"
-            />
+            <Text style={styles.sectionLabel}>THU TIỀN HÀNG ({VND_FORMATTER.format(codAmount)}đ)</Text>
+            <View style={styles.collectionRow}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setCollectionMethod('CASH')}
+                style={[styles.collectionButton, collectionMethod === 'CASH' && styles.collectionButtonActive]}
+              >
+                <Ionicons name="cash" size={20} color={collectionMethod === 'CASH' ? '#FFFFFF' : '#334155'} />
+                <Text style={[styles.collectionButtonText, collectionMethod === 'CASH' && styles.collectionButtonTextActive]}>
+                  Khách trả tiền mặt
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={handleChooseQr}
+                style={[styles.collectionButton, collectionMethod === 'QR' && styles.collectionButtonActive]}
+              >
+                <Ionicons name="qr-code" size={20} color={collectionMethod === 'QR' ? '#FFFFFF' : '#334155'} />
+                <Text style={[styles.collectionButtonText, collectionMethod === 'QR' && styles.collectionButtonTextActive]}>
+                  Khách chuyển khoản
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {collectionMethod === 'QR' && (
+              <View style={styles.qrCard}>
+                {isLoadingQr ? (
+                  <ActivityIndicator color="#2563EB" />
+                ) : qrData ? (
+                  <>
+                    <Image source={{ uri: qrData.qrImageUrl }} style={styles.qrImage} />
+                    <Text style={styles.qrHint}>Đưa mã này cho khách quét chuyển khoản {VND_FORMATTER.format(qrData.amount)}đ.</Text>
+                  </>
+                ) : (
+                  <Text style={styles.qrHint}>Không tạo được mã QR, thử lại hoặc chọn thu tiền mặt.</Text>
+                )}
+              </View>
+            )}
           </>
         )}
 
@@ -212,8 +258,8 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={handleSubmitPOD}
-          disabled={isSubmitting || !imageUri}
-          style={[styles.submitButton, (!imageUri || isSubmitting) && styles.submitButtonDisabled]}
+          disabled={isSubmitting || !imageUri || (needsCollection && !collectionMethod)}
+          style={[styles.submitButton, (!imageUri || isSubmitting || (needsCollection && !collectionMethod)) && styles.submitButtonDisabled]}
         >
           {isSubmitting ? (
             <ActivityIndicator color="#FFFFFF" />
@@ -353,5 +399,52 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 0.4,
+  },
+  collectionRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  collectionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  collectionButtonActive: {
+    backgroundColor: '#2563EB',
+    borderColor: '#2563EB',
+  },
+  collectionButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  collectionButtonTextActive: {
+    color: '#FFFFFF',
+  },
+  qrCard: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    padding: 16,
+    gap: 10,
+  },
+  qrImage: {
+    width: 180,
+    height: 180,
+    resizeMode: 'contain',
+  },
+  qrHint: {
+    fontSize: 12,
+    color: '#475569',
+    textAlign: 'center',
   },
 });

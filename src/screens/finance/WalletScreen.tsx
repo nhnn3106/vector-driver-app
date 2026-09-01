@@ -29,6 +29,8 @@ export function WalletScreen() {
   const codHolding = wallet?.codHoldingBalance ?? 0;
   const codLimit = wallet?.codLimit ?? 5000000;
   const isCodLocked = wallet?.isCodLocked ?? (codHolding >= codLimit && codLimit > 0);
+  const depositBalance = wallet?.depositBalance ?? 0;
+  const isDepositInsufficient = depositBalance <= 0;
 
   return (
     <ScrollView
@@ -85,6 +87,39 @@ export function WalletScreen() {
             <Ionicons name="card-outline" size={24} color={DriverColors.success} />
           </View>
           <Text style={styles.serviceLabel}>Ngân hàng</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Collateral / Ký quỹ */}
+      <Text style={styles.sectionTitle}>Ký quỹ nhận đơn</Text>
+      <View style={[styles.codCard, styles.collateralCard, isDepositInsufficient && styles.codCardLocked]}>
+        <View style={styles.codHeader}>
+          <View>
+            <Text style={styles.codLabel}>Số dư ký quỹ</Text>
+            <Text style={[styles.codAmount, isDepositInsufficient && styles.codAmountLocked]}>
+              {depositBalance.toLocaleString('vi-VN')} đ
+            </Text>
+          </View>
+          {isDepositInsufficient && (
+            <View style={styles.lockedBadge}>
+              <Ionicons name="warning" size={14} color="#DC2626" />
+              <Text style={styles.lockedBadgeText}>CHƯA KÝ QUỸ</Text>
+            </View>
+          )}
+        </View>
+
+        {isDepositInsufficient && (
+          <Text style={styles.lockedWarningText}>
+            Chưa ký quỹ. Tài khoản sẽ không được giao đơn mới cho đến khi nạp ký quỹ.
+          </Text>
+        )}
+
+        <TouchableOpacity
+          style={[styles.codBtn, isDepositInsufficient ? styles.codBtnLocked : styles.codBtnNormal]}
+          onPress={() => navigation.navigate('CollateralDeposit')}
+        >
+          <Ionicons name="qr-code-outline" size={20} color="#FFF" />
+          <Text style={styles.codBtnText}>{isDepositInsufficient ? 'Ký quỹ ngay' : 'Xem chi tiết ký quỹ'}</Text>
         </TouchableOpacity>
       </View>
 
@@ -254,6 +289,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: DriverColors.border,
     ...DriverShadow,
+  },
+  collateralCard: {
+    marginBottom: 24,
   },
   codCardLocked: {
     borderColor: '#FECACA',

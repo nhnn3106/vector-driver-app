@@ -16,4 +16,5 @@ export const CONFIG = {
   DISPATCH_SERVICE_URL: gatewayUrl,
   LOCATION_SOCKET_PATH: '/location/socket.io',
   DISPATCH_SOCKET_PATH: '/dispatch/socket.io',
+  MAPBOX_ACCESS_TOKEN: process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '',
 } as const;

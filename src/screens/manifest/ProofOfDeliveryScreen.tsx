@@ -255,11 +255,16 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         />
 
         {/* Submit Button */}
+        {/* isLoadingQr phải chặn nút này: collectionMethod đã set 'QR' ngay khi
+            bấm chọn, trước khi request tạo QR (và bản ghi PENDING chờ chuyển
+            khoản ở payment-service) chạy xong. Bấm Hoàn tất quá nhanh trước đó
+            có thể khiến order.delivered tới trước bản ghi PENDING, khiến hệ
+            thống tưởng chưa xử lý QR và tự trừ tiền từ ví tài xế. */}
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={handleSubmitPOD}
-          disabled={isSubmitting || !imageUri || (needsCollection && !collectionMethod)}
-          style={[styles.submitButton, (!imageUri || isSubmitting || (needsCollection && !collectionMethod)) && styles.submitButtonDisabled]}
+          disabled={isSubmitting || isLoadingQr || !imageUri || (needsCollection && !collectionMethod)}
+          style={[styles.submitButton, (!imageUri || isSubmitting || isLoadingQr || (needsCollection && !collectionMethod)) && styles.submitButtonDisabled]}
         >
           {isSubmitting ? (
             <ActivityIndicator color="#FFFFFF" />

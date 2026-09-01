@@ -13,6 +13,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { StatusToggle } from '../../components/StatusToggle';
 import { StopCard } from '../../components/StopCard';
+import { WalletWidget } from '../../components/WalletWidget';
 
 export const HomeScreen = ({ navigation }: any) => {
   const { driver, vehicle, driverStatus, setDriverStatus } = useAuthStore();
@@ -58,13 +59,17 @@ export const HomeScreen = ({ navigation }: any) => {
             </View>
           </View>
 
-          <TouchableOpacity
-            style={styles.incidentButton}
-            onPress={() => navigation.navigate('ReportIncident')}
-          >
-            <Ionicons name="warning" size={20} color="#DC2626" />
-            <Text style={styles.incidentButtonText}>Sự cố</Text>
-          </TouchableOpacity>
+          <View style={styles.headerRight}>
+            <WalletWidget />
+            <TouchableOpacity
+              style={styles.incidentButton}
+              activeOpacity={0.8}
+              onPress={() => navigation.navigate('ReportIncident')}
+            >
+              <Ionicons name="warning" size={14} color="#DC2626" />
+              <Text style={styles.incidentButtonText}>Sự cố</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Online / Offline Status Toggle */}
@@ -224,21 +229,26 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#1E40AF',
   },
-  incidentButton: {
+  headerRight: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8,
+  },
+  incidentButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     backgroundColor: '#FEE2E2',
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: '#FECACA',
   },
   incidentButtonText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
     color: '#DC2626',
-    marginTop: 2,
   },
   manifestCard: {
     backgroundColor: '#FFFFFF',

@@ -1,8 +1,8 @@
-import React, { useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import MapView, { Marker, Polyline } from 'react-native-maps';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet } from 'react-native';
+import WebView from 'react-native-webview';
 
+import { CONFIG } from '../constants/config';
 import { DriverColors } from '../constants/driver-theme';
 import type { RouteMapProps } from './RouteMap.types';
 
@@ -25,121 +25,223 @@ const getDistanceInMeters = (
   return earthRadius * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
 };
 
+// react-native-webview has no native map SDK to link, so this renders inside Expo
+// Go — unlike @rnmapbox/maps or react-native-maps, which need a custom dev build.
+const buildMapHtml = (accessToken: string, initialLat: number, initialLng: number) => `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.29.0/mapbox-gl.css" rel="stylesheet" />
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.29.0/mapbox-gl.js"></script>
+  <style>
+    html, body, #map { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; }
+    .driver-marker {
+      width: 34px; height: 34px; border-radius: 17px;
+      background: rgba(255,255,255,0.85);
+      border: 3px solid ${DriverColors.primary};
+      display: flex; align-items: center; justify-content: center;
+    }
+    .driver-marker .dot { width: 12px; height: 12px; border-radius: 6px; background: ${DriverColors.primary}; }
+    .stop-marker {
+      width: 32px; height: 32px; border-radius: 16px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; border: 2px solid #FFFFFF;
+      box-shadow: 0 2px 3px rgba(15,23,42,0.3);
+    }
+    .stop-pickup { background: #10B981; }
+    .stop-delivery { background: #F97316; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    mapboxgl.accessToken = ${JSON.stringify(accessToken)};
+    var map = new mapboxgl.Map({
+      container: 'map',
+      style: 'mapbox://styles/mapbox/streets-v12',
+      center: [${initialLng}, ${initialLat}],
+      zoom: 15,
+      dragRotate: false,
+      pitchWithRotate: false,
+      attributionControl: false,
+    });
+    map.touchZoomRotate.disableRotation();
+
+    var driverMarker = null;
+    var stopMarker = null;
+    var stopMarkerKey = null;
+    var pendingState = null;
+
+    function ensureRouteLayer() {
+      if (!map.getSource('route')) {
+        map.addSource('route', {
+          type: 'geojson',
+          data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [] } },
+        });
+        map.addLayer({
+          id: 'route-line',
+          type: 'line',
+          source: 'route',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#2563EB', 'line-width': 6 },
+        });
+      }
+    }
+
+    function applyState(state) {
+      if (state.driver) {
+        if (!driverMarker) {
+          var el = document.createElement('div');
+          el.className = 'driver-marker';
+          el.innerHTML = '<div class="dot"></div>';
+          driverMarker = new mapboxgl.Marker({ element: el, anchor: 'center' })
+            .setLngLat([state.driver.lng, state.driver.lat])
+            .addTo(map);
+        } else {
+          driverMarker.setLngLat([state.driver.lng, state.driver.lat]);
+        }
+        if (state.driver.recenter) {
+          map.easeTo({ center: [state.driver.lng, state.driver.lat], duration: 1500 });
+        }
+      }
+
+      // Rebuilding the marker on every call (e.g. every GPS tick) would make it
+      // flicker, so only touch it when the stop itself actually changed.
+      var stopKey = state.stop ? state.stop.lat + ',' + state.stop.lng + ',' + state.isPickup : null;
+      if (stopKey !== stopMarkerKey) {
+        if (stopMarker) {
+          stopMarker.remove();
+          stopMarker = null;
+        }
+        if (state.stop) {
+          var stopEl = document.createElement('div');
+          stopEl.className = 'stop-marker ' + (state.isPickup ? 'stop-pickup' : 'stop-delivery');
+          stopEl.textContent = state.isPickup ? '\\u{1F4E6}' : '\\u{1F3E0}';
+          stopMarker = new mapboxgl.Marker({ element: stopEl })
+            .setLngLat([state.stop.lng, state.stop.lat])
+            .addTo(map);
+        }
+        stopMarkerKey = stopKey;
+      }
+
+      ensureRouteLayer();
+      map.getSource('route').setData({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: state.routeCoords || [] },
+      });
+      map.setPaintProperty('route-line', 'line-color', state.isPickup ? '#10B981' : '#2563EB');
+    }
+
+    map.on('load', function () {
+      ensureRouteLayer();
+      if (pendingState) {
+        applyState(pendingState);
+        pendingState = null;
+      }
+      window.ReactNativeWebView && window.ReactNativeWebView.postMessage('ready');
+    });
+
+    document.addEventListener('message', function (event) { handleMessage(event.data); });
+    window.addEventListener('message', function (event) { handleMessage(event.data); });
+
+    function handleMessage(raw) {
+      var state = JSON.parse(raw);
+      if (!map.loaded()) {
+        pendingState = state;
+        return;
+      }
+      applyState(state);
+    }
+  </script>
+</body>
+</html>
+`;
+
 export default function RouteMap({
   location,
   currentStop,
   routeCoords,
   isPickup,
 }: RouteMapProps) {
-  const mapRef = useRef<MapView>(null);
+  const webViewRef = useRef<WebView>(null);
+  const isMapReady = useRef(false);
+  const pendingMessage = useRef<string | null>(null);
   const lastCameraUpdate = useRef<{ lat: number; lng: number; time: number } | null>(null);
+  const [initialCenter] = useState({
+    lat: location?.latitude ?? 10.8231,
+    lng: location?.longitude ?? 106.6297,
+  });
+
+  const postState = (message: object) => {
+    const raw = JSON.stringify(message);
+    if (!isMapReady.current) {
+      pendingMessage.current = raw;
+      return;
+    }
+    webViewRef.current?.postMessage(raw);
+  };
 
   useEffect(() => {
-    if (!location || !mapRef.current) return;
+    let shouldRecenter = false;
 
-    const now = Date.now();
-    const last = lastCameraUpdate.current;
-    const hasMovedEnough =
-      !last ||
-      now - last.time > 2000 ||
-      getDistanceInMeters(location.latitude, location.longitude, last.lat, last.lng) > 20;
+    if (location) {
+      const now = Date.now();
+      const last = lastCameraUpdate.current;
+      shouldRecenter =
+        !last ||
+        now - last.time > 2000 ||
+        getDistanceInMeters(location.latitude, location.longitude, last.lat, last.lng) > 20;
 
-    if (!hasMovedEnough) return;
+      if (shouldRecenter) {
+        lastCameraUpdate.current = { lat: location.latitude, lng: location.longitude, time: now };
+      }
+    }
 
-    // Region animation changes only the visible area. Unlike camera animation,
-    // it never applies the driver's heading to the map orientation.
-    mapRef.current.animateToRegion(
-      {
-        latitude: location.latitude,
-        longitude: location.longitude,
-        latitudeDelta: 0.0045,
-        longitudeDelta: 0.0045,
-      },
-      1500,
-    );
+    postState({
+      driver: location
+        ? { lat: location.latitude, lng: location.longitude, recenter: shouldRecenter }
+        : null,
+      stop: currentStop.lat !== null && currentStop.lng !== null
+        ? { lat: currentStop.lat, lng: currentStop.lng }
+        : null,
+      isPickup,
+      routeCoords: routeCoords.map((coord) => [coord.longitude, coord.latitude]),
+    });
+  }, [location?.latitude, location?.longitude, currentStop.lat, currentStop.lng, isPickup, routeCoords]);
 
-    lastCameraUpdate.current = {
-      lat: location.latitude,
-      lng: location.longitude,
-      time: now,
-    };
-  }, [location?.latitude, location?.longitude]);
-
-  const hasDestinationCoordinates = currentStop.lat !== null && currentStop.lng !== null;
+  const handleMessage = () => {
+    isMapReady.current = true;
+    if (pendingMessage.current) {
+      webViewRef.current?.postMessage(pendingMessage.current);
+      pendingMessage.current = null;
+    }
+  };
 
   return (
-    <MapView
-      ref={mapRef}
+    <WebView
+      ref={webViewRef}
       style={styles.map}
-      initialRegion={{
-        latitude: location?.latitude ?? 10.8231,
-        longitude: location?.longitude ?? 106.6297,
-        latitudeDelta: 0.01,
-        longitudeDelta: 0.01,
+      originWhitelist={['*']}
+      // Mapbox GL JS loads its tile-decoding work in a Web Worker, which needs a
+      // real origin to spin up. Without baseUrl the WebView treats inline HTML
+      // as opaque/no-origin, so the worker silently fails and tiles never draw
+      // (map stays blank while the canvas/attribution still render).
+      source={{
+        html: buildMapHtml(CONFIG.MAPBOX_ACCESS_TOKEN, initialCenter.lat, initialCenter.lng),
+        baseUrl: 'https://localhost',
       }}
-      showsUserLocation={false}
-      showsCompass={false}
-      showsScale={false}
-      pitchEnabled={false}
-      rotateEnabled={false}>
-      {location && (
-        <Marker
-          coordinate={{ latitude: location.latitude, longitude: location.longitude }}
-          anchor={{ x: 0.5, y: 0.5 }}>
-          <View style={styles.driverMarker}>
-            <Ionicons name="navigate-circle" size={42} color={DriverColors.primary} />
-          </View>
-        </Marker>
-      )}
-
-      {hasDestinationCoordinates && (
-        <Marker coordinate={{ latitude: currentStop.lat!, longitude: currentStop.lng! }}>
-          <View style={[styles.destinationMarker, isPickup ? styles.pickupMarker : styles.deliveryMarker]}>
-            <Ionicons name={isPickup ? 'cube' : 'home'} size={16} color="#FFFFFF" />
-          </View>
-        </Marker>
-      )}
-
-      {routeCoords.length > 0 && (
-        <Polyline
-          coordinates={routeCoords}
-          strokeColor={isPickup ? '#10B981' : '#2563EB'}
-          strokeWidth={6}
-        />
-      )}
-    </MapView>
+      javaScriptEnabled
+      domStorageEnabled
+      onMessage={handleMessage}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   map: {
     ...StyleSheet.absoluteFillObject,
-  },
-  driverMarker: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.7)',
-    borderRadius: 30,
-    padding: 2,
-  },
-  destinationMarker: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    elevation: 4,
-  },
-  pickupMarker: {
-    backgroundColor: '#10B981',
-  },
-  deliveryMarker: {
-    backgroundColor: '#F97316',
   },
 });

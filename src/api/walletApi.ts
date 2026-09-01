@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import { API_CONFIG } from '../constants/config';
-import { BankAccount, CodSettlementQrDto, DeliveryCollectionQrDto, DriverAdvanceT0, PaymentTransaction, Wallet, WithdrawalRequest } from '../types';
+import { BankAccount, CodSettlementQrDto, DeliveryCollectionQrDto, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
 import axios from 'axios';
 
 export const walletApi = {
@@ -13,6 +13,14 @@ export const walletApi = {
   // Tạo mã VietQR động để nộp lại tiền thu hộ COD
   getCodSettlementQr: async (driverId: string | number): Promise<CodSettlementQrDto> => {
     const res = await apiClient.get(`/api/v1/wallets/cod/qr/${driverId}`);
+    return res.data?.data || res.data;
+  },
+
+  // Tạo mã VietQR động để nạp tiền ký quỹ (điều kiện để được nhận đơn)
+  getCollateralDepositQr: async (userId: string | number, suggestedAmount?: number): Promise<WalletDepositQrDto> => {
+    const res = await apiClient.get(`/api/v1/wallets/collateral/qr/${userId}`, {
+      params: suggestedAmount ? { amount: suggestedAmount } : undefined,
+    });
     return res.data?.data || res.data;
   },
 

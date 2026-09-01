@@ -25,6 +25,14 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     return null;
   }
 
+  // Từ SDK 53, Expo Go không còn hỗ trợ push notification từ xa (chỉ dev build/production
+  // build mới có). Cố gọi API trong Expo Go sẽ ném lỗi native khó hiểu (vd SERVICE_NOT_AVAILABLE
+  // trên Android) dù đã bắt lỗi, nên bỏ qua sớm thay vì thử rồi cảnh báo mỗi lần mở app.
+  if (Constants.appOwnership === 'expo') {
+    console.log('Đang chạy trong Expo Go: bỏ qua đăng ký push token (cần development build để nhận push).');
+    return null;
+  }
+
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
       name: 'default',

@@ -167,6 +167,16 @@ export interface CodSettlementQrDto {
   qrImageUrl: string;
 }
 
+export interface WalletDepositQrDto {
+  userId: number | string;
+  suggestedAmount: number;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  transferContent: string;
+  qrImageUrl: string;
+}
+
 export interface DeliveryCollectionQrDto {
   orderId: string;
   orderCode: string;

@@ -35,6 +35,10 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
 
   const declaredValue = stop.declaredValue ?? 0;
   const codAmount = stop.codAmount ?? 0;
+  // Đơn COD: tài xế thu tiền mặt cả tiền hàng lẫn phí ship trực tiếp từ khách
+  // nhận hàng (đơn PREPAID thì shop đã trả phí ship trước, stop.shippingFee = 0).
+  const shippingFee = stop.shippingFee ?? 0;
+  const totalToCollect = codAmount + shippingFee;
 
   // Escrow trừ ví lúc xác nhận đã lấy hàng — kiểm trước ở đây để không cho tài
   // xế cầm hàng lên rồi mới biết ví không đủ (lúc đó không "trả lại" được nữa).
@@ -161,12 +165,17 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
         </View>
 
         {/* Tổng tiền cần thu — hiện xuyên suốt, kể cả sau khi đã giao xong để đối chiếu */}
-        {!isPickup && !isReturn && codAmount > 0 && (
+        {!isPickup && !isReturn && totalToCollect > 0 && (
           <View style={styles.codCard}>
             <Ionicons name="cash-outline" size={22} color="#EA580C" />
             <View style={{ flex: 1 }}>
               <Text style={styles.codLabel}>Tổng tiền cần thu</Text>
-              <Text style={styles.codAmount}>{VND_FORMATTER.format(codAmount)}đ</Text>
+              <Text style={styles.codAmount}>{VND_FORMATTER.format(totalToCollect)}đ</Text>
+              {shippingFee > 0 && (
+                <Text style={styles.codBreakdown}>
+                  Gồm {VND_FORMATTER.format(codAmount)}đ tiền hàng + {VND_FORMATTER.format(shippingFee)}đ phí ship
+                </Text>
+              )}
             </View>
           </View>
         )}
@@ -485,6 +494,12 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '800',
     color: '#9A3412',
+    marginTop: 2,
+  },
+  codBreakdown: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#C2410C',
     marginTop: 2,
   },
   warningCard: {

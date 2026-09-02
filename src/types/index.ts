@@ -60,6 +60,8 @@ export interface ManifestStop {
   updatedAt?: string;
   /** Tiền hàng cần thu hộ từ người nhận (0/undefined = không cần thu hộ). */
   codAmount?: number;
+  /** Phí ship của đơn — với đơn COD, tài xế thu tiền mặt trực tiếp từ khách cùng lúc với codAmount (đơn PREPAID thì shop đã trả trước). */
+  shippingFee?: number;
   /** "COD" hay "PREPAID" — cách doanh nghiệp trả phí ship của đơn này. */
   paymentMethod?: string;
   /** Tổng giá trị khai báo của kiện hàng — cơ sở escrow ví tài xế lúc lấy hàng. */

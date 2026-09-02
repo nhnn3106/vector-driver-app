@@ -53,8 +53,6 @@ function HomeTabs() {
             iconName = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Discovery') {
             iconName = focused ? 'list' : 'list-outline';
-          } else if (route.name === 'Manifest') {
-            iconName = focused ? 'map' : 'map-outline';
           } else if (route.name === 'Wallet') {
             iconName = focused ? 'wallet' : 'wallet-outline';
           } else if (route.name === 'History') {
@@ -67,7 +65,6 @@ function HomeTabs() {
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Trang Chủ' }} />
-      <Tab.Screen name="Manifest" component={ManifestDetailScreen} options={{ tabBarLabel: 'Lộ Trình' }} />
       <Tab.Screen name="Wallet" component={WalletScreen} options={{ tabBarLabel: 'Ví & Thanh toán' }} />
       <Tab.Screen name="History" component={HistoryScreen} options={{ tabBarLabel: 'Lịch Sử' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Hồ Sơ' }} />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import {
   ActivityIndicator,
@@ -32,6 +32,20 @@ interface RegisterScreenProps {
   navigation: RegisterNavigation;
 }
 
+interface Step {
+  key: string;
+  title: string;
+  fullTitle: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}
+
+const STEPS: Step[] = [
+  { key: 'personal', title: 'Cá nhân', fullTitle: 'Thông tin cá nhân', icon: 'person-outline' },
+  { key: 'license', title: 'Giấy tờ', fullTitle: 'Thông tin giấy tờ', icon: 'card-outline' },
+  { key: 'vehicle', title: 'Phương tiện', fullTitle: 'Thông tin phương tiện', icon: 'car-outline' },
+  { key: 'security', title: 'Bảo mật', fullTitle: 'Bảo mật tài khoản', icon: 'lock-closed-outline' },
+];
+
 const getRegistrationErrorMessage = (error: unknown) => {
   if (!axios.isAxiosError(error)) {
     return 'Không thể tạo hồ sơ lúc này. Vui lòng thử lại.';
@@ -52,6 +66,9 @@ const parseOptionalNumber = (value: string): number | undefined => {
 
 export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const login = useAuthStore((state) => state.login);
+  const scrollRef = useRef<ScrollView>(null);
+  const [currentStep, setCurrentStep] = useState(0);
+
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [email, setEmail] = useState('');
@@ -75,6 +92,10 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const [vehicleBoxWidthCm, setVehicleBoxWidthCm] = useState('');
   const [vehicleBoxHeightCm, setVehicleBoxHeightCm] = useState('');
   const [vehicleInspectionExpiryDate, setVehicleInspectionExpiryDate] = useState('');
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [currentStep]);
 
   const scanDocumentPhoto = async (
     documentType: 'DRIVER_LICENSE' | 'VEHICLE_REGISTRATION',
@@ -137,6 +158,70 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       if (vehicle.inspectionExpiryDate) setVehicleInspectionExpiryDate(vehicle.inspectionExpiryDate);
     });
 
+  const validatePersonalStep = () => {
+    if (!fullName.trim() || !phoneNumber.trim()) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng điền họ tên và số điện thoại.');
+      return false;
+    }
+    return true;
+  };
+
+  const validateLicenseStep = () => {
+    if (!nationalId.trim() || !licenseNumber.trim()) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng điền số CCCD và số giấy phép lái xe.');
+      return false;
+    }
+    return true;
+  };
+
+  const validateSecurityStep = () => {
+    if (!password) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng đặt mật khẩu cho tài khoản.');
+      return false;
+    }
+    if (password.length < 8) {
+      Alert.alert('Mật khẩu chưa đủ mạnh', 'Mật khẩu cần có ít nhất 8 ký tự.');
+      return false;
+    }
+    if (password !== confirmPassword) {
+      Alert.alert('Mật khẩu không khớp', 'Vui lòng xác nhận lại mật khẩu.');
+      return false;
+    }
+    return true;
+  };
+
+  const handleBack = () => {
+    if (isSubmitting) return;
+    if (currentStep === 0) {
+      navigation.goBack();
+      return;
+    }
+    setCurrentStep((step) => step - 1);
+  };
+
+  const handleNext = () => {
+    if (isSubmitting) return;
+
+    if (currentStep === 0) {
+      if (!validatePersonalStep()) return;
+      setCurrentStep(1);
+      return;
+    }
+
+    if (currentStep === 1) {
+      if (!validateLicenseStep()) return;
+      setCurrentStep(2);
+      return;
+    }
+
+    if (currentStep === 2) {
+      setCurrentStep(3);
+      return;
+    }
+
+    handleRegister();
+  };
+
   const handleRegister = async () => {
     if (!API_CONFIG.IS_GATEWAY_CONFIGURED) {
       Alert.alert(
@@ -146,18 +231,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       return;
     }
 
-    if (!fullName.trim() || !phoneNumber.trim() || !nationalId.trim() || !licenseNumber.trim() || !password) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng điền họ tên, số điện thoại, CCCD, GPLX và mật khẩu.');
-      return;
-    }
-
-    if (password.length < 8) {
-      Alert.alert('Mật khẩu chưa đủ mạnh', 'Mật khẩu cần có ít nhất 8 ký tự.');
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      Alert.alert('Mật khẩu không khớp', 'Vui lòng xác nhận lại mật khẩu.');
+    if (!validatePersonalStep() || !validateLicenseStep() || !validateSecurityStep()) {
       return;
     }
 
@@ -242,202 +316,254 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     }
   };
 
+  const isLastStep = currentStep === STEPS.length - 1;
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <TouchableOpacity style={styles.backButton} onPress={navigation.goBack} disabled={isSubmitting}>
+      <View style={styles.topBar}>
+        <TouchableOpacity style={styles.backButton} onPress={handleBack} disabled={isSubmitting}>
           <Ionicons name="arrow-back" size={20} color="#0056D2" />
-          <Text style={styles.backText}>Đăng nhập</Text>
+          <Text style={styles.backText}>{currentStep === 0 ? 'Đăng nhập' : 'Quay lại'}</Text>
         </TouchableOpacity>
+        <StepIndicator currentStep={currentStep} />
+      </View>
 
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <View style={styles.iconCircle}>
-            <Ionicons name="person-add-outline" size={30} color="#FFFFFF" />
+            <Ionicons name={STEPS[currentStep].icon} size={30} color="#FFFFFF" />
           </View>
-          <Text style={styles.title}>Đăng ký tài xế</Text>
-          <Text style={styles.subtitle}>
-            Tạo hồ sơ để nhận chuyến. Hồ sơ mới sẽ được xác minh trước khi hoạt động.
-          </Text>
+          <Text style={styles.title}>{STEPS[currentStep].fullTitle}</Text>
+          <Text style={styles.subtitle}>Bước {currentStep + 1}/{STEPS.length} — Tạo hồ sơ để nhận chuyến. Hồ sơ mới sẽ được xác minh trước khi hoạt động.</Text>
         </View>
 
         <View style={styles.form}>
-          <Text style={styles.sectionTitle}>Thông tin cá nhân</Text>
-          <Field
-            icon="person-outline"
-            label="Họ và tên"
-            placeholder="Nguyễn Văn A"
-            value={fullName}
-            onChangeText={setFullName}
-          />
-          <Field
-            icon="call-outline"
-            label="Số điện thoại"
-            placeholder="09xxxxxxxx"
-            value={phoneNumber}
-            onChangeText={setPhoneNumber}
-            keyboardType="phone-pad"
-          />
-          <Field
-            icon="mail-outline"
-            label="Email (không bắt buộc)"
-            placeholder="tai-xe@example.com"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
+          {currentStep === 0 && (
+            <>
+              <Field
+                icon="person-outline"
+                label="Họ và tên"
+                placeholder="Nguyễn Văn A"
+                value={fullName}
+                onChangeText={setFullName}
+              />
+              <Field
+                icon="call-outline"
+                label="Số điện thoại"
+                placeholder="09xxxxxxxx"
+                value={phoneNumber}
+                onChangeText={setPhoneNumber}
+                keyboardType="phone-pad"
+              />
+              <Field
+                icon="mail-outline"
+                label="Email (không bắt buộc)"
+                placeholder="tai-xe@example.com"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+            </>
+          )}
 
-          <Text style={styles.sectionTitle}>Thông tin giấy tờ</Text>
-          <ScanCard
-            title="Quét Giấy phép lái xe bằng AI"
-            hint="Chụp ảnh GPLX để tự động điền họ tên, số GPLX và hạng bên dưới."
-            photoUri={licensePhotoUri}
-            isScanning={isScanningLicense}
-            onPress={handleScanLicense}
-          />
-          <Field
-            icon="card-outline"
-            label="Số CCCD"
-            placeholder="Nhập số CCCD"
-            value={nationalId}
-            onChangeText={setNationalId}
-            keyboardType="numeric"
-          />
-          <Field
-            icon="car-outline"
-            label="Số giấy phép lái xe"
-            placeholder="Nhập số GPLX"
-            value={licenseNumber}
-            onChangeText={setLicenseNumber}
-            autoCapitalize="characters"
-          />
-          <Field
-            icon="document-text-outline"
-            label="Hạng giấy phép"
-            placeholder="B2"
-            value={licenseClass}
-            onChangeText={setLicenseClass}
-            autoCapitalize="characters"
-          />
+          {currentStep === 1 && (
+            <>
+              <ScanCard
+                title="Quét Giấy phép lái xe bằng AI"
+                hint="Chụp ảnh GPLX để tự động điền họ tên, số GPLX và hạng bên dưới."
+                photoUri={licensePhotoUri}
+                isScanning={isScanningLicense}
+                onPress={handleScanLicense}
+              />
+              <Field
+                icon="card-outline"
+                label="Số CCCD"
+                placeholder="Nhập số CCCD"
+                value={nationalId}
+                onChangeText={setNationalId}
+                keyboardType="numeric"
+              />
+              <Field
+                icon="car-outline"
+                label="Số giấy phép lái xe"
+                placeholder="Nhập số GPLX"
+                value={licenseNumber}
+                onChangeText={setLicenseNumber}
+                autoCapitalize="characters"
+              />
+              <Field
+                icon="document-text-outline"
+                label="Hạng giấy phép"
+                placeholder="B2"
+                value={licenseClass}
+                onChangeText={setLicenseClass}
+                autoCapitalize="characters"
+              />
+            </>
+          )}
 
-          <Text style={styles.sectionTitle}>Thông tin phương tiện (không bắt buộc)</Text>
-          <ScanCard
-            title="Quét Giấy đăng kiểm xe bằng AI"
-            hint="Chụp ảnh giấy đăng kiểm để tự động điền biển số, loại xe... bên dưới."
-            photoUri={vehiclePhotoUri}
-            isScanning={isScanningVehicle}
-            onPress={handleScanVehicle}
-          />
-          <Field
-            icon="car-sport-outline"
-            label="Biển số xe"
-            placeholder="51H-123.45"
-            value={vehiclePlateNumber}
-            onChangeText={setVehiclePlateNumber}
-            autoCapitalize="characters"
-          />
-          <Field
-            icon="cube-outline"
-            label="Loại xe"
-            placeholder="Xe tải, xe máy..."
-            value={vehicleType}
-            onChangeText={setVehicleType}
-          />
-          <Field
-            icon="pricetag-outline"
-            label="Nhãn hiệu"
-            placeholder="Honda, Hino..."
-            value={vehicleBrand}
-            onChangeText={setVehicleBrand}
-          />
-          <Field
-            icon="speedometer-outline"
-            label="Tải trọng hàng hóa cho phép (kg)"
-            placeholder="1000"
-            value={vehicleMaxWeightKg}
-            onChangeText={setVehicleMaxWeightKg}
-            keyboardType="numeric"
-          />
-          <Field
-            icon="resize-outline"
-            label="Kích thước thùng hàng - Dài (cm)"
-            placeholder="420"
-            value={vehicleBoxLengthCm}
-            onChangeText={setVehicleBoxLengthCm}
-            keyboardType="numeric"
-          />
-          <Field
-            icon="resize-outline"
-            label="Kích thước thùng hàng - Rộng (cm)"
-            placeholder="200"
-            value={vehicleBoxWidthCm}
-            onChangeText={setVehicleBoxWidthCm}
-            keyboardType="numeric"
-          />
-          <Field
-            icon="resize-outline"
-            label="Kích thước thùng hàng - Cao (cm)"
-            placeholder="220"
-            value={vehicleBoxHeightCm}
-            onChangeText={setVehicleBoxHeightCm}
-            keyboardType="numeric"
-          />
-          <Field
-            icon="calendar-outline"
-            label="Hạn kiểm định"
-            placeholder="dd/mm/yyyy"
-            value={vehicleInspectionExpiryDate}
-            onChangeText={setVehicleInspectionExpiryDate}
-          />
-          <View style={styles.notice}>
-            <Ionicons name="information-circle-outline" size={18} color="#0056D2" />
-            <Text style={styles.noticeText}>
-              Xe của bạn sẽ được thêm vào hệ thống ngay sau khi đăng ký. Admin có thể đối chiếu lại với ảnh giấy đăng kiểm nếu cần.
-            </Text>
-          </View>
+          {currentStep === 2 && (
+            <>
+              <ScanCard
+                title="Quét Giấy đăng kiểm xe bằng AI"
+                hint="Chụp ảnh giấy đăng kiểm để tự động điền biển số, loại xe... bên dưới."
+                photoUri={vehiclePhotoUri}
+                isScanning={isScanningVehicle}
+                onPress={handleScanVehicle}
+              />
+              <Field
+                icon="car-sport-outline"
+                label="Biển số xe"
+                placeholder="51H-123.45"
+                value={vehiclePlateNumber}
+                onChangeText={setVehiclePlateNumber}
+                autoCapitalize="characters"
+              />
+              <Field
+                icon="cube-outline"
+                label="Loại xe"
+                placeholder="Xe tải, xe máy..."
+                value={vehicleType}
+                onChangeText={setVehicleType}
+              />
+              <Field
+                icon="pricetag-outline"
+                label="Nhãn hiệu"
+                placeholder="Honda, Hino..."
+                value={vehicleBrand}
+                onChangeText={setVehicleBrand}
+              />
+              <Field
+                icon="speedometer-outline"
+                label="Tải trọng hàng hóa cho phép (kg)"
+                placeholder="1000"
+                value={vehicleMaxWeightKg}
+                onChangeText={setVehicleMaxWeightKg}
+                keyboardType="numeric"
+              />
+              <Field
+                icon="resize-outline"
+                label="Kích thước thùng hàng - Dài (cm)"
+                placeholder="420"
+                value={vehicleBoxLengthCm}
+                onChangeText={setVehicleBoxLengthCm}
+                keyboardType="numeric"
+              />
+              <Field
+                icon="resize-outline"
+                label="Kích thước thùng hàng - Rộng (cm)"
+                placeholder="200"
+                value={vehicleBoxWidthCm}
+                onChangeText={setVehicleBoxWidthCm}
+                keyboardType="numeric"
+              />
+              <Field
+                icon="resize-outline"
+                label="Kích thước thùng hàng - Cao (cm)"
+                placeholder="220"
+                value={vehicleBoxHeightCm}
+                onChangeText={setVehicleBoxHeightCm}
+                keyboardType="numeric"
+              />
+              <Field
+                icon="calendar-outline"
+                label="Hạn kiểm định"
+                placeholder="dd/mm/yyyy"
+                value={vehicleInspectionExpiryDate}
+                onChangeText={setVehicleInspectionExpiryDate}
+              />
+              <View style={styles.notice}>
+                <Ionicons name="information-circle-outline" size={18} color="#0056D2" />
+                <Text style={styles.noticeText}>
+                  Mục này không bắt buộc. Xe của bạn sẽ được thêm vào hệ thống ngay sau khi đăng ký, admin có thể đối chiếu lại với ảnh giấy đăng kiểm nếu cần.
+                </Text>
+              </View>
+            </>
+          )}
 
-          <Text style={styles.sectionTitle}>Bảo mật tài khoản</Text>
-          <Field
-            icon="lock-closed-outline"
-            label="Mật khẩu"
-            placeholder="Ít nhất 8 ký tự"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-          />
-          <Field
-            icon="shield-checkmark-outline"
-            label="Xác nhận mật khẩu"
-            placeholder="Nhập lại mật khẩu"
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            secureTextEntry
-          />
+          {currentStep === 3 && (
+            <>
+              <Field
+                icon="lock-closed-outline"
+                label="Mật khẩu"
+                placeholder="Ít nhất 8 ký tự"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
+              <Field
+                icon="shield-checkmark-outline"
+                label="Xác nhận mật khẩu"
+                placeholder="Nhập lại mật khẩu"
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                secureTextEntry
+              />
+              <View style={styles.notice}>
+                <Ionicons name="information-circle-outline" size={18} color="#0056D2" />
+                <Text style={styles.noticeText}>
+                  Bạn sẽ cần bổ sung ảnh giấy tờ trong bước xác minh hồ sơ nếu chưa chụp ở các bước trước.
+                </Text>
+              </View>
+            </>
+          )}
 
-          <View style={styles.notice}>
-            <Ionicons name="information-circle-outline" size={18} color="#0056D2" />
-            <Text style={styles.noticeText}>
-              Bạn sẽ cần bổ sung ảnh giấy tờ trong bước xác minh hồ sơ.
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={[styles.submitButton, isSubmitting && styles.submitButtonDisabled]}
-            onPress={handleRegister}
-            disabled={isSubmitting}>
-            {isSubmitting ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.submitText}>TẠO HỒ SƠ TÀI XẾ</Text>
+          <View style={styles.footerRow}>
+            {currentStep > 0 && (
+              <TouchableOpacity
+                style={[styles.secondaryButton, isSubmitting && styles.submitButtonDisabled]}
+                onPress={handleBack}
+                disabled={isSubmitting}>
+                <Text style={styles.secondaryButtonText}>Quay lại</Text>
+              </TouchableOpacity>
             )}
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.submitButton, isSubmitting && styles.submitButtonDisabled]}
+              onPress={handleNext}
+              disabled={isSubmitting}>
+              {isSubmitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.submitText}>{isLastStep ? 'TẠO HỒ SƠ TÀI XẾ' : 'TIẾP TỤC'}</Text>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 };
+
+const StepIndicator = ({ currentStep }: { currentStep: number }) => (
+  <View style={styles.stepIndicator}>
+    {STEPS.map((step, index) => {
+      const isCompleted = index < currentStep;
+      const isActive = index === currentStep;
+      return (
+        <React.Fragment key={step.key}>
+          <View
+            style={[
+              styles.stepDot,
+              isCompleted && styles.stepDotCompleted,
+              isActive && styles.stepDotActive,
+            ]}>
+            {isCompleted ? (
+              <Ionicons name="checkmark" size={12} color="#FFFFFF" />
+            ) : (
+              <Text style={[styles.stepDotText, isActive && styles.stepDotTextActive]}>{index + 1}</Text>
+            )}
+          </View>
+          {index < STEPS.length - 1 && (
+            <View style={[styles.stepConnector, isCompleted && styles.stepConnectorCompleted]} />
+          )}
+        </React.Fragment>
+      );
+    })}
+  </View>
+);
 
 interface FieldProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -514,8 +640,15 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F4F7FA',
   },
+  topBar: {
+    paddingTop: Platform.OS === 'ios' ? 54 : 20,
+    paddingHorizontal: 24,
+    paddingBottom: 12,
+    backgroundColor: '#F4F7FA',
+  },
   scroll: {
     padding: 24,
+    paddingTop: 8,
     paddingBottom: 40,
   },
   backButton: {
@@ -525,14 +658,52 @@ const styles = StyleSheet.create({
     gap: 7,
     paddingVertical: 8,
     paddingRight: 12,
+    marginBottom: 6,
   },
   backText: {
     color: '#0056D2',
     fontSize: 14,
     fontWeight: '800',
   },
+  stepIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  stepDot: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E2E8F0',
+  },
+  stepDotActive: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#0056D2',
+  },
+  stepDotCompleted: {
+    backgroundColor: '#0056D2',
+  },
+  stepDotText: {
+    color: '#64748B',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  stepDotTextActive: {
+    color: '#0056D2',
+  },
+  stepConnector: {
+    flex: 1,
+    height: 2,
+    marginHorizontal: 4,
+    backgroundColor: '#E2E8F0',
+  },
+  stepConnectorCompleted: {
+    backgroundColor: '#0056D2',
+  },
   header: {
-    marginTop: 18,
+    marginTop: 10,
     marginBottom: 24,
   },
   iconCircle: {
@@ -546,7 +717,7 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#0F172A',
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '900',
     letterSpacing: -0.4,
   },
@@ -562,13 +733,6 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
     borderRadius: 20,
     backgroundColor: '#FFFFFF',
-  },
-  sectionTitle: {
-    marginTop: 16,
-    marginBottom: 10,
-    color: '#0F172A',
-    fontSize: 15,
-    fontWeight: '900',
   },
   field: {
     marginBottom: 14,
@@ -648,11 +812,32 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
   },
-  submitButton: {
+  footerRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 20,
+  },
+  secondaryButton: {
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 50,
-    marginTop: 20,
+    minWidth: 108,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  secondaryButtonText: {
+    color: '#334155',
+    fontSize: 14,
+    fontWeight: '900',
+    letterSpacing: 0.3,
+  },
+  submitButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 50,
     borderRadius: 14,
     backgroundColor: '#0056D2',
   },

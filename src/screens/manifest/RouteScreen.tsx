@@ -17,6 +17,7 @@ export default function RouteScreen({ navigation }: any) {
   const [isConfirmingArrival, setIsConfirmingArrival] = useState(false);
 
   const lastFetchedCoords = useRef<{ lat: number; lng: number } | null>(null);
+  const lastFetchedStopId = useRef<string | null>(null);
 
   // Helper to calculate distance
   const getDistanceFromLatLonInMeters = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -34,7 +35,13 @@ export default function RouteScreen({ navigation }: any) {
   // Fetch route when current stop changes
   useEffect(() => {
     if (!currentStop || !location || !currentStop.lat || !currentStop.lng) return;
-    
+
+    // Destination changed (e.g. advanced to the next stop) — always refetch,
+    // regardless of how far the driver has physically moved since the last fetch.
+    if (lastFetchedStopId.current !== currentStop.id) {
+      lastFetchedCoords.current = null;
+    }
+
     // Only refetch if we haven't fetched yet for this stop, or if we moved > 50 meters
     if (lastFetchedCoords.current) {
       const dist = getDistanceFromLatLonInMeters(
@@ -63,6 +70,7 @@ export default function RouteScreen({ navigation }: any) {
             lat: location.latitude,
             lng: location.longitude
           };
+          lastFetchedStopId.current = currentStop.id;
         }
       } catch (e: any) {
         console.warn('Cannot fetch route:', e.message);
@@ -97,6 +105,11 @@ export default function RouteScreen({ navigation }: any) {
     ];
   }, [location?.latitude, location?.longitude, routeCoords]);
 
+  const distanceToStop = React.useMemo(() => {
+    if (!currentStop || !location || !currentStop.lat || !currentStop.lng) return null;
+    return getDistanceFromLatLonInMeters(location.latitude, location.longitude, currentStop.lat, currentStop.lng);
+  }, [location, currentStop?.lat, currentStop?.lng]);
+
   if (!currentStop) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -110,12 +123,6 @@ export default function RouteScreen({ navigation }: any) {
 
   const isPickup = currentStop.stopType === 'PICKUP';
   const isReturn = currentStop.stopType === 'RETURN';
-
-  const distanceToStop = React.useMemo(() => {
-    if (!location || !currentStop.lat || !currentStop.lng) return null;
-    return getDistanceFromLatLonInMeters(location.latitude, location.longitude, currentStop.lat, currentStop.lng);
-  }, [location, currentStop.lat, currentStop.lng]);
-
   const hasArrived = currentStop.status === 'ARRIVED';
 
   const handleConfirmArrival = async () => {

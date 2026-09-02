@@ -29,7 +29,14 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const isReturn = stop.stopType === 'RETURN';
   const isCodEligible = !isPickup && !isReturn;
   const codAmount = stop.codAmount ?? 0;
+  // Đơn COD: tài xế thu tiền mặt phí ship trực tiếp từ khách cùng lúc với tiền
+  // hàng (đơn PREPAID thì shop đã trả phí ship trước, stop.shippingFee = 0).
+  // Khoản này luôn thu tiền mặt, không đi qua QR chuyển khoản "THU TIỀN HÀNG"
+  // bên dưới vì QR đó nộp thẳng vào tài khoản công ty thay cho doanh nghiệp.
+  const shippingFee = stop.shippingFee ?? 0;
+  const totalToCollect = codAmount + shippingFee;
   const needsCollection = isCodEligible && codAmount > 0;
+  const needsShippingFeeCash = isCodEligible && shippingFee > 0;
 
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [recipientNote, setRecipientNote] = useState<string>('');
@@ -196,6 +203,18 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
               <Ionicons name="images" size={32} color="#4B5563" />
               <Text style={styles.photoButtonText}>Chọn Từ Thư Viện</Text>
             </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Tổng tiền cần thu — đối chiếu nhanh trước khi chọn cách thu tiền hàng bên dưới */}
+        {(needsCollection || needsShippingFeeCash) && (
+          <View style={styles.totalCollectCard}>
+            <Text style={styles.totalCollectLabel}>Tổng tiền cần thu: {VND_FORMATTER.format(totalToCollect)}đ</Text>
+            {needsShippingFeeCash && (
+              <Text style={styles.totalCollectHint}>
+                Gồm {VND_FORMATTER.format(codAmount)}đ tiền hàng{needsCollection ? ' (chọn cách thu bên dưới)' : ''} + {VND_FORMATTER.format(shippingFee)}đ phí ship — phí ship luôn thu tiền mặt, không qua chuyển khoản.
+              </Text>
+            )}
           </View>
         )}
 
@@ -404,6 +423,24 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 0.4,
+  },
+  totalCollectCard: {
+    backgroundColor: '#FFF7ED',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+    padding: 14,
+    gap: 4,
+  },
+  totalCollectLabel: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#9A3412',
+  },
+  totalCollectHint: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#C2410C',
   },
   collectionRow: {
     flexDirection: 'row',

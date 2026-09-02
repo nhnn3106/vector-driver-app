@@ -14,9 +14,13 @@ export function WalletScreen() {
   const userId = driver?.userId || driver?.id || '6';
 
   useEffect(() => {
-    if (userId) {
-      fetchWallet(userId);
-    }
+    if (!userId) return;
+    fetchWallet(userId);
+    // Không có socket riêng cho ví (giống WalletWidget ở HomeScreen) — poll để
+    // màn hình không đứng yên khi số dư đổi ở nơi khác (escrow lấy hàng, tất
+    // toán giao hàng...).
+    const intervalId = setInterval(() => fetchWallet(userId, true), 20_000);
+    return () => clearInterval(intervalId);
   }, [userId]);
 
   const handleRefresh = () => {

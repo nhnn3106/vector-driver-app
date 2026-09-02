@@ -41,13 +41,25 @@ export const HistoryScreen = ({ navigation, route }: any) => {
     }
   };
 
-  const renderTransactionItem = ({ item }: { item: PaymentTransaction }) => {
-    const isPositive =
-      item.transactionType === 'DEPOSIT' ||
-      item.transactionType === 'ADVANCE_T0_DISBURSEMENT' ||
-      item.transactionType === 'TRIP_PAYOUT' ||
-      item.transactionType === 'MARGIN_LOAN';
+  // Khớp đúng CREDIT_TYPES bên payment-service (PaymentTransactionNotifyListener)
+  // — trước đây liệt kê tay 'TRIP_PAYOUT'/'MARGIN_LOAN', hai giá trị không hề
+  // tồn tại trong TransactionType thật, nên nhiều khoản cộng tiền thật (hoàn
+  // ký quỹ, thực nhận cước, nạp ký quỹ...) bị hiển thị nhầm thành trừ tiền (đỏ).
+  const CREDIT_TYPES = new Set([
+    'DEPOSIT',
+    'COLLATERAL_DEPOSIT',
+    'REFUND',
+    'DRIVER_ESCROW_REFUND',
+    'GROSS_EARNING',
+    'NET_PAYOUT',
+    'MARGIN_LOAN_DISBURSEMENT',
+    'ADVANCE_T0_DISBURSEMENT',
+    'SHIPPING_FEE_PAYOUT',
+    'COD_COLLECTED',
+  ]);
 
+  const renderTransactionItem = ({ item }: { item: PaymentTransaction }) => {
+    const isPositive = CREDIT_TYPES.has(item.transactionType);
     const isCod = item.transactionType === 'COD_COLLECTED';
 
     return (

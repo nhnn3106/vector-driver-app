@@ -1,10 +1,29 @@
 import { Platform } from 'react-native';
+import { isRunningInExpoGo } from 'expo';
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
+import type { Subscription } from 'expo-notifications';
 import Constants from 'expo-constants';
 import { notificationApi } from '../api/notificationApi';
 
-Notifications.setNotificationHandler({
+/**
+ * Tu SDK 53, chi IMPORT expo-notifications thoi (chua goi ham nao) da throw
+ * Error ngay lap tuc tren Android khi chay trong Expo Go (xem
+ * warnOfExpoGoPushUsage trong node_modules/expo-notifications/build/
+ * DevicePushTokenAutoRegistration.fx.js — mot side-effect file tu dang ky push
+ * token listener luc module duoc load). Vi vay KHONG duoc `import` tinh o dau
+ * file nhu truoc, ma phai require() lazy va chi khi chac chan khong chay Expo Go.
+ */
+const isExpoGo = isRunningInExpoGo();
+
+function loadNotifications(): typeof import('expo-notifications') | null {
+  if (isExpoGo) return null;
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  return require('expo-notifications');
+}
+
+const Notifications = loadNotifications();
+
+Notifications?.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
     shouldPlaySound: true,
@@ -14,22 +33,21 @@ Notifications.setNotificationHandler({
   }),
 });
 
-let responseListenerSubscription: Notifications.Subscription | null = null;
-let receivedListenerSubscription: Notifications.Subscription | null = null;
+let responseListenerSubscription: Subscription | null = null;
+let receivedListenerSubscription: Subscription | null = null;
 let lastRegisteredToken: string | null = null;
 
 /** Xin quyen, lay Expo push token va dang ky voi notification-service. */
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
-  if (!Device.isDevice) {
-    console.warn('Push notification chi hoat dong tren thiet bi that.');
+  // Từ SDK 53, Expo Go không còn hỗ trợ push notification từ xa (chỉ dev build/production
+  // build mới có). Cần development build để nhận push.
+  if (!Notifications) {
+    console.log('Đang chạy trong Expo Go: bỏ qua đăng ký push token (cần development build để nhận push).');
     return null;
   }
 
-  // Từ SDK 53, Expo Go không còn hỗ trợ push notification từ xa (chỉ dev build/production
-  // build mới có). Cố gọi API trong Expo Go sẽ ném lỗi native khó hiểu (vd SERVICE_NOT_AVAILABLE
-  // trên Android) dù đã bắt lỗi, nên bỏ qua sớm thay vì thử rồi cảnh báo mỗi lần mở app.
-  if (Constants.appOwnership === 'expo') {
-    console.log('Đang chạy trong Expo Go: bỏ qua đăng ký push token (cần development build để nhận push).');
+  if (!Device.isDevice) {
+    console.warn('Push notification chi hoat dong tren thiet bi that.');
     return null;
   }
 
@@ -86,6 +104,9 @@ export async function unregisterPushNotificationsAsync(): Promise<void> {
 export function subscribeNotificationResponse(
   onResponse: (data: Record<string, unknown>) => void,
 ): () => void {
+  if (!Notifications) {
+    return () => {};
+  }
   responseListenerSubscription?.remove();
   responseListenerSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
     onResponse(response.notification.request.content.data as Record<string, unknown>);
@@ -104,6 +125,9 @@ export function subscribeNotificationResponse(
 export function subscribeNotificationReceived(
   onReceived: (data: Record<string, unknown>) => void,
 ): () => void {
+  if (!Notifications) {
+    return () => {};
+  }
   receivedListenerSubscription?.remove();
   receivedListenerSubscription = Notifications.addNotificationReceivedListener((notification) => {
     onReceived((notification.request.content.data as Record<string, unknown>) || {});

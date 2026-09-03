@@ -1,5 +1,5 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -56,6 +56,104 @@ export const HistoryScreen = ({ navigation, route }: any) => {
     'ADVANCE_T0_DISBURSEMENT',
     'SHIPPING_FEE_PAYOUT',
   ]);
+
+  // Các bước cấn trừ dòng tiền của CashflowAllocationService (cước gộp → phí
+  // nền tảng → nợ vay ký quỹ → thực nhận) chỉ NET_PAYOUT (và MARGIN_LOAN_REPAYMENT
+  // khi ăn hết cước) mới thực sự đổi số dư ví — các dòng còn lại chỉ để đọc sổ.
+  // Gộp chung 1 đơn thành 1 "biên lai" để tài xế không tưởng nhầm 3 dòng SUCCESS
+  // là 3 lần cộng/trừ tiền độc lập rồi tự cộng dồn ra số sai.
+  const WATERFALL_TYPES = new Set([
+    'GROSS_EARNING',
+    'PLATFORM_FEE_DEDUCTION',
+    'MARGIN_LOAN_REPAYMENT',
+    'NET_PAYOUT',
+  ]);
+  const WATERFALL_STEP_ORDER: Record<string, number> = {
+    GROSS_EARNING: 0,
+    PLATFORM_FEE_DEDUCTION: 1,
+    MARGIN_LOAN_REPAYMENT: 2,
+    NET_PAYOUT: 3,
+  };
+
+  type WalletListItem =
+    | { kind: 'single'; key: string; tx: PaymentTransaction }
+    | { kind: 'order'; key: string; orderId: string; items: PaymentTransaction[] };
+
+  const walletListItems = useMemo<WalletListItem[]>(() => {
+    const result: WalletListItem[] = [];
+    const orderGroupIndex = new Map<string, number>();
+
+    transactions.forEach((tx) => {
+      if (WATERFALL_TYPES.has(tx.transactionType) && tx.orderId) {
+        const existingIndex = orderGroupIndex.get(tx.orderId);
+        const existingGroup = existingIndex !== undefined ? result[existingIndex] : undefined;
+        if (existingGroup?.kind === 'order') {
+          existingGroup.items.push(tx);
+          return;
+        }
+        orderGroupIndex.set(tx.orderId, result.length);
+        result.push({ kind: 'order', key: `order-${tx.orderId}`, orderId: tx.orderId, items: [tx] });
+        return;
+      }
+      result.push({ kind: 'single', key: String(tx.id), tx });
+    });
+
+    return result;
+  }, [transactions]);
+
+  const renderOrderReceipt = (group: Extract<WalletListItem, { kind: 'order' }>) => {
+    const items = [...group.items].sort(
+      (a, b) => (WATERFALL_STEP_ORDER[a.transactionType] ?? 99) - (WATERFALL_STEP_ORDER[b.transactionType] ?? 99),
+    );
+    const totalItem = items[items.length - 1];
+    const latest = items.reduce((a, b) => (new Date(a.createdAt) > new Date(b.createdAt) ? a : b));
+    const allSuccess = items.every((tx) => tx.status === 'SUCCESS');
+
+    return (
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.codeText}>Đơn {group.orderId}</Text>
+            <Text style={styles.dateText}>
+              {latest.createdAt ? new Date(latest.createdAt).toLocaleString('vi-VN') : 'Vừa xong'}
+            </Text>
+          </View>
+          <View style={[styles.badge, allSuccess ? styles.badgeDone : styles.badgeProgress]}>
+            <Text style={[styles.badgeText, allSuccess ? styles.badgeTextDone : styles.badgeTextProgress]}>
+              {allSuccess ? 'SUCCESS' : 'ĐANG XỬ LÝ'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.receiptBody}>
+          {items.map((tx) => {
+            const isTotal = tx.id === totalItem.id;
+            const isPositive = CREDIT_TYPES.has(tx.transactionType);
+            return (
+              <View key={tx.id} style={[styles.receiptRow, isTotal && styles.receiptTotalRow]}>
+                <Text
+                  style={[styles.receiptLabel, isTotal && styles.receiptTotalLabel]}
+                  numberOfLines={1}
+                >
+                  {tx.description || tx.transactionType}
+                </Text>
+                <Text
+                  style={[
+                    styles.receiptAmount,
+                    isTotal && styles.receiptTotalAmount,
+                    { color: isPositive ? '#059669' : '#DC2626' },
+                  ]}
+                >
+                  {isPositive ? '+' : '-'}{tx.amount.toLocaleString('vi-VN')} đ
+                </Text>
+              </View>
+            );
+          })}
+          <Text style={styles.receiptRef}>Mã GD: {totalItem.referenceCode || `#TX-${totalItem.id}`}</Text>
+        </View>
+      </View>
+    );
+  };
 
   const renderTransactionItem = ({ item }: { item: PaymentTransaction }) => {
     const isPositive = CREDIT_TYPES.has(item.transactionType);
@@ -206,9 +304,11 @@ export const HistoryScreen = ({ navigation, route }: any) => {
         />
       ) : (
         <FlatList
-          data={transactions}
-          keyExtractor={(item) => String(item.id)}
-          renderItem={renderTransactionItem}
+          data={walletListItems}
+          keyExtractor={(item) => item.key}
+          renderItem={({ item }) =>
+            item.kind === 'order' ? renderOrderReceipt(item) : renderTransactionItem({ item: item.tx })
+          }
           contentContainerStyle={styles.list}
           refreshControl={
             <RefreshControl refreshing={isLoading} onRefresh={handleRefresh} />
@@ -368,5 +468,45 @@ const styles = StyleSheet.create({
   txAmount: {
     fontSize: 16,
     fontWeight: '900',
+  },
+  receiptBody: {
+    paddingTop: 4,
+  },
+  receiptRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6,
+  },
+  receiptTotalRow: {
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    marginTop: 4,
+    paddingTop: 10,
+  },
+  receiptLabel: {
+    flex: 1,
+    fontSize: 12,
+    color: '#64748B',
+    marginRight: 8,
+  },
+  receiptTotalLabel: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  receiptAmount: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  receiptTotalAmount: {
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  receiptRef: {
+    fontSize: 11,
+    color: '#94A3B8',
+    fontFamily: 'monospace',
+    marginTop: 6,
   },
 });

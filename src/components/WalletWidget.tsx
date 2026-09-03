@@ -57,7 +57,7 @@ export function WalletWidget() {
       );
       flashOpacity.value = withSequence(withTiming(1, { duration: 120 }), withTiming(0, { duration: 500 }));
       floatY.value = 0;
-      floatY.value = withTiming(-26, { duration: 1200, easing: Easing.out(Easing.quad) });
+      floatY.value = withTiming(+26, { duration: 1200, easing: Easing.out(Easing.quad) });
       floatOpacity.value = withSequence(
         withTiming(1, { duration: 150 }),
         withDelay(650, withTiming(0, { duration: 400 })),

@@ -98,14 +98,15 @@ export function subscribeNotificationResponse(
 
 /**
  * Goi khi push den luc app dang foreground. Chi de cap nhat store (unread
- * count/list) ngay lap tuc — hien thi banner da do setNotificationHandler lo.
+ * count/list, va vi neu la bien dong so du) ngay lap tuc — hien thi banner da
+ * do setNotificationHandler lo.
  */
 export function subscribeNotificationReceived(
-  onReceived: () => void,
+  onReceived: (data: Record<string, unknown>) => void,
 ): () => void {
   receivedListenerSubscription?.remove();
-  receivedListenerSubscription = Notifications.addNotificationReceivedListener(() => {
-    onReceived();
+  receivedListenerSubscription = Notifications.addNotificationReceivedListener((notification) => {
+    onReceived((notification.request.content.data as Record<string, unknown>) || {});
   });
   return () => {
     receivedListenerSubscription?.remove();

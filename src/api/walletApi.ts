@@ -1,18 +1,12 @@
 import { apiClient } from './client';
 import { API_CONFIG } from '../constants/config';
-import { BankAccount, CodSettlementQrDto, DeliveryCollectionQrDto, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
+import { BankAccount, DeliveryCollectionQrDto, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
 import axios from 'axios';
 
 export const walletApi = {
   // Lấy chi tiết ví của tài xế/người dùng
   getWalletByUserId: async (userId: string | number): Promise<Wallet> => {
     const res = await apiClient.get(`/api/v1/wallets/user/${userId}`);
-    return res.data?.data || res.data;
-  },
-
-  // Tạo mã VietQR động để nộp lại tiền thu hộ COD
-  getCodSettlementQr: async (driverId: string | number): Promise<CodSettlementQrDto> => {
-    const res = await apiClient.get(`/api/v1/wallets/cod/qr/${driverId}`);
     return res.data?.data || res.data;
   },
 
@@ -47,25 +41,13 @@ export const walletApi = {
     return res.data?.data || res.data || [];
   },
 
-  // Ghi nhận thu tiền mặt COD (fallback khi không dùng message broker)
-  recordCodCollection: async (data: {
-    driverId: number | string;
-    orderId: string;
-    orderCode?: string;
-    amount: number;
-  }): Promise<Wallet> => {
-    const res = await apiClient.post('/api/v1/wallets/cod/collect', data);
-    return res.data?.data || res.data;
-  },
-
   // Mã VietQR để khách nhận hàng chuyển khoản tiền hàng thay vì trả tiền mặt
   getDeliveryCollectionQr: async (params: {
     orderId: string;
     orderCode: string;
     driverId: number | string;
     businessUserId: string;
-    codAmount: number;
-    declaredValue?: number;
+    declaredValue: number;
   }): Promise<DeliveryCollectionQrDto> => {
     const res = await apiClient.get('/api/v1/wallets/delivery-collection/qr', { params });
     return res.data?.data || res.data;

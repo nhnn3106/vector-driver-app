@@ -1,10 +1,9 @@
 import { create } from 'zustand';
-import { BankAccount, CodSettlementQrDto, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
+import { BankAccount, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
 import { walletApi, withdrawalApi } from '../api/walletApi';
 
 interface WalletState {
   wallet: Wallet | null;
-  codQrData: CodSettlementQrDto | null;
   collateralQrData: WalletDepositQrDto | null;
   transactions: PaymentTransaction[];
   advances: DriverAdvanceT0[];
@@ -14,7 +13,6 @@ interface WalletState {
   error: string | null;
 
   fetchWallet: (userId: string | number, silent?: boolean) => Promise<void>;
-  fetchCodQr: (driverId: string | number) => Promise<void>;
   fetchCollateralQr: (userId: string | number, suggestedAmount?: number) => Promise<void>;
   requestAdvanceT0: (data: {
     driverId: number | string;
@@ -46,7 +44,6 @@ function serverMessage(error: any, fallback: string): string {
 
 export const useWalletStore = create<WalletState>((set, get) => ({
   wallet: null,
-  codQrData: null,
   collateralQrData: null,
   transactions: [],
   advances: [],
@@ -65,19 +62,6 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       set({ error: e.message || 'Không thể tải thông tin ví' });
     } finally {
       if (!silent) set({ isLoading: false });
-    }
-  },
-
-  fetchCodQr: async (driverId: string | number) => {
-    set({ isLoading: true, error: null });
-    try {
-      const data = await walletApi.getCodSettlementQr(driverId);
-      set({ codQrData: data });
-    } catch (e: any) {
-      console.warn('Lỗi tạo mã QR nộp COD:', e);
-      set({ error: e.message || 'Không thể tạo mã VietQR nộp COD' });
-    } finally {
-      set({ isLoading: false });
     }
   },
 

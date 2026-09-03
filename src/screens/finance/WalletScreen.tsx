@@ -16,9 +16,9 @@ export function WalletScreen() {
   useEffect(() => {
     if (!userId) return;
     fetchWallet(userId);
-    // Không có socket riêng cho ví (giống WalletWidget ở HomeScreen) — poll để
-    // màn hình không đứng yên khi số dư đổi ở nơi khác (escrow lấy hàng, tất
-    // toán giao hàng...).
+    // usePushNotifications đã làm mới ví ngay khi có push biến động số dư;
+    // poll ở đây chỉ là lưới an toàn (app không nhận được push, offline lúc
+    // đó...) để màn hình không đứng yên khi số dư đổi ở nơi khác.
     const intervalId = setInterval(() => fetchWallet(userId, true), 20_000);
     return () => clearInterval(intervalId);
   }, [userId]);
@@ -30,9 +30,6 @@ export function WalletScreen() {
   };
 
   const balance = wallet?.balance ?? 0;
-  const codHolding = wallet?.codHoldingBalance ?? 0;
-  const codLimit = wallet?.codLimit ?? 5000000;
-  const isCodLocked = wallet?.isCodLocked ?? (codHolding >= codLimit && codLimit > 0);
   const depositBalance = wallet?.depositBalance ?? 0;
   const isDepositInsufficient = depositBalance <= 0;
 
@@ -124,54 +121,6 @@ export function WalletScreen() {
         >
           <Ionicons name="qr-code-outline" size={20} color="#FFF" />
           <Text style={styles.codBtnText}>{isDepositInsufficient ? 'Ký quỹ ngay' : 'Xem chi tiết ký quỹ'}</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* COD Management */}
-      <Text style={styles.sectionTitle}>Quản lý Tiền thu hộ (COD)</Text>
-      <View style={[styles.codCard, isCodLocked && styles.codCardLocked]}>
-        <View style={styles.codHeader}>
-          <View>
-            <Text style={styles.codLabel}>COD Đang giữ</Text>
-            <Text style={[styles.codAmount, isCodLocked && styles.codAmountLocked]}>
-              {codHolding.toLocaleString('vi-VN')} đ
-            </Text>
-          </View>
-          {isCodLocked && (
-            <View style={styles.lockedBadge}>
-              <Ionicons name="warning" size={14} color="#DC2626" />
-              <Text style={styles.lockedBadgeText}>BỊ KHÓA</Text>
-            </View>
-          )}
-        </View>
-
-        <View style={styles.progressContainer}>
-          <View style={styles.progressHeader}>
-            <Text style={styles.progressText}>Đã dùng {((codHolding/codLimit)*100).toFixed(0)}%</Text>
-            <Text style={styles.progressText}>Hạn mức: {codLimit.toLocaleString('vi-VN')}</Text>
-          </View>
-          <View style={styles.progressBarBg}>
-            <View 
-              style={[
-                styles.progressBarFill, 
-                isCodLocked ? styles.progressBarRed : styles.progressBarOrange,
-                { width: `${Math.min(100, (codHolding/codLimit)*100)}%` }
-              ]} 
-            />
-          </View>
-          {isCodLocked && (
-            <Text style={styles.lockedWarningText}>
-              Vượt hạn mức COD. Tài khoản bị tạm ngưng nhận chuyến. Vui lòng nộp lại tiền thu hộ.
-            </Text>
-          )}
-        </View>
-
-        <TouchableOpacity 
-          style={[styles.codBtn, isCodLocked ? styles.codBtnLocked : styles.codBtnNormal]}
-          onPress={() => navigation.navigate('CodSettlement')}
-        >
-          <Ionicons name="qr-code-outline" size={20} color="#FFF" />
-          <Text style={styles.codBtnText}>Nộp COD ngay</Text>
         </TouchableOpacity>
       </View>
 
@@ -334,35 +283,6 @@ const styles = StyleSheet.create({
     color: '#DC2626',
     fontSize: 10,
     fontWeight: 'bold',
-  },
-  progressContainer: {
-    marginBottom: 16,
-  },
-  progressHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  progressText: {
-    fontSize: 11,
-    color: DriverColors.muted,
-    fontWeight: '600',
-  },
-  progressBarBg: {
-    height: 8,
-    backgroundColor: DriverColors.border,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  progressBarFill: {
-    height: '100%',
-    borderRadius: 4,
-  },
-  progressBarOrange: {
-    backgroundColor: '#F59E0B',
-  },
-  progressBarRed: {
-    backgroundColor: '#EF4444',
   },
   lockedWarningText: {
     fontSize: 11,

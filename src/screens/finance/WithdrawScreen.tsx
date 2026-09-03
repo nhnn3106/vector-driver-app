@@ -59,7 +59,6 @@ export function WithdrawScreen() {
   }, [walletUserId]);
 
   const available = wallet?.balance ?? 0;
-  const codHolding = wallet?.codHoldingBalance ?? 0;
   const defaultAccount = useMemo(
     () => bankAccounts.find((account) => account.isDefault) ?? bankAccounts[0],
     [bankAccounts],
@@ -73,7 +72,6 @@ export function WithdrawScreen() {
   // do server quyết định — đây chỉ là lớp giải thích.
   const blockReason = (() => {
     if (!defaultAccount) return 'Bạn chưa thêm tài khoản ngân hàng nhận tiền.';
-    if (codHolding > 0) return `Bạn còn ${formatVnd(codHolding)} đ tiền thu hộ chưa nộp. Hãy quyết toán COD trước.`;
     if (pending) return `Lệnh ${pending.requestCode} đang chờ duyệt. Vui lòng đợi xử lý xong.`;
     if (amount > 0 && amount < MIN_AMOUNT) return `Số tiền rút tối thiểu là ${formatVnd(MIN_AMOUNT)} đ.`;
     if (amount > available) return 'Số dư khả dụng không đủ.';

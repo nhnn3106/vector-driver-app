@@ -58,13 +58,11 @@ export interface ManifestStop {
   packageWeight?: number;
   createdAt?: string;
   updatedAt?: string;
-  /** Tiền hàng cần thu hộ từ người nhận (0/undefined = không cần thu hộ). */
-  codAmount?: number;
-  /** Phí ship của đơn — với đơn COD, tài xế thu tiền mặt trực tiếp từ khách cùng lúc với codAmount (đơn PREPAID thì shop đã trả trước). */
+  /** Phí ship của đơn — với đơn COD, tài xế thu tiền mặt trực tiếp từ khách cùng lúc với declaredValue (đơn PREPAID thì shop đã trả trước). */
   shippingFee?: number;
-  /** "COD" hay "PREPAID" — cách doanh nghiệp trả phí ship của đơn này. */
+  /** "COD" hay "PREPAID" — đơn COD thì declaredValue cũng chính là tiền thu hộ từ người nhận. */
   paymentMethod?: string;
-  /** Tổng giá trị khai báo của kiện hàng — cơ sở escrow ví tài xế lúc lấy hàng. */
+  /** Tổng giá trị khai báo của kiện hàng — cơ sở escrow ví tài xế lúc lấy hàng, và với đơn COD cũng là số tiền cần thu hộ. */
   declaredValue?: number;
   /** Id người dùng IAM của doanh nghiệp đặt đơn. */
   businessUserId?: string;
@@ -148,25 +146,12 @@ export interface Wallet {
   userId: number | string;
   balance: number;
   holdBalance: number;
-  codHoldingBalance: number;
-  codLimit: number;
-  isCodLocked: boolean;
   depositBalance?: number;
   marginLoanBalance?: number;
   creditLimit?: number;
   currency: string;
   createdAt?: string;
   updatedAt?: string;
-}
-
-export interface CodSettlementQrDto {
-  driverId: number | string;
-  amountToSettle: number;
-  bankName: string;
-  accountNumber: string;
-  accountHolder: string;
-  transferContent: string;
-  qrImageUrl: string;
 }
 
 export interface WalletDepositQrDto {
@@ -243,8 +228,6 @@ export interface PaymentTransaction {
   transactionType:
     | 'DEPOSIT'
     | 'WITHDRAWAL'
-    | 'COD_COLLECTED'
-    | 'COD_SETTLEMENT'
     | 'ADVANCE_T0_DISBURSEMENT'
     | 'TRIP_PAYOUT'
     | 'MARGIN_LOAN'

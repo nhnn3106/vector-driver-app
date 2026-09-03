@@ -14,7 +14,11 @@ export const API_CONFIG = {
 export const CONFIG = {
   LOCATION_SERVICE_URL: gatewayUrl,
   DISPATCH_SERVICE_URL: gatewayUrl,
+  NOTIFICATION_SERVICE_URL: gatewayUrl,
   LOCATION_SOCKET_PATH: '/location/socket.io',
   DISPATCH_SOCKET_PATH: '/dispatch/socket.io',
+  // api-gateway rewrite '^/notification/socket\.io' -> '/notification-socket.io'
+  // trước khi tới notification-service (xem proxy.middleware.ts).
+  NOTIFICATION_SOCKET_PATH: '/notification/socket.io',
   MAPBOX_ACCESS_TOKEN: process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '',
 } as const;

@@ -20,7 +20,6 @@ import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import RouteScreen from '../screens/manifest/RouteScreen';
 import { WalletScreen } from '../screens/finance/WalletScreen';
 import { AdvanceScreen } from '../screens/finance/AdvanceScreen';
-import { CodSettlementScreen } from '../screens/finance/CodSettlementScreen';
 import { CollateralDepositScreen } from '../screens/finance/CollateralDepositScreen';
 import { WithdrawScreen } from '../screens/finance/WithdrawScreen';
 import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
@@ -98,7 +97,6 @@ export function AppNavigator() {
           <Stack.Screen name="ReportIncident" component={ReportIncidentScreen} />
           <Stack.Screen name="Route" component={RouteScreen} />
           <Stack.Screen name="Advance" component={AdvanceScreen} />
-          <Stack.Screen name="CodSettlement" component={CodSettlementScreen} />
           <Stack.Screen name="CollateralDeposit" component={CollateralDepositScreen} />
           <Stack.Screen name="Withdraw" component={WithdrawScreen} />
           <Stack.Screen name="BankAccounts" component={BankAccountsScreen} />

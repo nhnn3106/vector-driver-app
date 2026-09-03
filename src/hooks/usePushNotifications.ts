@@ -2,20 +2,45 @@ import { useEffect } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { useAuthStore } from '../store/useAuthStore';
 import { useNotificationStore } from '../store/useNotificationStore';
+import { useWalletStore } from '../store/useWalletStore';
 import {
   registerForPushNotificationsAsync,
   subscribeNotificationReceived,
   subscribeNotificationResponse,
 } from '../services/pushNotificationService';
+import { notificationSocketService } from '../services/NotificationSocketService';
 
-/** Dang ky Expo push token khi tai xe dang nhap va dieu huong khi bam vao thong bao. */
+/** Lam moi unread count, va so du vi neu day la thong bao bien dong vi. */
+function handleIncomingNotification(
+  data: Record<string, unknown> | undefined,
+  fetchUnreadCount: () => Promise<void>,
+  fetchWallet: (userId: string | number, silent?: boolean) => Promise<void>,
+) {
+  void fetchUnreadCount();
+  if (data?.transactionType) {
+    const userId = useAuthStore.getState().driver?.userId || useAuthStore.getState().driver?.id;
+    if (userId) void fetchWallet(userId, true);
+  }
+}
+
+/**
+ * Dang ky Expo push token khi tai xe dang nhap va dieu huong khi bam vao
+ * thong bao. Dong thoi mo mot ket noi socket rieng toi notification-service
+ * (NotificationSocketService) vi Expo push KHONG hoat dong trong Expo Go tu
+ * SDK 53 (xem pushNotificationService.ts) — thieu no thi vi/thong bao chi con
+ * cap nhat qua vong poll 20s cua WalletScreen/WalletWidget khi chay Expo Go.
+ */
 export function usePushNotifications() {
   const token = useAuthStore((state) => state.token);
   const fetchUnreadCount = useNotificationStore((state) => state.fetchUnreadCount);
+  const fetchWallet = useWalletStore((state) => state.fetchWallet);
   const navigation = useNavigation<any>();
 
   useEffect(() => {
-    if (!token) return;
+    if (!token) {
+      notificationSocketService.disconnect();
+      return undefined;
+    }
 
     void registerForPushNotificationsAsync();
 
@@ -28,15 +53,23 @@ export function usePushNotifications() {
     });
 
     // App dang foreground khi push den: setNotificationHandler da lo hien
-    // banner, o day chi can lam moi unread count ngay, khong phai doi tai
-    // lai man hinh Profile.
-    const unsubscribeReceived = subscribeNotificationReceived(() => {
-      void fetchUnreadCount();
+    // banner, o day chi can xu ly du lieu (unread count, vi neu bien dong).
+    const unsubscribeReceived = subscribeNotificationReceived((data) => {
+      handleIncomingNotification(data, fetchUnreadCount, fetchWallet);
+    });
+
+    // Kenh du phong hoat dong ca trong Expo Go: chi realtime khi app dang mo,
+    // khong thay push luc app o nen/da tat, nhung du de dev/test tren Expo Go.
+    notificationSocketService.connect(token);
+    const unsubscribeSocket = notificationSocketService.onNotification((notification) => {
+      handleIncomingNotification(notification?.data, fetchUnreadCount, fetchWallet);
     });
 
     return () => {
       unsubscribeResponse();
       unsubscribeReceived();
+      unsubscribeSocket();
+      notificationSocketService.disconnect();
     };
   }, [token]);
 }

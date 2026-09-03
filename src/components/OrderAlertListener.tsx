@@ -145,6 +145,26 @@ export function OrderAlertListener() {
   const hasWeightInfo = Number.isFinite(totalWeightKg) && Number.isFinite(weightUtilizationPercent);
   const hasVolumeInfo = Number.isFinite(totalVolumeCbm) && Number.isFinite(volumeUtilizationPercent);
 
+  // declaredValue/shippingFee are duplicated on both the PICKUP and DELIVERY
+  // stop of the same order (see dispatcher-service buildStopSnapshots), so
+  // only PICKUP stops are summed to avoid double-counting.
+  const offeredManifestStops = Array.isArray(offeredManifest?.stops) ? offeredManifest.stops : [];
+  const addonPickupStops = newStops.filter((stop) => stop.type === 'PICKUP');
+  const pickupStopsForMoney = isAddon
+    ? addonPickupStops
+    : offeredManifestStops.filter((stop: any) => stop.stopType === 'PICKUP');
+  const totalDeclaredValue = pickupStopsForMoney.reduce(
+    (sum: number, stop: any) => sum + (Number(stop.declaredValue) || 0),
+    0,
+  );
+  const totalShippingFee = pickupStopsForMoney.reduce(
+    (sum: number, stop: any) => sum + (Number(stop.shippingFee) || 0),
+    0,
+  );
+  const PLATFORM_FEE_RATE = 0.1; // matches CashflowAllocationService.DEFAULT_PLATFORM_FEE_RATE
+  const estimatedDriverEarning = Math.round(totalShippingFee * (1 - PLATFORM_FEE_RATE));
+  const formatVnd = (value: number) => `${value.toLocaleString('vi-VN')}đ`;
+
   return (
     <Modal visible transparent animationType="slide">
       <View style={styles.overlay}>
@@ -168,6 +188,16 @@ export function OrderAlertListener() {
                   Thể tích: {totalVolumeCbm}m³ ({volumeUtilizationPercent}%)
                 </Text>
               )}
+              {totalDeclaredValue > 0 && (
+                <Text style={[styles.text, styles.depositText]}>
+                  Cần ký quỹ thêm: {formatVnd(totalDeclaredValue)}
+                </Text>
+              )}
+              {totalShippingFee > 0 && (
+                <Text style={[styles.text, styles.earningText]}>
+                  Bạn sẽ nhận thêm: {formatVnd(estimatedDriverEarning)} (đã trừ phí nền tảng)
+                </Text>
+              )}
               <Text style={styles.notice}>Lộ trình hiện tại chỉ được cập nhật sau khi bạn chấp nhận.</Text>
               <Text style={styles.countdown}>Hết hạn sau: {secondsRemaining}s</Text>
             </>
@@ -177,6 +207,16 @@ export function OrderAlertListener() {
               <Text style={styles.text}>Mã lộ trình: {offeredManifest.manifestCode}</Text>
               <Text style={styles.text}>Số lượng đơn: {offeredManifest.totalOrders}</Text>
               <Text style={styles.text}>Quãng đường: {offeredManifest.totalDistanceKm.toFixed(1)} km</Text>
+              {totalDeclaredValue > 0 && (
+                <Text style={[styles.text, styles.depositText]}>
+                  Cần ký quỹ: {formatVnd(totalDeclaredValue)}
+                </Text>
+              )}
+              {totalShippingFee > 0 && (
+                <Text style={[styles.text, styles.earningText]}>
+                  Bạn sẽ nhận được: {formatVnd(estimatedDriverEarning)} (đã trừ phí nền tảng)
+                </Text>
+              )}
             </>
           )}
 
@@ -235,6 +275,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#475569',
     marginTop: 6,
+  },
+  depositText: {
+    color: '#DC2626',
+    fontWeight: '600',
+  },
+  earningText: {
+    color: '#00A651',
+    fontWeight: '600',
   },
   countdown: {
     fontSize: 16,

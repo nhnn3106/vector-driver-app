@@ -55,12 +55,10 @@ export const HistoryScreen = ({ navigation, route }: any) => {
     'MARGIN_LOAN_DISBURSEMENT',
     'ADVANCE_T0_DISBURSEMENT',
     'SHIPPING_FEE_PAYOUT',
-    'COD_COLLECTED',
   ]);
 
   const renderTransactionItem = ({ item }: { item: PaymentTransaction }) => {
     const isPositive = CREDIT_TYPES.has(item.transactionType);
-    const isCod = item.transactionType === 'COD_COLLECTED';
 
     return (
       <View style={styles.card}>
@@ -95,14 +93,12 @@ export const HistoryScreen = ({ navigation, route }: any) => {
           <Text
             style={[
               styles.txAmount,
-              isCod
-                ? { color: '#2563EB' }
-                : isPositive
+              isPositive
                 ? { color: '#059669' }
                 : { color: '#DC2626' },
             ]}
           >
-            {isPositive ? '+' : isCod ? '+' : '-'}{item.amount.toLocaleString('vi-VN')} đ
+            {isPositive ? '+' : '-'}{item.amount.toLocaleString('vi-VN')} đ
           </Text>
         </View>
       </View>

@@ -27,11 +27,13 @@ export function useLocationTracking() {
         void startLocationTracking();
         void startBackgroundLocationTracking();
       })();
-    } else {
-      stopLocationTracking();
-      locationSocketService.disconnect();
-      void stopBackgroundLocationTracking();
     }
+    // Nhánh không active không cần tự gọi stop ở đây — cleanup bên dưới đã
+    // luôn chạy khi dependency đổi (kể cả active -> inactive) hoặc unmount.
+    // Gọi thêm ở đây từng gây race: cleanup của effect cũ và nhánh else của
+    // effect mới cùng gọi stopBackgroundLocationTracking() gần như đồng thời,
+    // cả hai đều thấy hasStarted=true trước khi lệnh đầu dừng xong task, nên
+    // lệnh thứ hai gọi stop trên task đã bị huỷ -> TaskNotFoundException.
 
     return () => {
       isDisposed = true;

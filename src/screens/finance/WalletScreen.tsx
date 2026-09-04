@@ -11,7 +11,7 @@ export function WalletScreen() {
   const driver = useAuthStore((state) => state.driver);
   const { wallet, isLoading, fetchWallet } = useWalletStore();
 
-  const userId = driver?.userId || driver?.id || '6';
+  const userId = driver?.userId || driver?.id;
 
   useEffect(() => {
     if (!userId) return;

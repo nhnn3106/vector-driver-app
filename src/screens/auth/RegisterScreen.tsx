@@ -18,6 +18,7 @@ import * as ImagePicker from 'expo-image-picker';
 
 import { authApi } from '../../api/authApi';
 import { documentApi, DriverLicenseFields, VehicleRegistrationFields } from '../../api/documentApi';
+import { fleetApi } from '../../api/fleetApi';
 import { storageApi } from '../../api/storageApi';
 import { useAuthStore } from '../../store/useAuthStore';
 import { Driver } from '../../types';
@@ -66,6 +67,7 @@ const parseOptionalNumber = (value: string): number | undefined => {
 
 export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const login = useAuthStore((state) => state.login);
+  const setVehicle = useAuthStore((state) => state.setVehicle);
   const scrollRef = useRef<ScrollView>(null);
   const [currentStep, setCurrentStep] = useState(0);
 
@@ -98,22 +100,35 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   }, [currentStep]);
 
   const scanDocumentPhoto = async (
+    source: 'camera' | 'library',
     documentType: 'DRIVER_LICENSE' | 'VEHICLE_REGISTRATION',
     setPhotoUri: (uri: string) => void,
     setScanning: (value: boolean) => void,
     applyFields: (fields: DriverLicenseFields | VehicleRegistrationFields) => void,
   ) => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Quyền truy cập', 'Vui lòng cấp quyền mở máy ảnh để chụp giấy tờ.');
+    const permission =
+      source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (permission.status !== 'granted') {
+      Alert.alert(
+        'Quyền truy cập',
+        source === 'camera'
+          ? 'Vui lòng cấp quyền mở máy ảnh để chụp giấy tờ.'
+          : 'Vui lòng cấp quyền truy cập thư viện ảnh để chọn ảnh giấy tờ.',
+      );
       return;
     }
 
-    const result = await ImagePicker.launchCameraAsync({
+    const pickerOptions = {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       quality: 0.7,
-    });
+    };
+    const result =
+      source === 'camera'
+        ? await ImagePicker.launchCameraAsync(pickerOptions)
+        : await ImagePicker.launchImageLibraryAsync(pickerOptions);
     if (result.canceled || !result.assets || !result.assets[0]) {
       return;
     }
@@ -137,8 +152,27 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     }
   };
 
+  const pickDocumentPhoto = (
+    documentType: 'DRIVER_LICENSE' | 'VEHICLE_REGISTRATION',
+    setPhotoUri: (uri: string) => void,
+    setScanning: (value: boolean) => void,
+    applyFields: (fields: DriverLicenseFields | VehicleRegistrationFields) => void,
+  ) => {
+    Alert.alert('Thêm ảnh giấy tờ', 'Chọn nguồn ảnh', [
+      {
+        text: 'Chụp ảnh mới',
+        onPress: () => scanDocumentPhoto('camera', documentType, setPhotoUri, setScanning, applyFields),
+      },
+      {
+        text: 'Chọn từ thư viện',
+        onPress: () => scanDocumentPhoto('library', documentType, setPhotoUri, setScanning, applyFields),
+      },
+      { text: 'Hủy', style: 'cancel' },
+    ]);
+  };
+
   const handleScanLicense = () =>
-    scanDocumentPhoto('DRIVER_LICENSE', setLicensePhotoUri, setIsScanningLicense, (fields) => {
+    pickDocumentPhoto('DRIVER_LICENSE', setLicensePhotoUri, setIsScanningLicense, (fields) => {
       const license = fields as DriverLicenseFields;
       if (license.fullName) setFullName(license.fullName);
       if (license.licenseNumber) setLicenseNumber(license.licenseNumber);
@@ -146,7 +180,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     });
 
   const handleScanVehicle = () =>
-    scanDocumentPhoto('VEHICLE_REGISTRATION', setVehiclePhotoUri, setIsScanningVehicle, (fields) => {
+    pickDocumentPhoto('VEHICLE_REGISTRATION', setVehiclePhotoUri, setIsScanningVehicle, (fields) => {
       const vehicle = fields as VehicleRegistrationFields;
       if (vehicle.plateNumber) setVehiclePlateNumber(vehicle.plateNumber);
       if (vehicle.vehicleType) setVehicleType(vehicle.vehicleType);
@@ -158,17 +192,65 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       if (vehicle.inspectionExpiryDate) setVehicleInspectionExpiryDate(vehicle.inspectionExpiryDate);
     });
 
-  const validatePersonalStep = () => {
+  const validatePersonalStep = async (checkDuplicate = true) => {
     if (!fullName.trim() || !phoneNumber.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng điền họ tên và số điện thoại.');
       return false;
     }
+    if (checkDuplicate) {
+      try {
+        const { exists, message } = await authApi.checkExists({ phoneNumber: phoneNumber.trim() });
+        if (exists) {
+          Alert.alert('Số điện thoại đã tồn tại', message || 'Số điện thoại này đã được đăng ký, vui lòng dùng số khác.');
+          return false;
+        }
+      } catch (error) {
+        // Không chặn đăng ký nếu chỉ là lỗi mạng lúc kiểm tra — server vẫn
+        // tự chặn trùng số điện thoại ở bước tạo tài khoản cuối cùng.
+        console.warn('[RegisterScreen] Could not check phone number uniqueness:', error);
+      }
+    }
     return true;
   };
 
-  const validateLicenseStep = () => {
+  const validateLicenseStep = async (checkDuplicate = true) => {
     if (!nationalId.trim() || !licenseNumber.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng điền số CCCD và số giấy phép lái xe.');
+      return false;
+    }
+    if (checkDuplicate) {
+      try {
+        const { exists, message } = await authApi.checkExists({ nationalId: nationalId.trim() });
+        if (exists) {
+          Alert.alert('Số CCCD đã tồn tại', message || 'Số CCCD này đã được đăng ký, vui lòng kiểm tra lại.');
+          return false;
+        }
+      } catch (error) {
+        console.warn('[RegisterScreen] Could not check national ID uniqueness:', error);
+      }
+    }
+    return true;
+  };
+
+  const validateVehicleStep = () => {
+    if (!vehiclePlateNumber.trim()) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập biển số xe.');
+      return false;
+    }
+    const maxWeight = parseOptionalNumber(vehicleMaxWeightKg);
+    if (maxWeight === undefined || maxWeight <= 0) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập tải trọng hàng hóa cho phép.');
+      return false;
+    }
+    const boxLength = parseOptionalNumber(vehicleBoxLengthCm);
+    const boxWidth = parseOptionalNumber(vehicleBoxWidthCm);
+    const boxHeight = parseOptionalNumber(vehicleBoxHeightCm);
+    if (
+      boxLength === undefined || boxLength <= 0 ||
+      boxWidth === undefined || boxWidth <= 0 ||
+      boxHeight === undefined || boxHeight <= 0
+    ) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập đầy đủ kích thước thùng hàng (dài, rộng, cao).');
       return false;
     }
     return true;
@@ -199,22 +281,29 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     setCurrentStep((step) => step - 1);
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (isSubmitting) return;
 
     if (currentStep === 0) {
-      if (!validatePersonalStep()) return;
+      setIsSubmitting(true);
+      const ok = await validatePersonalStep();
+      setIsSubmitting(false);
+      if (!ok) return;
       setCurrentStep(1);
       return;
     }
 
     if (currentStep === 1) {
-      if (!validateLicenseStep()) return;
+      setIsSubmitting(true);
+      const ok = await validateLicenseStep();
+      setIsSubmitting(false);
+      if (!ok) return;
       setCurrentStep(2);
       return;
     }
 
     if (currentStep === 2) {
+      if (!validateVehicleStep()) return;
       setCurrentStep(3);
       return;
     }
@@ -231,7 +320,12 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       return;
     }
 
-    if (!validatePersonalStep() || !validateLicenseStep() || !validateSecurityStep()) {
+    if (
+      !(await validatePersonalStep(false)) ||
+      !(await validateLicenseStep(false)) ||
+      !validateVehicleStep() ||
+      !validateSecurityStep()
+    ) {
       return;
     }
 
@@ -270,17 +364,19 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       }
 
       await login(auth.accessToken, auth.refreshToken, auth.expiresIn, auth.refreshTokenExpiresAt, driverProfile);
-      await submitRegistrationDocuments(driverProfile.id);
 
+      // login() flips the auth token, which switches AppNavigator to
+      // HomeTabs immediately. Show the success alert right away instead of
+      // waiting on document upload, otherwise it pops up late on top of the
+      // already-visible Home screen. Document submission is best-effort
+      // (see submitRegistrationDocuments), so let it run in the background.
       Alert.alert(
         'Đăng ký thành công',
         'Hồ sơ tài xế đã được tạo và đang chờ xác minh.',
-        [{
-          text: 'Vào ứng dụng',
-          onPress: () => navigation.reset({ index: 0, routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }] }),
-        }],
+        [{ text: 'Vào ứng dụng' }],
         { cancelable: false },
       );
+      submitRegistrationDocuments(driverProfile.id, driverProfile.userId, auth.accessToken);
     } catch (error: unknown) {
       Alert.alert('Đăng ký chưa thành công', getRegistrationErrorMessage(error));
     } finally {
@@ -290,7 +386,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
 
   // Best-effort: the driver's account already exists at this point, so a
   // failure here must never look like registration itself failed.
-  const submitRegistrationDocuments = async (driverId: string) => {
+  const submitRegistrationDocuments = async (driverId: string, userId: string, accessToken: string) => {
     if (!licensePhotoUri && !vehiclePhotoUri) return;
 
     try {
@@ -311,6 +407,25 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
         vehicleBoxHeightCm: parseOptionalNumber(vehicleBoxHeightCm),
         vehicleInspectionExpiryDate: vehicleInspectionExpiryDate.trim() || undefined,
       });
+
+      // fleet-service links current_vehicle_id off the back of the event this
+      // just triggered (RabbitMQ), so it may not be visible yet the instant
+      // submitDriverDocuments returns. Poll briefly, same as the driver-profile
+      // wait above, then push it into the store so the Profile screen reflects
+      // the already-attached vehicle without requiring a fresh login.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          const refreshedDriver = await authApi.getDriverProfile(userId, accessToken);
+          if (refreshedDriver.currentVehicleId) {
+            const vehicle = await fleetApi.getVehicleById(refreshedDriver.currentVehicleId, accessToken);
+            setVehicle(vehicle);
+            break;
+          }
+        } catch {
+          // keep retrying below
+        }
+        if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
     } catch (error) {
       console.warn('[RegisterScreen] Could not save registration documents, will need to be resubmitted later:', error);
     }
@@ -373,7 +488,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
             <>
               <ScanCard
                 title="Quét Giấy phép lái xe bằng AI"
-                hint="Chụp ảnh GPLX để tự động điền họ tên, số GPLX và hạng bên dưới."
+                hint="Chụp hoặc chọn ảnh GPLX có sẵn để tự động điền họ tên, số GPLX và hạng bên dưới."
                 photoUri={licensePhotoUri}
                 isScanning={isScanningLicense}
                 onPress={handleScanLicense}
@@ -409,14 +524,14 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
             <>
               <ScanCard
                 title="Quét Giấy đăng kiểm xe bằng AI"
-                hint="Chụp ảnh giấy đăng kiểm để tự động điền biển số, loại xe... bên dưới."
+                hint="Chụp hoặc chọn ảnh giấy đăng kiểm có sẵn để tự động điền biển số, loại xe... bên dưới."
                 photoUri={vehiclePhotoUri}
                 isScanning={isScanningVehicle}
                 onPress={handleScanVehicle}
               />
               <Field
                 icon="car-sport-outline"
-                label="Biển số xe"
+                label="Biển số xe *"
                 placeholder="51H-123.45"
                 value={vehiclePlateNumber}
                 onChangeText={setVehiclePlateNumber}
@@ -438,7 +553,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               />
               <Field
                 icon="speedometer-outline"
-                label="Tải trọng hàng hóa cho phép (kg)"
+                label="Tải trọng hàng hóa cho phép (kg) *"
                 placeholder="1000"
                 value={vehicleMaxWeightKg}
                 onChangeText={setVehicleMaxWeightKg}
@@ -446,7 +561,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               />
               <Field
                 icon="resize-outline"
-                label="Kích thước thùng hàng - Dài (cm)"
+                label="Kích thước thùng hàng - Dài (cm) *"
                 placeholder="420"
                 value={vehicleBoxLengthCm}
                 onChangeText={setVehicleBoxLengthCm}
@@ -454,7 +569,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               />
               <Field
                 icon="resize-outline"
-                label="Kích thước thùng hàng - Rộng (cm)"
+                label="Kích thước thùng hàng - Rộng (cm) *"
                 placeholder="200"
                 value={vehicleBoxWidthCm}
                 onChangeText={setVehicleBoxWidthCm}
@@ -462,7 +577,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               />
               <Field
                 icon="resize-outline"
-                label="Kích thước thùng hàng - Cao (cm)"
+                label="Kích thước thùng hàng - Cao (cm) *"
                 placeholder="220"
                 value={vehicleBoxHeightCm}
                 onChangeText={setVehicleBoxHeightCm}
@@ -478,7 +593,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               <View style={styles.notice}>
                 <Ionicons name="information-circle-outline" size={18} color="#0056D2" />
                 <Text style={styles.noticeText}>
-                  Mục này không bắt buộc. Xe của bạn sẽ được thêm vào hệ thống ngay sau khi đăng ký, admin có thể đối chiếu lại với ảnh giấy đăng kiểm nếu cần.
+                  Các mục có dấu * là bắt buộc. Xe của bạn sẽ được thêm vào hệ thống ngay sau khi đăng ký, admin có thể đối chiếu lại với ảnh giấy đăng kiểm nếu cần.
                 </Text>
               </View>
             </>
@@ -624,7 +739,7 @@ const ScanCard = ({ title, hint, photoUri, isScanning, onPress }: ScanCardProps)
     <View style={styles.scanTextGroup}>
       <Text style={styles.scanTitle}>{title}</Text>
       <Text style={styles.scanHint}>
-        {isScanning ? 'Đang đọc thông tin từ ảnh...' : photoUri ? 'Đã quét — chạm để chụp lại' : hint}
+        {isScanning ? 'Đang đọc thông tin từ ảnh...' : photoUri ? 'Đã quét — chạm để chọn ảnh khác' : hint}
       </Text>
     </View>
     {isScanning ? (

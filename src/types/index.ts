@@ -23,7 +23,7 @@ export interface Driver {
   id: string;
   userId: string;
   fullName?: string;
-  phone?: string;
+  phoneNumber?: string;
   licenseNumber: string;
   currentVehicleId: string | null;
   status: DriverStatus;

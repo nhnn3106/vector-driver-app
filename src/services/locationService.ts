@@ -62,9 +62,16 @@ export const startLocationTracking = async () => {
 };
 
 export const stopLocationTracking = async () => {
-  const hasStarted = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME);
-  if (hasStarted) {
-    await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
-    console.log('Location tracking stopped');
+  try {
+    const hasStarted = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME);
+    if (hasStarted) {
+      await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
+      console.log('Location tracking stopped');
+    }
+  } catch (error) {
+    // TaskManager có thể đã tự huỷ đăng ký task (Fast Refresh, OS thu hồi
+    // background task...) trước khi ta gọi stop — hasStarted vẫn báo true
+    // do race condition. Không phải lỗi cần xử lý, chỉ log lại.
+    console.warn('Không thể dừng background location task:', error);
   }
 };

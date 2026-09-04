@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import axios from 'axios';
 import { dispatchApi } from '../api/dispatchApi';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTaskStore } from '../store/useTaskStore';
@@ -54,33 +55,44 @@ export function OrderAlertListener() {
   }, [driver?.id, driverStatus, token]);
 
   useEffect(() => {
-    if (!addonOffer) {
+    // Backend auto-expires an unanswered offer after MANIFEST_OFFER_TIMEOUT_SECONDS
+    // (offerExpiresAt on the manifest itself). Without a client-side countdown the
+    // modal stayed open forever and accept/reject kept hitting 409 after expiry.
+    const expiresAt = addonOffer?.expiresAt ?? offeredManifest?.offerExpiresAt;
+    if (!expiresAt) {
       setSecondsRemaining(0);
       return undefined;
     }
 
     const updateRemaining = () => {
-      const remaining = Math.max(0, Math.ceil((new Date(addonOffer.expiresAt).getTime() - Date.now()) / 1000));
+      const remaining = Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000));
       setSecondsRemaining(remaining);
       if (remaining === 0) {
         setAddonOffer(null);
+        setOfferedManifest(null);
       }
     };
 
     updateRemaining();
     const timer = setInterval(updateRemaining, 1000);
     return () => clearInterval(timer);
-  }, [addonOffer?.id, addonOffer?.expiresAt]);
+  }, [addonOffer?.id, addonOffer?.expiresAt, offeredManifest?.id, offeredManifest?.offerExpiresAt]);
 
   const handleAcceptManifest = async () => {
     if (!offeredManifest || !driver?.id) return;
     setIsProcessing(true);
     try {
       await dispatchApi.acceptManifest(offeredManifest.id);
-      setOfferedManifest(null);
       await fetchDriverManifests(driver.id, true);
+      setOfferedManifest(null);
     } catch (error) {
       console.error('Accept manifest error', error);
+      // 409 = manifest already left OFFERED status (auto-expired, or resolved
+      // from another session) — the offer is stale, not a retryable failure.
+      // Leaving the modal open just makes the driver retry into the same 409.
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        setOfferedManifest(null);
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -91,10 +103,13 @@ export function OrderAlertListener() {
     setIsProcessing(true);
     try {
       await dispatchApi.rejectManifest(offeredManifest.id);
-      setOfferedManifest(null);
       await fetchDriverManifests(driver.id, true);
+      setOfferedManifest(null);
     } catch (error) {
       console.error('Reject manifest error', error);
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        setOfferedManifest(null);
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -107,6 +122,9 @@ export function OrderAlertListener() {
       await acceptAddonOffer(addonOffer.id, driver.id);
     } catch (error) {
       console.error('Accept add-on error', error);
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        setAddonOffer(null);
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -119,6 +137,9 @@ export function OrderAlertListener() {
       await rejectAddonOffer(addonOffer.id, driver.id);
     } catch (error) {
       console.error('Reject add-on error', error);
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        setAddonOffer(null);
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -217,6 +238,7 @@ export function OrderAlertListener() {
                   Bạn sẽ nhận được: {formatVnd(estimatedDriverEarning)} (đã trừ phí nền tảng)
                 </Text>
               )}
+              <Text style={styles.countdown}>Hết hạn sau: {secondsRemaining}s</Text>
             </>
           )}
 

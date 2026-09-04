@@ -68,7 +68,9 @@ export const documentApi = {
 
     const res = await apiClient.post('/v1/documents/scan', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 30000,
+      // Gemini có lúc mất 40-50s để đọc xong 1 ảnh giấy tờ; 30s cũ hay bị
+      // timeout ngay khi backend vẫn đang xử lý bình thường.
+      timeout: 60000,
     });
     return res.data?.data || res.data;
   },

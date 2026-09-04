@@ -28,7 +28,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
   const isCodEligible = !isPickup && !isReturn;
-  const declaredValue = stop.declaredValue ?? 0;
+  const declaredValue = Number(stop.declaredValue) || 0;
   const isCod = stop.paymentMethod === 'COD';
   const codAmount = isCod ? declaredValue : 0;
   // Đơn COD: tài xế thu tiền mặt phí ship trực tiếp từ khách cùng lúc với tiền
@@ -36,7 +36,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   // stop.shippingFee = 0, và không có tiền hàng phải thu).
   // Khoản này luôn thu tiền mặt, không đi qua QR chuyển khoản "THU TIỀN HÀNG"
   // bên dưới vì QR đó nộp thẳng vào tài khoản công ty thay cho doanh nghiệp.
-  const shippingFee = stop.shippingFee ?? 0;
+  const shippingFee = Number(stop.shippingFee) || 0;
   const totalToCollect = codAmount + shippingFee;
   const needsCollection = isCodEligible && codAmount > 0;
   const needsShippingFeeCash = isCodEligible && shippingFee > 0;

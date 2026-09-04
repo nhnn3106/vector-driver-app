@@ -42,6 +42,23 @@ function serverMessage(error: any, fallback: string): string {
   return error?.response?.data?.message || error?.message || fallback;
 }
 
+/**
+ * Wifi/4G chập chờn khiến request rớt mà không có response (AxiosError:
+ * Network Error) — giống hệt kiểu mất kết nối mà socket.io tự reconnect
+ * được. REST thì không tự retry nên poll ví hay báo lỗi giả trong lúc mạng
+ * chỉ gián đoạn 1-2s rồi tự phục hồi. Thử lại đúng 1 lần cho riêng lỗi mất
+ * kết nối (không có e.response); lỗi có response (401/409/...) thì ném ngay.
+ */
+async function fetchWalletWithRetry(userId: string | number) {
+  try {
+    return await walletApi.getWalletByUserId(userId);
+  } catch (e: any) {
+    if (e?.response) throw e;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return await walletApi.getWalletByUserId(userId);
+  }
+}
+
 export const useWalletStore = create<WalletState>((set, get) => ({
   wallet: null,
   collateralQrData: null,
@@ -55,7 +72,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
   fetchWallet: async (userId: string | number, silent: boolean = false) => {
     if (!silent) set({ isLoading: true, error: null });
     try {
-      const data = await walletApi.getWalletByUserId(userId);
+      const data = await fetchWalletWithRetry(userId);
       set({ wallet: data });
     } catch (e: any) {
       console.warn('Lỗi tải thông tin ví:', e);

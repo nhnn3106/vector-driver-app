@@ -33,13 +33,13 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const isCompleted = stop.status === 'COMPLETED';
   const hasArrived = stop.status === 'ARRIVED';
 
-  const declaredValue = stop.declaredValue ?? 0;
+  const declaredValue = Number(stop.declaredValue) || 0;
   const isCod = stop.paymentMethod === 'COD';
   // Đơn COD: tài xế thu tiền mặt cả tiền hàng (= declaredValue) lẫn phí ship
   // trực tiếp từ khách nhận hàng (đơn PREPAID thì shop đã trả phí ship trước,
   // stop.shippingFee = 0, và không có tiền hàng phải thu).
   const codAmount = isCod ? declaredValue : 0;
-  const shippingFee = stop.shippingFee ?? 0;
+  const shippingFee = Number(stop.shippingFee) || 0;
   const totalToCollect = codAmount + shippingFee;
 
   // Escrow trừ ví lúc xác nhận đã lấy hàng — kiểm trước ở đây để không cho tài

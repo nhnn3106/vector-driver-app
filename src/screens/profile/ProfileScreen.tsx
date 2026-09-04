@@ -11,14 +11,38 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useNotificationStore } from '../../store/useNotificationStore';
+import { authApi } from '../../api/authApi';
+import { fleetApi } from '../../api/fleetApi';
 
 export const ProfileScreen = ({ navigation }: any) => {
-  const { driver, vehicle, logout } = useAuthStore();
+  const { driver, vehicle, logout, setDriver, setVehicle, ensureValidAccessToken } = useAuthStore();
   const { unreadCount, fetchUnreadCount } = useNotificationStore();
 
   React.useEffect(() => {
     fetchUnreadCount();
   }, []);
+
+  // fleet-service attaches the vehicle in the background (RabbitMQ) right
+  // after registration, so the store's snapshot can lag a few seconds behind
+  // the DB. Refetch once on mount so this screen self-heals without needing
+  // a fresh login.
+  React.useEffect(() => {
+    if (vehicle || !driver?.userId) return;
+    (async () => {
+      const token = await ensureValidAccessToken();
+      if (!token) return;
+      try {
+        const refreshedDriver = await authApi.getDriverProfile(driver.userId, token);
+        setDriver(refreshedDriver);
+        if (refreshedDriver.currentVehicleId) {
+          const refreshedVehicle = await fleetApi.getVehicleById(refreshedDriver.currentVehicleId, token);
+          setVehicle(refreshedVehicle);
+        }
+      } catch (error) {
+        console.warn('[ProfileScreen] Could not refresh vehicle assignment:', error);
+      }
+    })();
+  }, [vehicle, driver?.userId]);
 
   const handleLogout = () => {
     Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn kết thúc ca làm việc và đăng xuất?', [
@@ -41,41 +65,54 @@ export const ProfileScreen = ({ navigation }: any) => {
           <View style={styles.avatar}>
             <Ionicons name="person" size={40} color="#2563EB" />
           </View>
-          <Text style={styles.name}>{driver?.fullName || 'Tài Xế Nguyễn Văn Tài'}</Text>
-          <Text style={styles.phone}>{driver?.phone || '0987 654 321'}</Text>
+          <Text style={styles.name}>{driver?.fullName || '—'}</Text>
+          <Text style={styles.phone}>{driver?.phoneNumber || '—'}</Text>
 
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>BẰNG LÁI: {driver?.licenseNumber || 'B2-998877'}</Text>
+            <Text style={styles.badgeText}>BẰNG LÁI: {driver?.licenseNumber || '—'}</Text>
           </View>
         </View>
 
         {/* Assigned Vehicle Info */}
         <Text style={styles.sectionTitle}>PHƯƠNG TIỆN ĐƯỢC GÁN</Text>
-        <View style={styles.card}>
-          <View style={styles.vehicleRow}>
-            <Ionicons name="car-sport-sharp" size={28} color="#2563EB" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.plateNumber}>{vehicle?.plateNumber || '51K-888.88'}</Text>
-              <Text style={styles.vehicleType}>Loại xe: {vehicle?.vehicleType || 'Xe tải 1.5 Tấn'}</Text>
+        {vehicle ? (
+          <View style={styles.card}>
+            <View style={styles.vehicleRow}>
+              <Ionicons name="car-sport-sharp" size={28} color="#2563EB" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.plateNumber}>{vehicle.plateNumber}</Text>
+                <Text style={styles.vehicleType}>Loại xe: {vehicle.vehicleType}</Text>
+              </View>
+              <View style={styles.activeTag}>
+                <Text style={styles.activeTagText}>HOẠT ĐỘNG</Text>
+              </View>
             </View>
-            <View style={styles.activeTag}>
-              <Text style={styles.activeTagText}>HOẠT ĐỘNG</Text>
-            </View>
-          </View>
 
-          <View style={styles.vehicleSpecs}>
-            <View style={styles.specItem}>
-              <Text style={styles.specLabel}>Tải trọng max</Text>
-              <Text style={styles.specValue}>{vehicle?.maxWeight || 1000} kg</Text>
-            </View>
-            <View style={styles.specItem}>
-              <Text style={styles.specLabel}>Kích thước thùng</Text>
-              <Text style={styles.specValue}>
-                {vehicle?.boxLength || 300}x{vehicle?.boxWidth || 160}x{vehicle?.boxHeight || 170} cm
-              </Text>
+            <View style={styles.vehicleSpecs}>
+              <View style={styles.specItem}>
+                <Text style={styles.specLabel}>Tải trọng max</Text>
+                <Text style={styles.specValue}>{vehicle.maxWeight} kg</Text>
+              </View>
+              <View style={styles.specItem}>
+                <Text style={styles.specLabel}>Kích thước thùng</Text>
+                <Text style={styles.specValue}>
+                  {vehicle.boxLength}x{vehicle.boxWidth}x{vehicle.boxHeight} cm
+                </Text>
+              </View>
             </View>
           </View>
-        </View>
+        ) : (
+          // fleet-service links current_vehicle_id automatically the moment
+          // the driver's self-declared vehicle document is processed (no
+          // admin step) — this empty state just means the store hasn't
+          // fetched that vehicle yet (e.g. it's still catching up right after
+          // registration, or genuinely no vehicle was ever declared).
+          <View style={styles.card}>
+            <Text style={styles.emptyVehicleText}>
+              Chưa có xe được gán. Nếu bạn vừa khai xe lúc đăng ký, hệ thống đang xử lý — hãy thử tải lại trang này sau ít phút.
+            </Text>
+          </View>
+        )}
 
         {/* App Info */}
         <Text style={styles.sectionTitle}>HỆ THỐNG</Text>
@@ -207,6 +244,11 @@ const styles = StyleSheet.create({
     color: '#065F46',
     fontSize: 10,
     fontWeight: '800',
+  },
+  emptyVehicleText: {
+    fontSize: 12.5,
+    color: '#64748B',
+    lineHeight: 18,
   },
   vehicleSpecs: {
     flexDirection: 'row',

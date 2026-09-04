@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { apiClient } from './client';
 import type { Driver } from '../types';
 
@@ -40,6 +41,12 @@ export interface ResetPasswordRequest {
   newPassword: string;
 }
 
+export interface CheckExistsRequest {
+  phoneNumber?: string;
+  email?: string;
+  nationalId?: string;
+}
+
 export const authApi = {
   login: async (request: DriverLoginRequest): Promise<DriverLoginResponse> => {
     const res = await apiClient.post('/v1/auth/login', request);
@@ -76,5 +83,20 @@ export const authApi = {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     return res.data?.data || res.data;
+  },
+
+  // iam-service trả 400 kèm message cụ thể ("Số điện thoại đã tồn tại"...) khi
+  // trùng — không phải lỗi mạng, nên bắt ở đây và trả về dạng exists/message
+  // thay vì bắt driver-app phải tự phân biệt "trùng dữ liệu" với "lỗi thật".
+  checkExists: async (request: CheckExistsRequest): Promise<{ exists: boolean; message?: string }> => {
+    try {
+      await apiClient.post('/v1/auth/check-exists', request);
+      return { exists: false };
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error) && error.response?.status === 400) {
+        return { exists: true, message: error.response.data?.message };
+      }
+      throw error;
+    }
   },
 };

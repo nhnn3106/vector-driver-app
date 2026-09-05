@@ -12,15 +12,73 @@ import { useTaskStore } from '../../store/useTaskStore';
 import { StopCard } from '../../components/StopCard';
 import { ManifestStop } from '../../types';
 
+interface StopGroup {
+  key: string;
+  stopType: ManifestStop['stopType'];
+  address: string | null;
+  stops: ManifestStop[];
+  shipmentUnitCount: number;
+}
+
+const getStopGroupKey = (stop: ManifestStop) => {
+  const hasCoordinates = Number.isFinite(stop.lat) && Number.isFinite(stop.lng);
+  const location = hasCoordinates
+    ? `${Number(stop.lat).toFixed(5)}:${Number(stop.lng).toFixed(5)}`
+    : stop.address?.trim().toLocaleLowerCase('vi-VN') || stop.id;
+  return `${stop.stopType}:${location}`;
+};
+
+const groupStopsByLocation = (stops: ManifestStop[]): StopGroup[] => {
+  const groups = new Map<string, ManifestStop[]>();
+  for (const stop of stops) {
+    const key = getStopGroupKey(stop);
+    const group = groups.get(key) || [];
+    group.push(stop);
+    groups.set(key, group);
+  }
+
+  return [...groups.entries()].map(([key, groupStops]) => {
+    const shipmentUnitIds = new Set(groupStops.flatMap((stop) => stop.shipmentUnitIds || []));
+    return {
+      key,
+      stopType: groupStops[0].stopType,
+      address: groupStops[0].address,
+      stops: groupStops,
+      shipmentUnitCount: shipmentUnitIds.size || groupStops.length,
+    };
+  });
+};
+
 export const ManifestDetailScreen = ({ route, navigation }: any) => {
   const { activeManifest, currentStop } = useTaskStore();
+  const [expandedGroupKeys, setExpandedGroupKeys] = React.useState<Set<string>>(new Set());
 
   const stops = activeManifest?.stops
     ? [...activeManifest.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder)
     : [];
+  const stopGroups = groupStopsByLocation(stops);
 
   const handleStopPress = (stop: ManifestStop) => {
     navigation.navigate('StopDetail', { stop });
+  };
+
+  const toggleStopGroup = (group: StopGroup) => {
+    if (group.stops.length === 1) {
+      handleStopPress(group.stops[0]);
+      return;
+    }
+    setExpandedGroupKeys((current) => {
+      const next = new Set(current);
+      if (next.has(group.key)) next.delete(group.key);
+      else next.add(group.key);
+      return next;
+    });
+  };
+
+  const getStopTypeLabel = (stopType: ManifestStop['stopType']) => {
+    if (stopType === 'DELIVERY') return 'Điểm giao hàng';
+    if (stopType === 'RETURN') return 'Điểm hoàn hàng';
+    return 'Điểm lấy hàng';
   };
 
   return (
@@ -34,7 +92,7 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
           <View>
             <Text style={styles.title}>{activeManifest?.manifestCode || 'Chi Tiết Chuyến'}</Text>
             <Text style={styles.subtitle}>
-              Lộ trình tuần tự tối ưu bởi AI ({stops.length} điểm dừng)
+              Lộ trình tuần tự tối ưu bởi AI ({stopGroups.length} điểm dừng)
             </Text>
           </View>
         </View>
@@ -54,16 +112,47 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
 
       {/* Stops List */}
       <FlatList
-        data={stops}
-        keyExtractor={(item) => item.id}
+        data={stopGroups}
+        keyExtractor={(item) => item.key}
         contentContainerStyle={styles.list}
-        renderItem={({ item }) => (
-          <StopCard
-            stop={item}
-            isCurrent={currentStop?.id === item.id}
-            onPress={() => handleStopPress(item)}
-          />
-        )}
+        renderItem={({ item }) => {
+          const isCurrentGroup = item.stops.some((stop) => stop.id === currentStop?.id);
+          const isExpanded = item.stops.length === 1 || isCurrentGroup || expandedGroupKeys.has(item.key);
+          return (
+            <View style={[styles.stopGroup, isCurrentGroup && styles.stopGroupCurrent]}>
+              <TouchableOpacity
+                style={styles.stopGroupHeader}
+                activeOpacity={0.8}
+                onPress={() => toggleStopGroup(item)}
+              >
+                <View style={styles.stopGroupTitleBlock}>
+                  <Text style={styles.stopGroupType}>{getStopTypeLabel(item.stopType)}</Text>
+                  <Text style={styles.stopGroupAddress} numberOfLines={1}>
+                    {item.address || 'Địa chỉ điểm dừng'}
+                  </Text>
+                  <Text style={styles.stopGroupMetrics}>
+                    {item.shipmentUnitCount} kiện
+                  </Text>
+                </View>
+                {item.stops.length > 1 && (
+                  <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={20} color="#64748B" />
+                )}
+              </TouchableOpacity>
+              {isExpanded && (
+                <View style={styles.stopGroupChildren}>
+                  {item.stops.map((stop) => (
+                    <StopCard
+                      key={stop.id}
+                      stop={stop}
+                      isCurrent={currentStop?.id === stop.id}
+                      onPress={() => handleStopPress(stop)}
+                    />
+                  ))}
+                </View>
+              )}
+            </View>
+          );
+        }}
         ListEmptyComponent={
           <View style={styles.empty}>
             <Text style={styles.emptyText}>Chưa có danh sách điểm dừng nào.</Text>
@@ -128,6 +217,51 @@ const styles = StyleSheet.create({
   },
   list: {
     padding: 16,
+    gap: 12,
+  },
+  stopGroup: {
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+  },
+  stopGroupCurrent: {
+    borderColor: '#2563EB',
+  },
+  stopGroupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    padding: 14,
+  },
+  stopGroupTitleBlock: {
+    flex: 1,
+    gap: 3,
+  },
+  stopGroupType: {
+    color: '#2563EB',
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+  },
+  stopGroupAddress: {
+    color: '#0F172A',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  stopGroupMetrics: {
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  stopGroupChildren: {
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    gap: 8,
+    padding: 12,
+    backgroundColor: '#F8FAFC',
   },
   empty: {
     padding: 32,

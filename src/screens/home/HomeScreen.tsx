@@ -1,5 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useEffect } from 'react';
+import React, { useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -16,21 +17,28 @@ import { StopCard } from '../../components/StopCard';
 import { WalletWidget } from '../../components/WalletWidget';
 
 export const HomeScreen = ({ navigation }: any) => {
-  const { driver, vehicle, driverStatus, setDriverStatus } = useAuthStore();
+  const { driver, vehicle, driverStatus, setDriverStatus, backgroundLocationDenied } = useAuthStore();
   const { activeManifest, currentStop, isLoading, fetchDriverManifests } = useTaskStore();
 
-  useEffect(() => {
-    fetchDriverManifests(driver?.id);
+  // Bottom-tab screens remain mounted while the driver visits other pages.
+  // Refresh on focus instead of relying on mount, and keep polling while this
+  // tab is visible for both AVAILABLE (new offers) and BUSY (active route)
+  // drivers.
+  useFocusEffect(
+    useCallback(() => {
+      if (!driver?.id) return;
 
-    // Polling background refresh to automatically show new tasks
-    const intervalId = setInterval(() => {
-      if (driver?.id && driverStatus === 'AVAILABLE') {
-        fetchDriverManifests(driver?.id, true);
-      }
-    }, 10000);
+      void fetchDriverManifests(driver.id, true);
+      const shouldPoll = driverStatus === 'AVAILABLE' || Boolean(activeManifest);
+      if (!shouldPoll) return;
 
-    return () => clearInterval(intervalId);
-  }, [driver?.id, driverStatus, fetchDriverManifests]);
+      const intervalId = setInterval(() => {
+        void fetchDriverManifests(driver.id, true);
+      }, 10000);
+
+      return () => clearInterval(intervalId);
+    }, [activeManifest?.id, driver?.id, driverStatus, fetchDriverManifests]),
+  );
 
   const handleRefresh = () => {
     fetchDriverManifests(driver?.id);
@@ -74,6 +82,15 @@ export const HomeScreen = ({ navigation }: any) => {
 
         {/* Online / Offline Status Toggle */}
         <StatusToggle status={driverStatus} onStatusChange={setDriverStatus} />
+
+        {backgroundLocationDenied && (driverStatus === 'AVAILABLE' || driverStatus === 'BUSY') && (
+          <View style={styles.permissionWarning}>
+            <Ionicons name="warning" size={16} color="#B45309" />
+            <Text style={styles.permissionWarningText}>
+              Chưa cấp quyền định vị nền — vị trí có thể ngừng cập nhật khi tắt màn hình hoặc chuyển app khác. Vào Cài đặt để cấp quyền "Luôn cho phép".
+            </Text>
+          </View>
+        )}
 
         {/* Active Trip / Manifest Card */}
         {activeManifest ? (
@@ -249,6 +266,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: '#DC2626',
+  },
+  permissionWarning: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 8,
+  },
+  permissionWarningText: {
+    flex: 1,
+    fontSize: 11,
+    color: '#92400E',
+    lineHeight: 16,
   },
   manifestCard: {
     backgroundColor: '#FFFFFF',

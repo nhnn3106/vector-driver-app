@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import * as Location from 'expo-location';
 import { useAuthStore } from '../store/useAuthStore';
 import { locationSocketService } from '../services/LocationSocketService';
@@ -18,15 +19,18 @@ export function useLocationTracking() {
 
     let isDisposed = false;
 
-    if (isTrackingActive) {
-      void (async () => {
-        const validToken = await ensureValidAccessToken();
-        if (isDisposed || !validToken) return;
+    const connectIfNeeded = async () => {
+      if (isDisposed || locationSocketService.isConnected()) return;
+      const validToken = await ensureValidAccessToken();
+      if (isDisposed || !validToken) return;
 
-        locationSocketService.connect(validToken, () => ensureValidAccessToken(true));
-        void startLocationTracking();
-        void startBackgroundLocationTracking();
-      })();
+      locationSocketService.connect(validToken, () => ensureValidAccessToken(true));
+      void startLocationTracking();
+      void startBackgroundLocationTracking();
+    };
+
+    if (isTrackingActive) {
+      void connectIfNeeded();
     }
     // Nhánh không active không cần tự gọi stop ở đây — cleanup bên dưới đã
     // luôn chạy khi dependency đổi (kể cả active -> inactive) hoặc unmount.
@@ -35,8 +39,21 @@ export function useLocationTracking() {
     // cả hai đều thấy hasStarted=true trước khi lệnh đầu dừng xong task, nên
     // lệnh thứ hai gọi stop trên task đã bị huỷ -> TaskNotFoundException.
 
+    // socket.io tự ngừng reconnect sau reconnectionAttempts (5 lần) - một
+    // đợt mất mạng dài hơn khoảng đó thì không tự nối lại được nữa dù wifi
+    // đã có lại, vì không có gì kích hoạt lại connect(). Bù bằng cách thử
+    // nối lại mỗi khi app quay về foreground.
+    const appStateSubscription = isTrackingActive
+      ? AppState.addEventListener('change', (nextState: AppStateStatus) => {
+          if (nextState === 'active') {
+            void connectIfNeeded();
+          }
+        })
+      : null;
+
     return () => {
       isDisposed = true;
+      appStateSubscription?.remove();
       stopLocationTracking();
       locationSocketService.disconnect();
       void stopBackgroundLocationTracking();

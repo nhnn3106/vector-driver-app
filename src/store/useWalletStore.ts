@@ -2,8 +2,27 @@ import { create } from 'zustand';
 import { BankAccount, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
 import { walletApi, withdrawalApi } from '../api/walletApi';
 
+/**
+ * Một lần biến động số dư vừa phát hiện được, để WalletWidget ở trang chủ
+ * chạy hoạt ảnh +/-.
+ *
+ * Mốc so sánh đặt ở store chứ không phải useRef trong component: widget bị
+ * unmount/mount lại mỗi lần đổi tab, đăng nhập lại hay Fast Refresh, nên mốc
+ * so sánh cục bộ sẽ bị reset và nuốt mất đúng biến động cần báo.
+ */
+export interface WalletPulse {
+  id: number;
+  /** Luôn dương; dấu nằm ở isCredit. */
+  amount: number;
+  isCredit: boolean;
+  /** BALANCE = số dư khả dụng, DEPOSIT = ký quỹ (thế chấp). */
+  scope: 'BALANCE' | 'DEPOSIT';
+  at: number;
+}
+
 interface WalletState {
   wallet: Wallet | null;
+  pulse: WalletPulse | null;
   collateralQrData: WalletDepositQrDto | null;
   transactions: PaymentTransaction[];
   advances: DriverAdvanceT0[];
@@ -13,6 +32,8 @@ interface WalletState {
   error: string | null;
 
   fetchWallet: (userId: string | number, silent?: boolean) => Promise<void>;
+  watchWalletChange: (userId: string | number) => void;
+  clearPulse: (id: number) => void;
   fetchCollateralQr: (userId: string | number, suggestedAmount?: number) => Promise<void>;
   requestAdvanceT0: (data: {
     driverId: number | string;
@@ -59,8 +80,75 @@ async function fetchWalletWithRetry(userId: string | number) {
   }
 }
 
+let pulseSeq = 0;
+/** Thời điểm biến động gần nhất; giữ ngoài store vì `clearPulse` xoá pulse rất sớm. */
+let lastPulseAt = 0;
+
+/**
+ * Sau khi tài xế nhận đơn (hay cập nhật chặng), tiền chỉ thực sự rời ví ở cuối
+ * một chuỗi bất đồng bộ: dispatcher-service → order-service (ASSIGNED) →
+ * payment-service (`holdDriverEscrow`), thường mất 1-3s. Chờ vòng poll 20s thì
+ * hoạt ảnh trừ tiền hiện ra rất trễ so với lúc bấm nhận đơn, nên dò dồn dập
+ * trong ~14s rồi dừng ngay khi thấy biến động.
+ */
+const WATCH_DELAYS_MS = [700, 1500, 2600, 4000, 6000, 9000, 13500];
+let watchTimers: ReturnType<typeof setTimeout>[] = [];
+
+function stopWatch() {
+  watchTimers.forEach(clearTimeout);
+  watchTimers = [];
+}
+
+/** payment-service trả BigDecimal, axios có thể giao lại dưới dạng chuỗi. */
+function num(value: unknown): number {
+  const parsed = typeof value === 'string' ? Number(value) : (value as number);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * Mốc so sánh của lần đọc ví gần nhất. Để ngoài store vì phải cập nhật ngay
+ * lúc dữ liệu về: WalletWidget và WalletScreen cùng poll, hai request chồng
+ * nhau sẽ cùng đọc `state.wallet` cũ và cùng báo một biến động hai lần.
+ */
+let lastSnapshot: { userId: string; balance: number; deposit: number } | null = null;
+
+/**
+ * So ví vừa đọc với mốc gần nhất để tìm biến động đáng báo.
+ *
+ * Ký quỹ (`depositBalance`) phải so riêng chứ không gộp vào `balance`:
+ * nạp thế chấp chỉ cộng `depositBalance`, còn giữ/hoàn ký quỹ tiền hàng thì
+ * chuyển qua lại giữa `balance` và `holdBalance`. Chỉ nhìn `balance` như
+ * trước thì hoạt ảnh không bao giờ chạy cho luồng nạp thế chấp.
+ */
+function diffPulse(next: Wallet): WalletPulse | null {
+  const snapshot = {
+    userId: String(next.userId),
+    balance: num(next.balance),
+    deposit: num(next.depositBalance),
+  };
+  const prev = lastSnapshot;
+  lastSnapshot = snapshot;
+
+  // Lần đọc đầu tiên chỉ để lấy mốc; đổi tài xế không phải biến động số dư.
+  if (!prev || prev.userId !== snapshot.userId) return null;
+
+  const balanceDelta = snapshot.balance - prev.balance;
+  const depositDelta = snapshot.deposit - prev.deposit;
+  const [delta, scope]: [number, WalletPulse['scope']] =
+    Math.abs(balanceDelta) >= Math.abs(depositDelta)
+      ? [balanceDelta, 'BALANCE']
+      : [depositDelta, 'DEPOSIT'];
+
+  // Dưới 1đ chỉ là sai số làm tròn của BigDecimal, không đáng báo.
+  if (Math.abs(delta) < 1) return null;
+
+  lastPulseAt = Date.now();
+  return { id: ++pulseSeq, amount: Math.abs(delta), isCredit: delta > 0, scope, at: lastPulseAt };
+}
+
 export const useWalletStore = create<WalletState>((set, get) => ({
   wallet: null,
+  pulse: null,
   collateralQrData: null,
   transactions: [],
   advances: [],
@@ -73,13 +161,30 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     if (!silent) set({ isLoading: true, error: null });
     try {
       const data = await fetchWalletWithRetry(userId);
-      set({ wallet: data });
+      const pulse = diffPulse(data);
+      set(pulse ? { wallet: data, pulse } : { wallet: data });
     } catch (e: any) {
       console.warn('Lỗi tải thông tin ví:', e);
       set({ error: e.message || 'Không thể tải thông tin ví' });
     } finally {
       if (!silent) set({ isLoading: false });
     }
+  },
+
+  watchWalletChange: (userId: string | number) => {
+    stopWatch();
+    const startedAt = Date.now();
+    watchTimers = WATCH_DELAYS_MS.map((delay) =>
+      setTimeout(async () => {
+        if (lastPulseAt >= startedAt) return stopWatch();
+        await get().fetchWallet(userId, true);
+        if (lastPulseAt >= startedAt) stopWatch();
+      }, delay),
+    );
+  },
+
+  clearPulse: (id: number) => {
+    if (get().pulse?.id === id) set({ pulse: null });
   },
 
   fetchCollateralQr: async (userId: string | number, suggestedAmount?: number) => {

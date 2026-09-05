@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { apiClient } from './client';
-import type { Driver } from '../types';
+import type { Driver, DriverVerifyStatus } from '../types';
 
 export interface DriverLoginRequest {
   username: string;
@@ -29,6 +29,8 @@ export interface DriverRegistrationRequest {
 interface CurrentUserResponse {
   id: string;
   roles: string[];
+  /** null nếu tài khoản chưa có hồ sơ tài xế (vd. vừa đăng ký, Fleet chưa kịp đồng bộ). */
+  driverProfile?: { verifyStatus: DriverVerifyStatus } | null;
 }
 
 export interface ForgotPasswordRequest {

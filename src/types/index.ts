@@ -1,4 +1,6 @@
 export type DriverStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
+/** Trạng thái duyệt KYC của tài xế bên iam-service — khác với DriverStatus (online/offline) bên fleet-service. */
+export type DriverVerifyStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type TaskType = 'PICKUP' | 'DELIVERY' | 'RETURN';
 export type TaskStatus = 'ASSIGNED' | 'EN_ROUTE' | 'ARRIVED' | 'FAILED' | 'CANCELLED';
 

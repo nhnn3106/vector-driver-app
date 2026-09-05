@@ -363,19 +363,20 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
         return;
       }
 
-      await login(auth.accessToken, auth.refreshToken, auth.expiresIn, auth.refreshTokenExpiresAt, driverProfile);
-
-      // login() flips the auth token, which switches AppNavigator to
-      // HomeTabs immediately. Show the success alert right away instead of
-      // waiting on document upload, otherwise it pops up late on top of the
-      // already-visible Home screen. Document submission is best-effort
-      // (see submitRegistrationDocuments), so let it run in the background.
-      Alert.alert(
-        'Đăng ký thành công',
-        'Hồ sơ tài xế đã được tạo và đang chờ xác minh.',
-        [{ text: 'Vào ứng dụng' }],
-        { cancelable: false },
+      await login(
+        auth.accessToken,
+        auth.refreshToken,
+        auth.expiresIn,
+        auth.refreshTokenExpiresAt,
+        driverProfile,
+        currentUser.driverProfile?.verifyStatus ?? 'PENDING',
       );
+
+      // login() flips the auth token, which switches AppNavigator straight to
+      // the VerificationPendingScreen (new driver accounts always start
+      // PENDING) — that screen is now the "đang chờ xác minh" notification,
+      // so no separate alert is shown here. Document submission is
+      // best-effort (see submitRegistrationDocuments), so let it run in the background.
       submitRegistrationDocuments(driverProfile.id, driverProfile.userId, auth.accessToken);
     } catch (error: unknown) {
       Alert.alert('Đăng ký chưa thành công', getRegistrationErrorMessage(error));

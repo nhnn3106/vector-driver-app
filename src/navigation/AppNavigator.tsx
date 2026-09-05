@@ -10,6 +10,7 @@ import { OrderAlertListener } from '../components/OrderAlertListener';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
+import { VerificationPendingScreen } from '../screens/auth/VerificationPendingScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { ManifestDetailScreen } from '../screens/manifest/ManifestDetailScreen';
 import { StopDetailScreen } from '../screens/manifest/StopDetailScreen';
@@ -73,6 +74,10 @@ function HomeTabs() {
 
 export function AppNavigator() {
   const token = useAuthStore((state) => state.token);
+  const verifyStatus = useAuthStore((state) => state.verifyStatus);
+  // Tài xế đã đăng nhập nhưng iam-service chưa duyệt KYC (PENDING/REJECTED,
+  // hoặc chưa biết = null) thì chặn ở màn hình chờ xác minh thay vì vào HomeTabs.
+  const needsVerification = !!token && verifyStatus !== 'APPROVED';
 
   // Kích hoạt theo dõi vị trí toàn cục khi có token
   useLocationTracking();
@@ -88,6 +93,8 @@ export function AppNavigator() {
           <Stack.Screen name="Register" component={RegisterScreen} />
           <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
         </>
+      ) : needsVerification ? (
+        <Stack.Screen name="VerificationPending" component={VerificationPendingScreen} />
       ) : (
         <>
           <Stack.Screen name="HomeTabs" component={HomeTabs} />
@@ -104,7 +111,7 @@ export function AppNavigator() {
         </>
       )}
     </Stack.Navigator>
-    {token && <OrderAlertListener />}
+    {token && !needsVerification && <OrderAlertListener />}
     </>
   );
 }

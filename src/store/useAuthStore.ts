@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Driver, DriverStatus, Vehicle } from '../types';
+import { Driver, DriverStatus, DriverVerifyStatus, Vehicle } from '../types';
 import { fleetApi } from '../api/fleetApi';
 import { authApi } from '../api/authApi';
 import { unregisterPushNotificationsAsync } from '../services/pushNotificationService';
@@ -13,6 +13,7 @@ const AUTH_STORAGE_KEYS = [
   'driver_refresh_token_expires_at',
   'driver_profile',
   'driver_vehicle',
+  'driver_verify_status',
 ] as const;
 const ACCESS_TOKEN_REFRESH_BUFFER_MS = 60_000;
 const REFRESH_TOKEN_REFRESH_BUFFER_MS = 60_000;
@@ -45,6 +46,8 @@ interface AuthState {
   driver: Driver | null;
   vehicle: Vehicle | null;
   driverStatus: DriverStatus;
+  /** null = chưa biết (chưa tải xong); PENDING/REJECTED chặn vào HomeTabs, xem AppNavigator. */
+  verifyStatus: DriverVerifyStatus | null;
   isLoading: boolean;
   /** True once expo-location reports background permission is not granted -
    *  location then only updates while the app is in the foreground. Read by
@@ -62,11 +65,14 @@ interface AuthState {
     expiresIn: number,
     refreshTokenExpiresAt: number,
     driver: Driver,
+    verifyStatus: DriverVerifyStatus | null,
     vehicle?: Vehicle | null,
   ) => Promise<void>;
   ensureValidAccessToken: (forceRefresh?: boolean) => Promise<string | null>;
   logout: () => Promise<void>;
   initializeAuth: () => Promise<void>;
+  /** Gọi lại /v1/auth/me để kiểm tra admin đã duyệt KYC chưa (màn hình chờ xác minh dùng để "Thử lại"). */
+  refreshVerifyStatus: () => Promise<DriverVerifyStatus | null>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -77,6 +83,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   driver: null,
   vehicle: null,
   driverStatus: 'OFFLINE',
+  verifyStatus: null,
   isLoading: false,
   backgroundLocationDenied: false,
 
@@ -113,10 +120,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  login: async (token, refreshToken, expiresIn, refreshTokenExpiresAt, driver, vehicle) => {
+  login: async (token, refreshToken, expiresIn, refreshTokenExpiresAt, driver, verifyStatus, vehicle) => {
     const { tokenExpiresAt: newTokenExpiresAt, refreshTokenExpiresAt: newRefreshTokenExpiresAt } =
       await persistSession(token, refreshToken, expiresIn, refreshTokenExpiresAt);
     await AsyncStorage.setItem('driver_profile', JSON.stringify(driver));
+    await AsyncStorage.setItem('driver_verify_status', verifyStatus || '');
     if (vehicle) {
       await AsyncStorage.setItem('driver_vehicle', JSON.stringify(vehicle));
     }
@@ -128,6 +136,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       driver,
       vehicle: vehicle || null,
       driverStatus: driver.status || 'AVAILABLE',
+      verifyStatus,
     });
   },
 
@@ -151,6 +160,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         driver: null,
         vehicle: null,
         driverStatus: 'OFFLINE',
+        verifyStatus: null,
       });
       return null;
     }
@@ -213,7 +223,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       driver: null,
       vehicle: null,
       driverStatus: 'OFFLINE',
+      verifyStatus: null,
     });
+  },
+
+  refreshVerifyStatus: async () => {
+    const token = get().token;
+    if (!token) return null;
+    try {
+      const currentUser = await authApi.getCurrentUser(token);
+      const verifyStatus = currentUser.driverProfile?.verifyStatus ?? null;
+      set({ verifyStatus });
+      await AsyncStorage.setItem('driver_verify_status', verifyStatus || '');
+      return verifyStatus;
+    } catch (e) {
+      console.warn('Could not refresh driver verify status, keeping cached value:', e);
+      return get().verifyStatus;
+    }
   },
 
   initializeAuth: async () => {
@@ -227,10 +253,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const refreshTokenExpiresAt = Number(stored.driver_refresh_token_expires_at);
       const profileStr = stored.driver_profile;
       const vehicleStr = stored.driver_vehicle;
+      const verifyStatusStr = stored.driver_verify_status;
 
       if (token && refreshToken && Number.isFinite(tokenExpiresAt) && profileStr) {
         const driver = JSON.parse(profileStr) as Driver;
         const vehicle = vehicleStr ? JSON.parse(vehicleStr) as Vehicle : null;
+        const verifyStatus = (verifyStatusStr || null) as DriverVerifyStatus | null;
 
         const accessTokenNearExpiry = tokenExpiresAt - Date.now() <= ACCESS_TOKEN_REFRESH_BUFFER_MS;
         const refreshTokenNearExpiry =
@@ -239,11 +267,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
         if (accessTokenNearExpiry || refreshTokenNearExpiry) {
           // Do not expose a soon-to-expire session to sockets while a fresh pair is issued.
-          set({ refreshToken, tokenExpiresAt, refreshTokenExpiresAt });
+          set({ refreshToken, tokenExpiresAt, refreshTokenExpiresAt, verifyStatus });
           const refreshedToken = await get().ensureValidAccessToken(true);
           if (!refreshedToken) return;
         } else {
-          set({ token, refreshToken, tokenExpiresAt, refreshTokenExpiresAt });
+          set({ token, refreshToken, tokenExpiresAt, refreshTokenExpiresAt, verifyStatus });
         }
 
         // Show the cached snapshot immediately so the UI isn't blank while
@@ -268,6 +296,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           // rather than blocking login on it.
           console.warn('Could not refresh driver status from server, using cached value:', e);
         }
+
+        // Also re-check verify status: this is what unblocks the pending-verification
+        // screen the moment an admin approves the driver without them re-logging in.
+        await get().refreshVerifyStatus();
       } else if (token || profileStr) {
         // Sessions written by older app versions have no refresh token. Clear them
         // instead of repeatedly opening an unauthorized location socket.

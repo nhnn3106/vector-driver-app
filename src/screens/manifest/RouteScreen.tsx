@@ -1,23 +1,51 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Alert, StyleSheet, View, Text, Platform, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTaskStore } from '../../store/useTaskStore';
+import { useAuthStore } from '../../store/useAuthStore';
 import { routingApi } from '../../api/routingApi';
+import { refreshForegroundLocation } from '../../services/locationService';
 import { DriverColors } from '../../constants/driver-theme';
 import RouteMap from '../../components/RouteMap';
 
 export default function RouteScreen({ navigation }: any) {
-  const { currentStop, location, updateStopStatus } = useTaskStore();
-  
-  const [routeCoords, setRouteCoords] = useState<{ latitude: number; longitude: number }[]>([]);
-  const [distance, setDistance] = useState<number>(0);
-  const [duration, setDuration] = useState<number>(0);
+  const { currentStop, location, updateStopStatus, routeInfo, setRouteInfo, fetchDriverManifests } = useTaskStore();
+  const driverId = useAuthStore((state) => state.driver?.id);
+
+  // RouteScreen unmount hẳn mỗi khi rời trang (native-stack), nên khởi tạo từ
+  // routeInfo trong store (nếu còn đúng chặng hiện tại) thay vì luôn bắt đầu
+  // từ 0 — tránh hiện "--" trong lúc chờ gọi lại OSRM sau khi quay lại trang.
+  const cachedForCurrentStop = currentStop && routeInfo?.stopId === currentStop.id ? routeInfo : null;
+
+  const [routeCoords, setRouteCoords] = useState<{ latitude: number; longitude: number }[]>(
+    cachedForCurrentStop?.coords ?? []
+  );
+  const [distance, setDistance] = useState<number>(cachedForCurrentStop?.distanceKm ?? 0);
+  const [duration, setDuration] = useState<number>(cachedForCurrentStop?.durationMin ?? 0);
   const [isRouting, setIsRouting] = useState(false);
   const [isConfirmingArrival, setIsConfirmingArrival] = useState(false);
+  const [routeRefreshVersion, setRouteRefreshVersion] = useState(0);
 
   const lastFetchedCoords = useRef<{ lat: number; lng: number } | null>(null);
-  const lastFetchedStopId = useRef<string | null>(null);
+  const lastFetchedStopId = useRef<string | null>(cachedForCurrentStop ? currentStop!.id : null);
+  const routeTargetStopId = useRef<string | null>(null);
+  const lastRouteRefreshVersion = useRef(routeRefreshVersion);
+  const routeRequestVersion = useRef(0);
+
+  // Route is a native-stack screen while Home is a persistent bottom tab. A
+  // focus refresh makes every entry path (Home, Wallet, History, Profile...)
+  // converge on the same current stop and a fresh foreground GPS fix.
+  useFocusEffect(
+    useCallback(() => {
+      setRouteRefreshVersion((version) => version + 1);
+      if (driverId) {
+        void fetchDriverManifests(driverId, true);
+      }
+      void refreshForegroundLocation();
+    }, [driverId, fetchDriverManifests]),
+  );
 
   // Helper to calculate distance
   const getDistanceFromLatLonInMeters = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -34,12 +62,31 @@ export default function RouteScreen({ navigation }: any) {
 
   // Fetch route when current stop changes
   useEffect(() => {
-    if (!currentStop || !location || !currentStop.lat || !currentStop.lng) return;
+    if (!currentStop || currentStop.lat == null || currentStop.lng == null) {
+      routeRequestVersion.current += 1;
+      routeTargetStopId.current = null;
+      setRouteCoords([]);
+      setDistance(0);
+      setDuration(0);
+      return;
+    }
+
+    routeTargetStopId.current = currentStop.id;
+    if (!location) return;
+
+    if (lastRouteRefreshVersion.current !== routeRefreshVersion) {
+      lastRouteRefreshVersion.current = routeRefreshVersion;
+      lastFetchedCoords.current = null;
+      lastFetchedStopId.current = null;
+    }
 
     // Destination changed (e.g. advanced to the next stop) — always refetch,
     // regardless of how far the driver has physically moved since the last fetch.
     if (lastFetchedStopId.current !== currentStop.id) {
       lastFetchedCoords.current = null;
+      setRouteCoords([]);
+      setDistance(0);
+      setDuration(0);
     }
 
     // Only refetch if we haven't fetched yet for this stop, or if we moved > 50 meters
@@ -54,6 +101,7 @@ export default function RouteScreen({ navigation }: any) {
     }
     
     const fetchRoute = async () => {
+      const requestVersion = ++routeRequestVersion.current;
       try {
         setIsRouting(true);
         const result = await routingApi.getRoute(
@@ -61,26 +109,53 @@ export default function RouteScreen({ navigation }: any) {
           { lat: currentStop.lat!, lng: currentStop.lng! }
         );
         
+        if (
+          routeTargetStopId.current !== currentStop.id ||
+          routeRequestVersion.current !== requestVersion
+        ) return;
+
         if (result.coordinates.length > 0) {
           setRouteCoords(result.coordinates);
           setDistance(result.distance);
           setDuration(result.duration);
-          
+
           lastFetchedCoords.current = {
             lat: location.latitude,
             lng: location.longitude
           };
           lastFetchedStopId.current = currentStop.id;
+
+          // Ghi vào store toàn cục để nếu tài xế rời trang (unmount) rồi quay
+          // lại, số km/phút hiện ra ngay lập tức thay vì "--" trong lúc chờ
+          // gọi lại OSRM.
+          setRouteInfo({
+            stopId: currentStop.id,
+            distanceKm: result.distance,
+            durationMin: result.duration,
+            coords: result.coordinates,
+          });
         }
       } catch (e: any) {
         console.warn('Cannot fetch route:', e.message);
       } finally {
-        setIsRouting(false);
+        if (
+          routeTargetStopId.current === currentStop.id &&
+          routeRequestVersion.current === requestVersion
+        ) {
+          setIsRouting(false);
+        }
       }
     };
     
     fetchRoute();
-  }, [currentStop?.id, location?.latitude, location?.longitude]);
+  }, [
+    currentStop?.id,
+    currentStop?.lat,
+    currentStop?.lng,
+    location?.latitude,
+    location?.longitude,
+    routeRefreshVersion,
+  ]);
 
   // Calculate dynamic route coords that trim the passed points
   const displayRouteCoords = React.useMemo(() => {

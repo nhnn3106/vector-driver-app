@@ -46,11 +46,16 @@ interface AuthState {
   vehicle: Vehicle | null;
   driverStatus: DriverStatus;
   isLoading: boolean;
+  /** True once expo-location reports background permission is not granted -
+   *  location then only updates while the app is in the foreground. Read by
+   *  HomeScreen to warn the driver instead of silently losing tracking. */
+  backgroundLocationDenied: boolean;
 
   setToken: (token: string) => Promise<void>;
   setDriver: (driver: Driver | null) => void;
   setVehicle: (vehicle: Vehicle | null) => void;
   setDriverStatus: (status: DriverStatus) => Promise<void>;
+  setBackgroundLocationDenied: (denied: boolean) => void;
   login: (
     token: string,
     refreshToken: string,
@@ -73,6 +78,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   vehicle: null,
   driverStatus: 'OFFLINE',
   isLoading: false,
+  backgroundLocationDenied: false,
+
+  setBackgroundLocationDenied: (denied: boolean) => set({ backgroundLocationDenied: denied }),
 
   setToken: async (token: string) => {
     await AsyncStorage.setItem('driver_token', token);
@@ -84,7 +92,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setDriverStatus: async (status: DriverStatus) => {
     const driver = get().driver;
-    
+
     if (driver?.currentVehicleId && status !== 'BUSY') {
       // Allow changing status
     }
@@ -93,6 +101,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (driver?.id) {
       try {
         await fleetApi.updateDriverStatus(driver.id, status);
+        // Keep the cached driver snapshot in sync so a cold start doesn't
+        // read back the status from before this change (see initializeAuth,
+        // which otherwise has no other way to know this happened).
+        const updatedDriver = { ...driver, status };
+        set({ driver: updatedDriver });
+        await AsyncStorage.setItem('driver_profile', JSON.stringify(updatedDriver));
       } catch (e) {
         console.warn('Could not sync status with backend:', e);
       }
@@ -232,11 +246,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           set({ token, refreshToken, tokenExpiresAt, refreshTokenExpiresAt });
         }
 
+        // Show the cached snapshot immediately so the UI isn't blank while
+        // we check, but the cache is only ever a starting guess: it's not
+        // updated on every status change made from another session/device,
+        // and previously wasn't even updated locally (see setDriverStatus).
+        // The driver record in fleet-service is the only source of truth.
         set({
           driver,
           vehicle,
           driverStatus: driver.status || 'AVAILABLE',
         });
+
+        try {
+          const freshDriver = await fleetApi.getDriverById(driver.id);
+          if (freshDriver?.status) {
+            set({ driver: freshDriver, driverStatus: freshDriver.status });
+            await AsyncStorage.setItem('driver_profile', JSON.stringify(freshDriver));
+          }
+        } catch (e) {
+          // No network at cold start: keep showing the cached guess above
+          // rather than blocking login on it.
+          console.warn('Could not refresh driver status from server, using cached value:', e);
+        }
       } else if (token || profileStr) {
         // Sessions written by older app versions have no refresh token. Clear them
         // instead of repeatedly opening an unauthorized location socket.

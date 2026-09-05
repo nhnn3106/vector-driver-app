@@ -46,6 +46,7 @@ export interface ManifestStop {
   manifestId: string;
   orderId: string;
   orderCode: string | null;
+  shipmentUnitIds?: string[] | null;
   sequenceOrder: number;
   stopType: ManifestStopType;
   address: string | null;

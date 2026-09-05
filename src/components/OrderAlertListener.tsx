@@ -4,6 +4,7 @@ import axios from 'axios';
 import { dispatchApi } from '../api/dispatchApi';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTaskStore } from '../store/useTaskStore';
+import { useWalletStore } from '../store/useWalletStore';
 import { dispatchSocketService } from '../services/DispatchSocketService';
 
 export function OrderAlertListener() {
@@ -83,6 +84,10 @@ export function OrderAlertListener() {
     setIsProcessing(true);
     try {
       await dispatchApi.acceptManifest(offeredManifest.id);
+      // Nhận đơn ở đây gọi thẳng dispatchApi (không qua useTaskStore.acceptManifest)
+      // nên phải tự bật dò ví: escrow tiền hàng bị giữ vài giây sau đó, đợi
+      // vòng poll 20s thì hoạt ảnh trừ tiền hiện ra quá trễ.
+      useWalletStore.getState().watchWalletChange(driver.userId || driver.id);
       await fetchDriverManifests(driver.id, true);
       setOfferedManifest(null);
     } catch (error) {
@@ -170,6 +175,21 @@ export function OrderAlertListener() {
   // stop of the same order (see dispatcher-service buildStopSnapshots), so
   // only PICKUP stops are summed to avoid double-counting.
   const offeredManifestStops = Array.isArray(offeredManifest?.stops) ? offeredManifest.stops : [];
+  const offeredPickupStops = offeredManifestStops.filter((stop: any) => stop.stopType === 'PICKUP');
+  const offeredUnitIds = new Set<string>(
+    offeredPickupStops.flatMap((stop: any) =>
+      Array.isArray(stop.shipmentUnitIds) ? stop.shipmentUnitIds : [],
+    ),
+  );
+  const offeredUnitCount = offeredUnitIds.size || offeredPickupStops.length;
+  const offeredStopCount = new Set(
+    offeredManifestStops.map((stop: any) => {
+      const location = Number.isFinite(stop.lat) && Number.isFinite(stop.lng)
+        ? `${Number(stop.lat).toFixed(5)}:${Number(stop.lng).toFixed(5)}`
+        : String(stop.address || stop.id).trim().toLowerCase();
+      return `${stop.stopType}:${location}`;
+    }),
+  ).size;
   const addonPickupStops = newStops.filter((stop) => stop.type === 'PICKUP');
   const pickupStopsForMoney = isAddon
     ? addonPickupStops
@@ -226,7 +246,9 @@ export function OrderAlertListener() {
             <>
               <Text style={styles.title}>ĐƠN HÀNG MỚI!</Text>
               <Text style={styles.text}>Mã lộ trình: {offeredManifest.manifestCode}</Text>
-              <Text style={styles.text}>Số lượng đơn: {offeredManifest.totalOrders}</Text>
+              <Text style={styles.text}>
+                {offeredUnitCount} kiện · {offeredStopCount} điểm dừng
+              </Text>
               <Text style={styles.text}>Quãng đường: {offeredManifest.totalDistanceKm.toFixed(1)} km</Text>
               {totalDeclaredValue > 0 && (
                 <Text style={[styles.text, styles.depositText]}>

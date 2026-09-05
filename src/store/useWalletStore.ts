@@ -32,6 +32,7 @@ interface WalletState {
   error: string | null;
 
   fetchWallet: (userId: string | number, silent?: boolean) => Promise<void>;
+  watchWalletChange: (userId: string | number) => void;
   clearPulse: (id: number) => void;
   fetchCollateralQr: (userId: string | number, suggestedAmount?: number) => Promise<void>;
   requestAdvanceT0: (data: {
@@ -80,6 +81,23 @@ async function fetchWalletWithRetry(userId: string | number) {
 }
 
 let pulseSeq = 0;
+/** Thời điểm biến động gần nhất; giữ ngoài store vì `clearPulse` xoá pulse rất sớm. */
+let lastPulseAt = 0;
+
+/**
+ * Sau khi tài xế nhận đơn (hay cập nhật chặng), tiền chỉ thực sự rời ví ở cuối
+ * một chuỗi bất đồng bộ: dispatcher-service → order-service (ASSIGNED) →
+ * payment-service (`holdDriverEscrow`), thường mất 1-3s. Chờ vòng poll 20s thì
+ * hoạt ảnh trừ tiền hiện ra rất trễ so với lúc bấm nhận đơn, nên dò dồn dập
+ * trong ~14s rồi dừng ngay khi thấy biến động.
+ */
+const WATCH_DELAYS_MS = [700, 1500, 2600, 4000, 6000, 9000, 13500];
+let watchTimers: ReturnType<typeof setTimeout>[] = [];
+
+function stopWatch() {
+  watchTimers.forEach(clearTimeout);
+  watchTimers = [];
+}
 
 /** payment-service trả BigDecimal, axios có thể giao lại dưới dạng chuỗi. */
 function num(value: unknown): number {
@@ -124,7 +142,8 @@ function diffPulse(next: Wallet): WalletPulse | null {
   // Dưới 1đ chỉ là sai số làm tròn của BigDecimal, không đáng báo.
   if (Math.abs(delta) < 1) return null;
 
-  return { id: ++pulseSeq, amount: Math.abs(delta), isCredit: delta > 0, scope, at: Date.now() };
+  lastPulseAt = Date.now();
+  return { id: ++pulseSeq, amount: Math.abs(delta), isCredit: delta > 0, scope, at: lastPulseAt };
 }
 
 export const useWalletStore = create<WalletState>((set, get) => ({
@@ -150,6 +169,18 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     } finally {
       if (!silent) set({ isLoading: false });
     }
+  },
+
+  watchWalletChange: (userId: string | number) => {
+    stopWatch();
+    const startedAt = Date.now();
+    watchTimers = WATCH_DELAYS_MS.map((delay) =>
+      setTimeout(async () => {
+        if (lastPulseAt >= startedAt) return stopWatch();
+        await get().fetchWallet(userId, true);
+        if (lastPulseAt >= startedAt) stopWatch();
+      }, delay),
+    );
   },
 
   clearPulse: (id: number) => {

@@ -1,7 +1,15 @@
 import { apiClient } from './client';
-import { DriverStatus, Task } from '../types';
+import { Driver, DriverStatus, Task } from '../types';
 
 export const fleetApi = {
+  // Fetch the driver's current record — the source of truth for status.
+  // Used on app cold-start instead of trusting the cached profile snapshot,
+  // which goes stale the moment the driver toggles status without a fresh login.
+  getDriverById: async (driverId: string): Promise<Driver> => {
+    const res = await apiClient.get(`/api/v1/drivers/${driverId}`);
+    return res.data?.data || res.data;
+  },
+
   // Update driver availability status (AVAILABLE / BUSY / OFFLINE)
   updateDriverStatus: async (driverId: string, status: DriverStatus) => {
     const res = await apiClient.patch(`/api/v1/drivers/${driverId}/status`, { status });

@@ -19,7 +19,12 @@ function handleIncomingNotification(
   void fetchUnreadCount();
   if (data?.transactionType) {
     const userId = useAuthStore.getState().driver?.userId || useAuthStore.getState().driver?.id;
-    if (userId) void fetchWallet(userId, true);
+    if (!userId) return;
+    void fetchWallet(userId, true);
+    // payment-service ban su kien tu @PostUpdate, tuc luc flush chu chua commit:
+    // lan GET dau tien co the van doc duoc so du cu. Doc lai mot nhip nua de
+    // hoat anh +/- cua WalletWidget khong phai cho toi vong poll 20s.
+    setTimeout(() => void fetchWallet(userId, true), 1200);
   }
 }
 

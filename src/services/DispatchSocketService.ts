@@ -4,6 +4,8 @@ import { ManifestAddonOffer } from '../types';
 
 type ManifestListener = (manifest: any) => void;
 type AddonOfferListener = (offer: ManifestAddonOffer) => void;
+type AccidentCheckRequiredPayload = { incidentId: string; deadline: string };
+type AccidentCheckListener = (payload: AccidentCheckRequiredPayload) => void;
 
 class DispatchSocketService {
   private socket: Socket | null = null;
@@ -12,6 +14,7 @@ class DispatchSocketService {
   private addonOfferListeners: AddonOfferListener[] = [];
   private addonOfferResolvedListeners: AddonOfferListener[] = [];
   private manifestUpdatedListeners: ManifestListener[] = [];
+  private accidentCheckListeners: AccidentCheckListener[] = [];
 
   connect(driverId: string, token?: string | null) {
     if (this.socket?.connected || this.isConnecting) return;
@@ -63,6 +66,11 @@ class DispatchSocketService {
     this.socket.on('manifest.updated', (manifest) => {
       this.manifestUpdatedListeners.forEach((listener) => listener(manifest));
     });
+
+    this.socket.on('accident.check_required', (payload: AccidentCheckRequiredPayload) => {
+      console.log('Received accident.check_required event!');
+      this.accidentCheckListeners.forEach((listener) => listener(payload));
+    });
   }
 
   disconnect() {
@@ -98,6 +106,13 @@ class DispatchSocketService {
     this.manifestUpdatedListeners.push(listener);
     return () => {
       this.manifestUpdatedListeners = this.manifestUpdatedListeners.filter((item) => item !== listener);
+    };
+  }
+
+  onAccidentCheckRequired(listener: AccidentCheckListener) {
+    this.accidentCheckListeners.push(listener);
+    return () => {
+      this.accidentCheckListeners = this.accidentCheckListeners.filter((item) => item !== listener);
     };
   }
 }

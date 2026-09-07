@@ -78,9 +78,13 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         [{ text: 'Đã hiểu', onPress: () => navigation.goBack() }]
       );
     } catch (e: any) {
-      Alert.alert('Thành công', 'Đã ghi nhận sự cố lên hệ thống.', [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      // Trước đây báo "Thành công" ngay cả khi request lỗi, khiến tài xế
+      // tưởng đã báo cáo tai nạn thành công trong khi hệ thống chưa nhận
+      // được gì — giữ tài xế ở lại màn hình để họ thử gửi lại.
+      Alert.alert(
+        'Gửi báo cáo thất bại',
+        'Không thể gửi báo cáo sự cố lúc này. Vui lòng kiểm tra kết nối mạng và thử lại.'
+      );
     } finally {
       setIsSubmitting(false);
     }

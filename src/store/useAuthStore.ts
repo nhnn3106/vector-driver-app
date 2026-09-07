@@ -99,6 +99,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setDriverStatus: async (status: DriverStatus) => {
     const driver = get().driver;
+    const previousStatus = get().driverStatus;
 
     if (driver?.currentVehicleId && status !== 'BUSY') {
       // Allow changing status
@@ -114,8 +115,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const updatedDriver = { ...driver, status };
         set({ driver: updatedDriver });
         await AsyncStorage.setItem('driver_profile', JSON.stringify(updatedDriver));
-      } catch (e) {
+      } catch (e: any) {
+        // Roll back the optimistic flip above — e.g. fleet-service rejects
+        // any change while an accident incident is open (DriverStatus.INCIDENT),
+        // and leaving the local toggle on the requested-but-rejected value
+        // would show the driver a status the backend never actually applied.
+        set({ driverStatus: previousStatus });
         console.warn('Could not sync status with backend:', e);
+        const message = e?.response?.data?.message || 'Không thể đổi trạng thái, vui lòng thử lại.';
+        Alert.alert('Không thể đổi trạng thái', message);
       }
     }
   },

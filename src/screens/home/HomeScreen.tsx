@@ -12,13 +12,16 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
+import { useNotificationStore } from '../../store/useNotificationStore';
 import { StatusToggle } from '../../components/StatusToggle';
 import { StopCard } from '../../components/StopCard';
 import { WalletWidget } from '../../components/WalletWidget';
+import { NotificationBell } from '../../components/NotificationBell';
 
 export const HomeScreen = ({ navigation }: any) => {
   const { driver, vehicle, driverStatus, setDriverStatus, backgroundLocationDenied } = useAuthStore();
   const { activeManifest, currentStop, isLoading, fetchDriverManifests } = useTaskStore();
+  const fetchUnreadCount = useNotificationStore((state) => state.fetchUnreadCount);
 
   // Bottom-tab screens remain mounted while the driver visits other pages.
   // Refresh on focus instead of relying on mount, and keep polling while this
@@ -38,6 +41,12 @@ export const HomeScreen = ({ navigation }: any) => {
 
       return () => clearInterval(intervalId);
     }, [activeManifest?.id, driver?.id, driverStatus, fetchDriverManifests]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void fetchUnreadCount();
+    }, [fetchUnreadCount]),
   );
 
   const handleRefresh = () => {
@@ -68,6 +77,7 @@ export const HomeScreen = ({ navigation }: any) => {
           </View>
 
           <View style={styles.headerRight}>
+            <NotificationBell onPress={() => navigation.navigate('Notifications')} />
             <WalletWidget />
             <TouchableOpacity
               style={styles.incidentButton}

@@ -89,8 +89,11 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   };
 
   const handleCall = () => {
-    const phone = stop.customerPhone || '0901234567';
-    Linking.openURL(`tel:${phone}`);
+    if (!stop.customerPhone) {
+      Alert.alert('Thông báo', 'Đơn này chưa có số điện thoại liên hệ.');
+      return;
+    }
+    Linking.openURL(`tel:${stop.customerPhone}`);
   };
 
   const handleConfirmArrival = async () => {
@@ -210,10 +213,14 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Text style={styles.contactName}>
                 {stop.customerName || (isPickup ? 'Người Gửi Hàng' : 'Người Nhận Hàng')}
               </Text>
-              <Text style={styles.contactPhone}>{stop.customerPhone || '0901 234 567'}</Text>
+              <Text style={styles.contactPhone}>{stop.customerPhone || 'Chưa có số điện thoại'}</Text>
             </View>
-            <TouchableOpacity onPress={handleCall} style={styles.callButton}>
-              <Ionicons name="call" size={18} color="#10B981" />
+            <TouchableOpacity
+              onPress={handleCall}
+              style={[styles.callButton, !stop.customerPhone && styles.callButtonDisabled]}
+              disabled={!stop.customerPhone}
+            >
+              <Ionicons name="call" size={18} color={stop.customerPhone ? '#10B981' : '#94A3B8'} />
             </TouchableOpacity>
           </View>
         </View>
@@ -418,6 +425,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: '#A7F3D0',
+  },
+  callButtonDisabled: {
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
   },
   actionsContainer: {
     marginTop: 8,

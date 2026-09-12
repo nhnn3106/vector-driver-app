@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import { CONFIG } from '../constants/config';
+import { useAuthStore } from '../store/useAuthStore';
 import { ManifestAddonOffer } from '../types';
 
 type ManifestListener = (manifest: any) => void;
@@ -36,9 +37,15 @@ class DispatchSocketService {
       console.log(`Connected to dispatch-service via WebSocket. Socket ID: ${this.socket?.id}`);
     });
 
-    this.socket.on('disconnect', () => {
+    this.socket.on('disconnect', (reason) => {
       this.isConnecting = false;
-      console.log('Disconnected from dispatch-service');
+      console.log('Disconnected from dispatch-service:', reason);
+
+      // Xem giải thích tương ứng trong LocationSocketService: server chỉ tự
+      // ngắt kiểu này khi session bị thu hồi (đăng nhập ở thiết bị khác).
+      if (reason === 'io server disconnect') {
+        void useAuthStore.getState().forceLogoutSessionRevoked();
+      }
     });
 
     this.socket.on('connect_error', (error) => {

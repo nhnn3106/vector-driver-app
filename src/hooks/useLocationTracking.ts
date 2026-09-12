@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import * as Location from 'expo-location';
+import { CONFIG } from '../constants/config';
 import { useAuthStore } from '../store/useAuthStore';
 import { locationSocketService } from '../services/LocationSocketService';
 import { useTaskStore } from '../store/useTaskStore';
@@ -25,6 +26,15 @@ export function useLocationTracking() {
       if (isDisposed || !validToken) return;
 
       locationSocketService.connect(validToken, () => ensureValidAccessToken(true));
+
+      // Test "nhận cuốc xe" bằng driver-simulator (kéo-thả vị trí) thay vì đi
+      // thật ngoài đường: giữ nguyên socket để vẫn nhận offer/broadcast, chỉ
+      // bỏ qua nguồn GPS thật của máy để không ghi đè vị trí giả lập.
+      if (CONFIG.DISABLE_DEVICE_LOCATION) {
+        console.log('[useLocationTracking] DISABLE_DEVICE_LOCATION bật — bỏ qua GPS thật.');
+        return;
+      }
+
       void startLocationTracking();
       void startBackgroundLocationTracking();
     };

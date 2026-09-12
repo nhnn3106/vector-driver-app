@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import { CONFIG } from '../constants/config';
+import { useAuthStore } from '../store/useAuthStore';
 
 class LocationSocketService {
   private socket: Socket | null = null;
@@ -43,10 +44,18 @@ class LocationSocketService {
       console.log(`Connected to location-service via WebSocket. Socket ID: ${socket.id}`);
     });
 
-    socket.on('disconnect', () => {
+    socket.on('disconnect', (reason) => {
       if (this.socket !== socket) return;
       this.isConnecting = false;
-      console.log('Disconnected from location-service');
+      console.log('Disconnected from location-service:', reason);
+
+      // 'io server disconnect' = server chủ động gọi socket.disconnect(), thứ
+      // duy nhất làm vậy trong hệ thống này là bị thu hồi session (đăng nhập
+      // ở thiết bị khác) — xem location.gateway.ts. Khác với mất mạng/mất
+      // sóng (transport close, ping timeout, ...) vốn tự thử kết nối lại.
+      if (reason === 'io server disconnect') {
+        void useAuthStore.getState().forceLogoutSessionRevoked();
+      }
     });
 
     socket.on('connect_error', (error) => {

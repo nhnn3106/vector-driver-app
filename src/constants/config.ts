@@ -21,4 +21,9 @@ export const CONFIG = {
   // trước khi tới notification-service (xem proxy.middleware.ts).
   NOTIFICATION_SOCKET_PATH: '/notification/socket.io',
   MAPBOX_ACCESS_TOKEN: process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '',
+  // Chỉ dùng khi test "nhận cuốc xe" bằng driver-simulator (kéo-thả vị trí)
+  // thay vì GPS thật. __DEV__ chặn cứng để cờ này không bao giờ lọt vào bản
+  // release build cho khách hàng thật, dù ai đó lỡ set biến môi trường.
+  DISABLE_DEVICE_LOCATION:
+    __DEV__ && process.env.EXPO_PUBLIC_DISABLE_DEVICE_LOCATION === 'true',
 } as const;

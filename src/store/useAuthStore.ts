@@ -1,10 +1,14 @@
 import { create } from 'zustand';
+import axios from 'axios';
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Driver, DriverStatus, DriverVerifyStatus, Vehicle } from '../types';
 import { fleetApi } from '../api/fleetApi';
 import { authApi } from '../api/authApi';
 import { unregisterPushNotificationsAsync } from '../services/pushNotificationService';
+
+const SESSION_REVOKED_MESSAGE =
+  'Tài khoản vừa được đăng nhập ở một thiết bị khác nên phiên này đã kết thúc.';
 
 const AUTH_STORAGE_KEYS = [
   'driver_token',
@@ -53,12 +57,19 @@ interface AuthState {
    *  location then only updates while the app is in the foreground. Read by
    *  HomeScreen to warn the driver instead of silently losing tracking. */
   backgroundLocationDenied: boolean;
+  /** Set khi phiên bị đăng xuất do bị thu hồi (đăng nhập ở thiết bị khác) chứ
+   *  không phải do người dùng tự bấm đăng xuất. AppNavigator hiển thị rồi tự
+   *  xoá cờ này sau khi đã báo cho tài xế biết vì sao họ bị đưa về màn đăng nhập. */
+  forcedLogoutMessage: string | null;
 
   setToken: (token: string) => Promise<void>;
   setDriver: (driver: Driver | null) => void;
   setVehicle: (vehicle: Vehicle | null) => void;
   setDriverStatus: (status: DriverStatus) => Promise<void>;
   setBackgroundLocationDenied: (denied: boolean) => void;
+  clearForcedLogoutMessage: () => void;
+  /** Gọi khi phát hiện session đã bị thu hồi (refresh trả 401, hoặc socket bị server chủ động ngắt). */
+  forceLogoutSessionRevoked: () => Promise<void>;
   login: (
     token: string,
     refreshToken: string,
@@ -86,8 +97,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   verifyStatus: null,
   isLoading: false,
   backgroundLocationDenied: false,
+  forcedLogoutMessage: null,
 
   setBackgroundLocationDenied: (denied: boolean) => set({ backgroundLocationDenied: denied }),
+  clearForcedLogoutMessage: () => set({ forcedLogoutMessage: null }),
+
+  forceLogoutSessionRevoked: async () => {
+    if (!get().token && !get().driver) return;
+    await clearPersistedSession();
+    set({
+      token: null,
+      refreshToken: null,
+      tokenExpiresAt: null,
+      refreshTokenExpiresAt: null,
+      driver: null,
+      vehicle: null,
+      driverStatus: 'OFFLINE',
+      verifyStatus: null,
+      forcedLogoutMessage: SESSION_REVOKED_MESSAGE,
+    });
+  },
 
   setToken: async (token: string) => {
     await AsyncStorage.setItem('driver_token', token);
@@ -200,6 +229,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return refreshedSession.accessToken;
       } catch (error) {
         console.warn('Không thể làm mới phiên đăng nhập tài xế:', error);
+        // 401 ở đây nghĩa là refresh token không còn hợp lệ nữa - hoặc đã hết
+        // hạn, hoặc bị thu hồi vì tài khoản vừa đăng nhập ở thiết bị khác
+        // (xem revokeAllSessions bên iam-service). Phân biệt với lỗi mạng để
+        // không báo nhầm nguyên nhân khi chỉ là mất kết nối tạm thời.
+        const sessionRevoked = axios.isAxiosError(error) && error.response?.status === 401;
         await clearPersistedSession();
         set({
           token: null,
@@ -209,6 +243,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           driver: null,
           vehicle: null,
           driverStatus: 'OFFLINE',
+          verifyStatus: null,
+          forcedLogoutMessage: sessionRevoked ? SESSION_REVOKED_MESSAGE : get().forcedLogoutMessage,
         });
         return null;
       } finally {

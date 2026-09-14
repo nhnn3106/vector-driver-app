@@ -103,7 +103,21 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
           driverMarker.setLngLat([state.driver.lng, state.driver.lat]);
         }
         if (state.driver.recenter) {
-          map.easeTo({ center: [state.driver.lng, state.driver.lat], duration: 1500 });
+          // easeTo center-on-driver alone leaves the stop marker off-screen
+          // whenever the two are more than ~1km apart (e.g. right after a
+          // driver-simulator "teleport", or a stale route) — fitBounds keeps
+          // both endpoints visible instead of only the driver.
+          if (state.stop) {
+            map.fitBounds(
+              [
+                [state.driver.lng, state.driver.lat],
+                [state.stop.lng, state.stop.lat],
+              ],
+              { padding: 80, maxZoom: 16, duration: 1500 },
+            );
+          } else {
+            map.easeTo({ center: [state.driver.lng, state.driver.lat], duration: 1500 });
+          }
         }
       }
 

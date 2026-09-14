@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiClient } from '../api/client';
+import { CONFIG } from '../constants/config';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTaskStore } from '../store/useTaskStore';
 import { locationSocketService } from './LocationSocketService';
@@ -86,6 +87,12 @@ export function refreshForegroundLocation(): Promise<void> {
   const refreshPromise = (async () => {
     const { driver, driverStatus } = useAuthStore.getState();
     if (!driver || (driverStatus !== 'AVAILABLE' && driverStatus !== 'BUSY')) {
+      return;
+    }
+
+    // Test bằng driver-simulator: vị trí phải đến từ simulator, không phải
+    // một phát GPS one-shot ở đây ghi đè lên nó khi màn hình route focus lại.
+    if (CONFIG.DISABLE_DEVICE_LOCATION) {
       return;
     }
 

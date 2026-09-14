@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Alert } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -76,6 +77,8 @@ function HomeTabs() {
 export function AppNavigator() {
   const token = useAuthStore((state) => state.token);
   const verifyStatus = useAuthStore((state) => state.verifyStatus);
+  const forcedLogoutMessage = useAuthStore((state) => state.forcedLogoutMessage);
+  const clearForcedLogoutMessage = useAuthStore((state) => state.clearForcedLogoutMessage);
   // Tài xế đã đăng nhập nhưng iam-service chưa duyệt KYC (PENDING/REJECTED,
   // hoặc chưa biết = null) thì chặn ở màn hình chờ xác minh thay vì vào HomeTabs.
   const needsVerification = !!token && verifyStatus !== 'APPROVED';
@@ -84,6 +87,13 @@ export function AppNavigator() {
   useLocationTracking();
   // Đăng ký Expo push token và điều hướng khi bấm vào thông báo
   usePushNotifications();
+
+  // Đã bị đăng xuất do session bị thu hồi (đăng nhập ở thiết bị khác) — token
+  // đã null nên navigator ở trên đã tự về Login, chỉ cần báo lý do.
+  useEffect(() => {
+    if (!forcedLogoutMessage) return;
+    Alert.alert('Đã đăng xuất', forcedLogoutMessage, [{ text: 'OK', onPress: clearForcedLogoutMessage }]);
+  }, [forcedLogoutMessage, clearForcedLogoutMessage]);
 
   return (
     <>

@@ -2,11 +2,15 @@ import { io, Socket } from 'socket.io-client';
 import { CONFIG } from '../constants/config';
 import { useAuthStore } from '../store/useAuthStore';
 
+type LocationBroadcast = { driverId: string; latitude: number; longitude: number };
+
 class LocationSocketService {
   private socket: Socket | null = null;
   private isConnecting: boolean = false;
   private hasWarnedAboutPendingConnection: boolean = false;
   private hasRetriedUnauthorizedConnection: boolean = false;
+  private watchedDriverId: string | null = null;
+  private locationListener: ((data: LocationBroadcast) => void) | null = null;
 
   /**
    * location-service xác thực ngay ở bước bắt tay: thiếu token là bị từ chối
@@ -42,6 +46,14 @@ class LocationSocketService {
       this.hasWarnedAboutPendingConnection = false;
       this.hasRetriedUnauthorizedConnection = false;
       console.log(`Connected to location-service via WebSocket. Socket ID: ${socket.id}`);
+
+      // socket.io rooms don't survive a reconnect (new handshake on the
+      // server side), so an auto-reconnect after a network blip would
+      // otherwise leave watchOwnLocation() silently deaf until something
+      // calls it again.
+      if (this.watchedDriverId) {
+        socket.emit('watchDriver', { driverId: this.watchedDriverId });
+      }
     });
 
     socket.on('disconnect', (reason) => {
@@ -80,12 +92,48 @@ class LocationSocketService {
   }
 
   disconnect() {
+    this.unwatchOwnLocation();
     if (this.socket) {
       this.socket.disconnect();
       this.socket = null;
       this.isConnecting = false;
       this.hasRetriedUnauthorizedConnection = false;
     }
+  }
+
+  /**
+   * Dev-only counterpart to emitLocation(): thay vì gửi GPS thật lên, nghe
+   * lại chính vị trí server đã ghi nhận cho tài xế này (location.gateway.ts
+   * broadcast `driverLocation:${driverId}` sau mỗi 'updateLocation', kể cả
+   * khi cú 'updateLocation' đó tới từ driver-simulator kéo-thả trên map thay
+   * vì từ chính app này). Dùng khi CONFIG.DISABLE_DEVICE_LOCATION bật.
+   */
+  watchOwnLocation(driverId: string, onLocation: (loc: { latitude: number; longitude: number }) => void) {
+    if (this.watchedDriverId === driverId && this.locationListener) return;
+    this.unwatchOwnLocation();
+
+    this.watchedDriverId = driverId;
+    const listener = (data: LocationBroadcast) => {
+      if (data.driverId !== driverId) return;
+      onLocation({ latitude: data.latitude, longitude: data.longitude });
+    };
+    this.locationListener = listener;
+    this.socket?.on(`driverLocation:${driverId}`, listener);
+    if (this.socket?.connected) {
+      this.socket.emit('watchDriver', { driverId });
+    }
+  }
+
+  unwatchOwnLocation() {
+    if (!this.watchedDriverId) return;
+    if (this.locationListener) {
+      this.socket?.off(`driverLocation:${this.watchedDriverId}`, this.locationListener);
+    }
+    if (this.socket?.connected) {
+      this.socket.emit('unwatchDriver', { driverId: this.watchedDriverId });
+    }
+    this.watchedDriverId = null;
+    this.locationListener = null;
   }
 
   emitLocation(driverId: string, latitude: number, longitude: number) {

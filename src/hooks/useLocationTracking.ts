@@ -21,20 +21,28 @@ export function useLocationTracking() {
     let isDisposed = false;
 
     const connectIfNeeded = async () => {
-      if (isDisposed || locationSocketService.isConnected()) return;
-      const validToken = await ensureValidAccessToken();
-      if (isDisposed || !validToken) return;
-
-      locationSocketService.connect(validToken, () => ensureValidAccessToken(true));
+      if (isDisposed) return;
+      if (!locationSocketService.isConnected()) {
+        const validToken = await ensureValidAccessToken();
+        if (isDisposed || !validToken) return;
+        locationSocketService.connect(validToken, () => ensureValidAccessToken(true));
+      }
 
       // Test "nhận cuốc xe" bằng driver-simulator (kéo-thả vị trí) thay vì đi
       // thật ngoài đường: giữ nguyên socket để vẫn nhận offer/broadcast, chỉ
-      // bỏ qua nguồn GPS thật của máy để không ghi đè vị trí giả lập.
+      // đổi nguồn cấp vị trí — nghe lại broadcast của chính mình từ
+      // location-service thay vì đọc GPS thật của máy.
       if (CONFIG.DISABLE_DEVICE_LOCATION) {
-        console.log('[useLocationTracking] DISABLE_DEVICE_LOCATION bật — bỏ qua GPS thật.');
+        console.log('[useLocationTracking] Chế độ vị trí giả lập (driver-simulator) đang bật.');
+        if (driver?.id) {
+          locationSocketService.watchOwnLocation(driver.id, (loc) => {
+            useTaskStore.getState().setLocation({ latitude: loc.latitude, longitude: loc.longitude, heading: 0 });
+          });
+        }
         return;
       }
 
+      locationSocketService.unwatchOwnLocation();
       void startLocationTracking();
       void startBackgroundLocationTracking();
     };

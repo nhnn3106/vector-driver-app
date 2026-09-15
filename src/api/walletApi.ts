@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import { API_CONFIG } from '../constants/config';
-import { BankAccount, DeliveryCollectionQrDto, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
+import { BankAccount, DeliveryCollectionQrDto, DeliveryCollectionStatusDto, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
 import axios from 'axios';
 
 export const walletApi = {
@@ -50,6 +50,15 @@ export const walletApi = {
     declaredValue: number;
   }): Promise<DeliveryCollectionQrDto> => {
     const res = await apiClient.get('/api/v1/wallets/delivery-collection/qr', { params });
+    return res.data?.data || res.data;
+  },
+
+  // Kiểm tra khách đã chuyển khoản khớp mã "VEC GIAO {orderCode}" thành công chưa
+  getDeliveryCollectionStatus: async (params: {
+    orderId: string;
+    driverId: number | string;
+  }): Promise<DeliveryCollectionStatusDto> => {
+    const res = await apiClient.get('/api/v1/wallets/delivery-collection/status', { params });
     return res.data?.data || res.data;
   },
 };

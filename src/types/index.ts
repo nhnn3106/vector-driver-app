@@ -165,6 +165,8 @@ export interface WalletDepositQrDto {
   accountHolder: string;
   transferContent: string;
   qrImageUrl: string;
+  /** Mã ngắn trong transferContent hết hạn sau mốc này (ISO-8601). */
+  expiresAt: string;
 }
 
 export interface DeliveryCollectionQrDto {
@@ -176,6 +178,15 @@ export interface DeliveryCollectionQrDto {
   accountHolder: string;
   transferContent: string;
   qrImageUrl: string;
+  /** Phiên thu hộ ở Redis hết hạn sau mốc này (ISO-8601). */
+  expiresAt: string;
+}
+
+export interface DeliveryCollectionStatusDto {
+  orderId: string;
+  /** PENDING: chưa thấy chuyển khoản khớp. SUCCESS: đã khớp và ghi có. NOT_FOUND: chưa từng tạo QR. */
+  status: 'PENDING' | 'SUCCESS' | 'NOT_FOUND';
+  amount?: number;
 }
 
 export interface DriverAdvanceT0 {

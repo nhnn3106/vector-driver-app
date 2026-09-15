@@ -72,7 +72,8 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
     var driverMarker = null;
     var stopMarker = null;
     var stopMarkerKey = null;
-    var pendingState = null;
+    var styleReady = false;
+    var pendingRouteState = null;
 
     function ensureRouteLayer() {
       if (!map.getSource('route')) {
@@ -90,7 +91,11 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
       }
     }
 
-    function applyState(state) {
+    // Markers are plain DOM overlays positioned from the map's camera state,
+    // which is available the instant the Map is constructed — they don't need
+    // the style/tiles to finish loading, so apply them right away instead of
+    // waiting for 'load' like the route line (which does need the style).
+    function applyMarkers(state) {
       if (state.driver) {
         if (!driverMarker) {
           var el = document.createElement('div');
@@ -139,7 +144,9 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
         }
         stopMarkerKey = stopKey;
       }
+    }
 
+    function applyRoute(state) {
       ensureRouteLayer();
       map.getSource('route').setData({
         type: 'Feature',
@@ -149,26 +156,34 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
       map.setPaintProperty('route-line', 'line-color', state.isPickup ? '#10B981' : '#2563EB');
     }
 
-    map.on('load', function () {
-      ensureRouteLayer();
-      if (pendingState) {
-        applyState(pendingState);
-        pendingState = null;
+    function applyState(state) {
+      applyMarkers(state);
+      if (styleReady) {
+        applyRoute(state);
+      } else {
+        pendingRouteState = state;
       }
-      window.ReactNativeWebView && window.ReactNativeWebView.postMessage('ready');
+    }
+
+    map.on('load', function () {
+      styleReady = true;
+      if (pendingRouteState) {
+        applyRoute(pendingRouteState);
+        pendingRouteState = null;
+      }
     });
 
     document.addEventListener('message', function (event) { handleMessage(event.data); });
     window.addEventListener('message', function (event) { handleMessage(event.data); });
 
     function handleMessage(raw) {
-      var state = JSON.parse(raw);
-      if (!map.loaded()) {
-        pendingState = state;
-        return;
-      }
-      applyState(state);
+      applyState(JSON.parse(raw));
     }
+
+    // Report ready as soon as the map instance + message listeners exist —
+    // markers don't need the style/tiles, so don't make RN wait for 'load'
+    // before sending the first driver/stop position.
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage('ready');
   </script>
 </body>
 </html>

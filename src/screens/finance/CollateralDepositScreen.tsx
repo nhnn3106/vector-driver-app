@@ -6,15 +6,20 @@ import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
+import { useCountdown, formatCountdown } from '../../hooks/useCountdown';
 
 export function CollateralDepositScreen() {
   const navigation = useNavigation<any>();
   const driver = useAuthStore((state) => state.driver);
-  const { wallet, collateralQrData, isLoading, fetchCollateralQr, fetchWallet } = useWalletStore();
+  const { wallet, collateralQrData, isLoading, error, fetchCollateralQr, fetchWallet } = useWalletStore();
 
-  const userId = driver?.userId || driver?.id || '6';
+  // Không còn fallback "6": khi chưa xác định được userId thật thì KHÔNG được
+  // gọi API bằng một id giả — trước đây lỡ gọi nhầm sẽ hiện QR/thông tin
+  // chuyển khoản của ví người khác (tài khoản test id=6) cho tài xế đang xem.
+  const userId = driver?.userId || driver?.id;
   const depositBalance = wallet?.depositBalance ?? 0;
   const isEligible = depositBalance > 0;
+  const remainingMs = useCountdown(collateralQrData?.expiresAt);
 
   useEffect(() => {
     if (userId) {
@@ -51,40 +56,75 @@ export function CollateralDepositScreen() {
         <Text style={styles.amount}>{depositBalance.toLocaleString('vi-VN')} <Text style={styles.currency}>đ</Text></Text>
 
         <View style={styles.qrContainer}>
-          {isLoading && !collateralQrData ? (
-            <ActivityIndicator size="large" color={DriverColors.primary} />
-          ) : collateralQrData?.qrImageUrl ? (
+          {collateralQrData?.qrImageUrl ? (
             <Image source={{ uri: collateralQrData.qrImageUrl }} style={styles.qrImage} />
+          ) : isLoading ? (
+            <ActivityIndicator size="large" color={DriverColors.primary} />
           ) : (
             <View style={styles.qrDashed}>
-              <Ionicons name="qr-code-outline" size={160} color={DriverColors.heading} />
-              <View style={styles.qrBadge}>
-                <Text style={styles.qrBadgeText}>VietQR</Text>
-              </View>
+              <Ionicons name="alert-circle-outline" size={64} color="#DC2626" />
             </View>
           )}
         </View>
 
-        <View style={styles.infoCard}>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Ngân hàng</Text>
-            <Text style={styles.rowValue}>{collateralQrData?.bankName || 'MBBank'}</Text>
-          </View>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Chủ tài khoản</Text>
-            <Text style={styles.rowValue}>{collateralQrData?.accountHolder || 'CONG TY CP VECTOR LOGISTICS'}</Text>
-          </View>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Số tài khoản</Text>
-            <Text style={[styles.rowValue, styles.mono]}>{collateralQrData?.accountNumber || '0987654321'}</Text>
-          </View>
-          <View style={[styles.row, styles.divider]}>
-            <Text style={styles.rowLabel}>Nội dung CK</Text>
-            <View style={styles.contentBadge}>
-              <Text style={styles.contentBadgeText}>{collateralQrData?.transferContent || `VEC KYQUY ${userId}`}</Text>
+        {/*
+          KHÔNG được để số tài khoản/nội dung chuyển khoản rơi về giá trị mặc
+          định khi collateralQrData chưa tải xong hay tải lỗi — trước đây có
+          fallback hardcode (số tài khoản, tên chủ tài khoản, nội dung CK) hiện
+          ra y như thật, tài xế có thể chuyển nhầm vào tài khoản không tồn tại
+          hoặc theo nội dung sai định dạng (không khớp mã ngắn hệ thống đang
+          dùng ở SepayWebhookController) mà không hề biết đó là dữ liệu giả.
+          Chỉ hiện thông tin khi có dữ liệu thật từ server.
+        */}
+        {collateralQrData ? (
+          <View style={styles.infoCard}>
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Ngân hàng</Text>
+              <Text style={styles.rowValue}>{collateralQrData.bankName}</Text>
+            </View>
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Chủ tài khoản</Text>
+              <Text style={styles.rowValue}>{collateralQrData.accountHolder}</Text>
+            </View>
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Số tài khoản</Text>
+              <Text style={[styles.rowValue, styles.mono]}>{collateralQrData.accountNumber}</Text>
+            </View>
+            <View style={[styles.row, styles.divider]}>
+              <Text style={styles.rowLabel}>Nội dung CK</Text>
+              <View style={styles.contentBadge}>
+                <Text style={styles.contentBadgeText}>{collateralQrData.transferContent}</Text>
+              </View>
             </View>
           </View>
-        </View>
+        ) : null}
+
+        {remainingMs !== null &&
+          (remainingMs > 0 ? (
+            <Text style={styles.expiryText}>
+              Mã hết hạn sau <Text style={styles.expiryTime}>{formatCountdown(remainingMs)}</Text>. Quét/chuyển sau
+              mốc này sẽ không tự vào ký quỹ.
+            </Text>
+          ) : (
+            <Text style={styles.expiryTextExpired}>
+              Mã đã hết hạn. Rời màn hình rồi quay lại để lấy mã mới trước khi chuyển khoản.
+            </Text>
+          ))}
+
+        {!collateralQrData && (
+          <View style={styles.infoCard}>
+            <Text style={styles.errorText}>
+              {error || 'Không tải được thông tin chuyển khoản.'} Vui lòng thử lại, không tự chuyển khoản khi chưa
+              thấy đúng số tài khoản và nội dung ở đây.
+            </Text>
+            <TouchableOpacity
+              style={styles.retryBtn}
+              onPress={() => userId && fetchCollateralQr(userId)}
+            >
+              <Text style={styles.retryBtnText}>Thử lại</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         <Text style={styles.footerText}>
           Quét mã QR bằng ứng dụng ngân hàng. Tiền ký quỹ được giữ làm điều kiện nhận đơn — không phải số dư khả
@@ -192,18 +232,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  qrBadge: {
-    position: 'absolute',
-    backgroundColor: '#2563EB',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  qrBadgeText: {
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
   infoCard: {
     width: '100%',
     backgroundColor: DriverColors.surface,
@@ -212,6 +240,46 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: DriverColors.border,
     marginBottom: 24,
+  },
+  errorText: {
+    fontSize: 13,
+    color: '#DC2626',
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  expiryText: {
+    width: '100%',
+    fontSize: 12,
+    color: DriverColors.muted,
+    textAlign: 'center',
+    marginTop: -12,
+    marginBottom: 16,
+  },
+  expiryTime: {
+    fontWeight: 'bold',
+    color: DriverColors.heading,
+    fontFamily: 'monospace',
+  },
+  expiryTextExpired: {
+    width: '100%',
+    fontSize: 12,
+    color: '#DC2626',
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: -12,
+    marginBottom: 16,
+  },
+  retryBtn: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: DriverRadii.medium,
+  },
+  retryBtnText: {
+    color: '#FFF',
+    fontSize: 13,
+    fontWeight: 'bold',
   },
   row: {
     flexDirection: 'row',

@@ -15,6 +15,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { incidentApi } from '../../api/incidentApi';
+import { refreshForegroundLocation } from '../../services/locationService';
 import { IncidentType, IncidentSeverity } from '../../types';
 
 const INCIDENT_TYPES: { id: IncidentType; label: string; icon: any }[] = [
@@ -61,6 +62,12 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
 
     setIsSubmitting(true);
     try {
+      // Best-effort: nếu không lấy được GPS (mất quyền, trong hầm...) vẫn cho
+      // gửi báo cáo bình thường — thiếu toạ độ chỉ làm hệ thống không thể tự
+      // điều xe khác tới đúng vị trí sự cố, không nên chặn tài xế báo cáo.
+      await refreshForegroundLocation().catch(() => undefined);
+      const location = useTaskStore.getState().location;
+
       await incidentApi.reportIncident({
         driverId: driver?.id || 'd-demo',
         vehicleId: vehicle?.id,
@@ -69,6 +76,8 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         incidentType: selectedType,
         severity: selectedSeverity,
         description,
+        lat: location?.latitude,
+        lng: location?.longitude,
         evidenceImages: imageUri || '',
       });
 

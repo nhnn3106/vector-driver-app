@@ -26,5 +26,5 @@ export const CONFIG = {
   // (Fast Refresh tự áp dụng, không cần sửa .env hay khởi động lại Metro).
   // __DEV__ chặn cứng để giá trị true không bao giờ lọt vào bản release cho
   // khách hàng thật dù quên đổi lại trước khi build.
-  DISABLE_DEVICE_LOCATION: __DEV__ && true,
+  DISABLE_DEVICE_LOCATION: __DEV__ && false,
 } as const;

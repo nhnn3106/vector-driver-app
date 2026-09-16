@@ -1,10 +1,147 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { api } from '../lib/api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiClient } from '../api/client';
+import { CONFIG } from '../constants/config';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTaskStore } from '../store/useTaskStore';
+import { locationSocketService } from './LocationSocketService';
 
 const LOCATION_TASK_NAME = 'BACKGROUND_LOCATION_TASK';
+const PENDING_LOCATION_KEY_PREFIX = 'vector:pending-location:';
+let foregroundLocationRefreshInFlight: Promise<void> | null = null;
+
+type LocationPayload = {
+  driverId: string;
+  latitude: number;
+  longitude: number;
+};
+
+const getPendingLocationKey = (driverId: string) =>
+  `${PENDING_LOCATION_KEY_PREFIX}${driverId}`;
+
+async function getPendingLocation(driverId: string): Promise<LocationPayload | null> {
+  try {
+    const raw = await AsyncStorage.getItem(getPendingLocationKey(driverId));
+    if (!raw) return null;
+    const payload = JSON.parse(raw) as LocationPayload;
+    return payload.driverId === driverId ? payload : null;
+  } catch (error) {
+    console.warn('Unable to read pending location:', error);
+    return null;
+  }
+}
+
+async function savePendingLocation(payload: LocationPayload): Promise<void> {
+  try {
+    // Keep one newest fix per driver. Retrying every historical point after an
+    // outage is expensive and would make the tracking marker jump backwards.
+    await AsyncStorage.setItem(getPendingLocationKey(payload.driverId), JSON.stringify(payload));
+  } catch (error) {
+    console.warn('Unable to persist pending location:', error);
+  }
+}
+
+async function postLocation(payload: LocationPayload): Promise<void> {
+  await apiClient.post('/api/v1/locations/update', payload);
+}
+
+export async function syncPendingLocation(driverId: string): Promise<boolean> {
+  const pending = await getPendingLocation(driverId);
+  if (!pending) return false;
+
+  try {
+    await postLocation(pending);
+    await AsyncStorage.removeItem(getPendingLocationKey(driverId));
+    console.log('Pending location synced');
+    return true;
+  } catch {
+    // Keep the last known position until the next foreground/background retry.
+    return false;
+  }
+}
+
+async function syncLocation(payload: LocationPayload): Promise<void> {
+  try {
+    // Flush a previous failed update first so the server-side last-known
+    // position is monotonic when connectivity returns.
+    await syncPendingLocation(payload.driverId);
+    await postLocation(payload);
+    await AsyncStorage.removeItem(getPendingLocationKey(payload.driverId));
+  } catch (error) {
+    await savePendingLocation(payload);
+    throw error;
+  }
+}
+
+/**
+ * Gets one foreground GPS fix when a route screen regains focus. Continuous
+ * tracking remains owned by useLocationTracking; this is only a one-shot
+ * freshness check so returning from any tab never relies on an old store value.
+ */
+export function refreshForegroundLocation(): Promise<void> {
+  if (foregroundLocationRefreshInFlight) {
+    return foregroundLocationRefreshInFlight;
+  }
+
+  const refreshPromise = (async () => {
+    const { driver, driverStatus } = useAuthStore.getState();
+    if (!driver || (driverStatus !== 'AVAILABLE' && driverStatus !== 'BUSY')) {
+      return;
+    }
+
+    // Test bằng driver-simulator: vị trí phải đến từ simulator, không phải
+    // một phát GPS one-shot ở đây ghi đè lên nó khi màn hình route focus lại.
+    if (CONFIG.DISABLE_DEVICE_LOCATION) {
+      return;
+    }
+
+    const permission = await Location.getForegroundPermissionsAsync();
+    if (permission.status !== 'granted') {
+      console.warn('Unable to refresh route location: foreground permission is not granted.');
+      return;
+    }
+
+    try {
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      const payload = {
+        driverId: driver.id,
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+      };
+
+      useTaskStore.getState().setLocation({
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+        heading: location.coords.heading || 0,
+      });
+      locationSocketService.emitLocation(
+        payload.driverId,
+        payload.latitude,
+        payload.longitude,
+      );
+
+      try {
+        await syncLocation(payload);
+      } catch (error) {
+        // syncLocation already persists the latest failed position for retry.
+        console.warn('Unable to sync refreshed foreground location:', error);
+      }
+    } catch (error) {
+      console.warn('Unable to read refreshed foreground location:', error);
+    }
+  })();
+
+  foregroundLocationRefreshInFlight = refreshPromise;
+  void refreshPromise.finally(() => {
+    if (foregroundLocationRefreshInFlight === refreshPromise) {
+      foregroundLocationRefreshInFlight = null;
+    }
+  });
+  return refreshPromise;
+}
 
 TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
   if (error) {
@@ -16,17 +153,14 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
     const { locations } = data as { locations: Location.LocationObject[] };
     const location = locations[0];
     
-    // Check if user is online
-    const driverStatus = useTaskStore.getState().driverStatus;
-    const user = useAuthStore.getState().user;
+    const { driverStatus, driver } = useAuthStore.getState();
     
-    if (driverStatus === 'ONLINE' && user) {
+    if ((driverStatus === 'AVAILABLE' || driverStatus === 'BUSY') && driver) {
       try {
-        await api.post('/api/v1/drivers/location', {
-          driverId: user.id,
+        await syncLocation({
+          driverId: driver.id,
           latitude: location.coords.latitude,
           longitude: location.coords.longitude,
-          timestamp: location.timestamp,
         });
         console.log('Location synced in background');
       } catch (err) {
@@ -44,6 +178,10 @@ export const startLocationTracking = async () => {
   }
 
   const { status: backgroundStatus } = await Location.requestBackgroundPermissionsAsync();
+  // Surface this in the UI (see HomeScreen) instead of only logging it -
+  // silently losing tracking the moment the screen locks is easy to miss
+  // until an order is already stuck.
+  useAuthStore.getState().setBackgroundLocationDenied(backgroundStatus !== 'granted');
   if (backgroundStatus !== 'granted') {
     console.log('Background location permission denied');
     return;
@@ -63,12 +201,24 @@ export const startLocationTracking = async () => {
     });
     console.log('Location tracking started');
   }
+
+  const driver = useAuthStore.getState().driver;
+  if (driver) {
+    void syncPendingLocation(driver.id);
+  }
 };
 
 export const stopLocationTracking = async () => {
-  const hasStarted = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME);
-  if (hasStarted) {
-    await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
-    console.log('Location tracking stopped');
+  try {
+    const hasStarted = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME);
+    if (hasStarted) {
+      await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
+      console.log('Location tracking stopped');
+    }
+  } catch (error) {
+    // TaskManager có thể đã tự huỷ đăng ký task (Fast Refresh, OS thu hồi
+    // background task...) trước khi ta gọi stop — hasStarted vẫn báo true
+    // do race condition. Không phải lỗi cần xử lý, chỉ log lại.
+    console.warn('Không thể dừng background location task:', error);
   }
 };

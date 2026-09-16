@@ -1,20 +1,32 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Alert } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuthStore } from '../store/useAuthStore';
 import { useLocationTracking } from '../hooks/useLocationTracking';
+import { usePushNotifications } from '../hooks/usePushNotifications';
 import { OrderAlertListener } from '../components/OrderAlertListener';
+import { AccidentCheckPrompt } from '../components/AccidentCheckPrompt';
 import { LoginScreen } from '../screens/auth/LoginScreen';
+import { RegisterScreen } from '../screens/auth/RegisterScreen';
+import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
+import { VerificationPendingScreen } from '../screens/auth/VerificationPendingScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { ManifestDetailScreen } from '../screens/manifest/ManifestDetailScreen';
-import { OrderDiscoveryScreen } from '../screens/manifest/OrderDiscoveryScreen';
 import { StopDetailScreen } from '../screens/manifest/StopDetailScreen';
 import { ProofOfDeliveryScreen } from '../screens/manifest/ProofOfDeliveryScreen';
 import { ReportIncidentScreen } from '../screens/incident/ReportIncidentScreen';
 import { HistoryScreen } from '../screens/history/HistoryScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
+import RouteScreen from '../screens/manifest/RouteScreen';
+import { WalletScreen } from '../screens/finance/WalletScreen';
+import { AdvanceScreen } from '../screens/finance/AdvanceScreen';
+import { CollateralDepositScreen } from '../screens/finance/CollateralDepositScreen';
+import { WithdrawScreen } from '../screens/finance/WithdrawScreen';
+import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
+import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -43,8 +55,8 @@ function HomeTabs() {
             iconName = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Discovery') {
             iconName = focused ? 'list' : 'list-outline';
-          } else if (route.name === 'Manifest') {
-            iconName = focused ? 'map' : 'map-outline';
+          } else if (route.name === 'Wallet') {
+            iconName = focused ? 'wallet' : 'wallet-outline';
           } else if (route.name === 'History') {
             iconName = focused ? 'time' : 'time-outline';
           } else if (route.name === 'Profile') {
@@ -55,8 +67,7 @@ function HomeTabs() {
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Trang Chủ' }} />
-      <Tab.Screen name="Discovery" component={OrderDiscoveryScreen} options={{ tabBarLabel: 'Nhận Đơn' }} />
-      <Tab.Screen name="Manifest" component={ManifestDetailScreen} options={{ tabBarLabel: 'Lộ Trình' }} />
+      <Tab.Screen name="Wallet" component={WalletScreen} options={{ tabBarLabel: 'Ví & Thanh toán' }} />
       <Tab.Screen name="History" component={HistoryScreen} options={{ tabBarLabel: 'Lịch Sử' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Hồ Sơ' }} />
     </Tab.Navigator>
@@ -65,15 +76,36 @@ function HomeTabs() {
 
 export function AppNavigator() {
   const token = useAuthStore((state) => state.token);
-  
+  const verifyStatus = useAuthStore((state) => state.verifyStatus);
+  const forcedLogoutMessage = useAuthStore((state) => state.forcedLogoutMessage);
+  const clearForcedLogoutMessage = useAuthStore((state) => state.clearForcedLogoutMessage);
+  // Tài xế đã đăng nhập nhưng iam-service chưa duyệt KYC (PENDING/REJECTED,
+  // hoặc chưa biết = null) thì chặn ở màn hình chờ xác minh thay vì vào HomeTabs.
+  const needsVerification = !!token && verifyStatus !== 'APPROVED';
+
   // Kích hoạt theo dõi vị trí toàn cục khi có token
   useLocationTracking();
+  // Đăng ký Expo push token và điều hướng khi bấm vào thông báo
+  usePushNotifications();
+
+  // Đã bị đăng xuất do session bị thu hồi (đăng nhập ở thiết bị khác) — token
+  // đã null nên navigator ở trên đã tự về Login, chỉ cần báo lý do.
+  useEffect(() => {
+    if (!forcedLogoutMessage) return;
+    Alert.alert('Đã đăng xuất', forcedLogoutMessage, [{ text: 'OK', onPress: clearForcedLogoutMessage }]);
+  }, [forcedLogoutMessage, clearForcedLogoutMessage]);
 
   return (
     <>
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       {!token ? (
-        <Stack.Screen name="Login" component={LoginScreen} />
+        <>
+          <Stack.Screen name="Login" component={LoginScreen} />
+          <Stack.Screen name="Register" component={RegisterScreen} />
+          <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+        </>
+      ) : needsVerification ? (
+        <Stack.Screen name="VerificationPending" component={VerificationPendingScreen} />
       ) : (
         <>
           <Stack.Screen name="HomeTabs" component={HomeTabs} />
@@ -81,10 +113,17 @@ export function AppNavigator() {
           <Stack.Screen name="StopDetail" component={StopDetailScreen} />
           <Stack.Screen name="ProofOfDelivery" component={ProofOfDeliveryScreen} />
           <Stack.Screen name="ReportIncident" component={ReportIncidentScreen} />
+          <Stack.Screen name="Route" component={RouteScreen} />
+          <Stack.Screen name="Advance" component={AdvanceScreen} />
+          <Stack.Screen name="CollateralDeposit" component={CollateralDepositScreen} />
+          <Stack.Screen name="Withdraw" component={WithdrawScreen} />
+          <Stack.Screen name="BankAccounts" component={BankAccountsScreen} />
+          <Stack.Screen name="Notifications" component={NotificationsScreen} />
         </>
       )}
     </Stack.Navigator>
-    {token && <OrderAlertListener />}
+    {token && !needsVerification && <OrderAlertListener />}
+    {token && !needsVerification && <AccidentCheckPrompt />}
     </>
   );
 }

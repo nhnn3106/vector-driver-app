@@ -1,5 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useEffect } from 'react';
+import React, { useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -11,16 +12,42 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
+import { useNotificationStore } from '../../store/useNotificationStore';
 import { StatusToggle } from '../../components/StatusToggle';
 import { StopCard } from '../../components/StopCard';
+import { WalletWidget } from '../../components/WalletWidget';
+import { NotificationBell } from '../../components/NotificationBell';
 
 export const HomeScreen = ({ navigation }: any) => {
-  const { driver, vehicle, driverStatus, setDriverStatus } = useAuthStore();
+  const { driver, vehicle, driverStatus, setDriverStatus, backgroundLocationDenied } = useAuthStore();
   const { activeManifest, currentStop, isLoading, fetchDriverManifests } = useTaskStore();
+  const fetchUnreadCount = useNotificationStore((state) => state.fetchUnreadCount);
 
-  useEffect(() => {
-    fetchDriverManifests(driver?.id);
-  }, [driver]);
+  // Bottom-tab screens remain mounted while the driver visits other pages.
+  // Refresh on focus instead of relying on mount, and keep polling while this
+  // tab is visible for both AVAILABLE (new offers) and BUSY (active route)
+  // drivers.
+  useFocusEffect(
+    useCallback(() => {
+      if (!driver?.id) return;
+
+      void fetchDriverManifests(driver.id, true);
+      const shouldPoll = driverStatus === 'AVAILABLE' || Boolean(activeManifest);
+      if (!shouldPoll) return;
+
+      const intervalId = setInterval(() => {
+        void fetchDriverManifests(driver.id, true);
+      }, 10000);
+
+      return () => clearInterval(intervalId);
+    }, [activeManifest?.id, driver?.id, driverStatus, fetchDriverManifests]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void fetchUnreadCount();
+    }, [fetchUnreadCount]),
+  );
 
   const handleRefresh = () => {
     fetchDriverManifests(driver?.id);
@@ -49,17 +76,31 @@ export const HomeScreen = ({ navigation }: any) => {
             </View>
           </View>
 
-          <TouchableOpacity
-            style={styles.incidentButton}
-            onPress={() => navigation.navigate('ReportIncident')}
-          >
-            <Ionicons name="warning" size={20} color="#DC2626" />
-            <Text style={styles.incidentButtonText}>Sự cố</Text>
-          </TouchableOpacity>
+          <View style={styles.headerRight}>
+            <NotificationBell onPress={() => navigation.navigate('Notifications')} />
+            <WalletWidget />
+            <TouchableOpacity
+              style={styles.incidentButton}
+              activeOpacity={0.8}
+              onPress={() => navigation.navigate('ReportIncident')}
+            >
+              <Ionicons name="warning" size={14} color="#DC2626" />
+              <Text style={styles.incidentButtonText}>Sự cố</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Online / Offline Status Toggle */}
         <StatusToggle status={driverStatus} onStatusChange={setDriverStatus} />
+
+        {backgroundLocationDenied && (driverStatus === 'AVAILABLE' || driverStatus === 'BUSY') && (
+          <View style={styles.permissionWarning}>
+            <Ionicons name="warning" size={16} color="#B45309" />
+            <Text style={styles.permissionWarningText}>
+              Chưa cấp quyền định vị nền — vị trí có thể ngừng cập nhật khi tắt màn hình hoặc chuyển app khác. Vào Cài đặt để cấp quyền "Luôn cho phép".
+            </Text>
+          </View>
+        )}
 
         {/* Active Trip / Manifest Card */}
         {activeManifest ? (
@@ -121,12 +162,16 @@ export const HomeScreen = ({ navigation }: any) => {
                 />
                 <TouchableOpacity
                   activeOpacity={0.85}
-                  onPress={() => navigation.navigate('StopDetail', { stop: currentStop })}
+                  onPress={() => navigation.navigate('Route')}
                   style={styles.actionButton}
                 >
                   <Ionicons name="navigate" size={18} color="#FFFFFF" />
                   <Text style={styles.actionButtonText}>
-                    {currentStop.stopType === 'PICKUP' ? 'TIẾN HÀNH ĐẾN ĐIỂM LẤY HÀNG' : 'TIẾN HÀNH ĐẾN ĐIỂM GIAO HÀNG'}
+                    {currentStop.stopType === 'PICKUP'
+                      ? 'BẮT ĐẦU ĐI LẤY HÀNG'
+                      : currentStop.stopType === 'RETURN'
+                        ? 'BẮT ĐẦU ĐI HOÀN HÀNG'
+                        : 'BẮT ĐẦU ĐI GIAO HÀNG'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -211,21 +256,43 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#1E40AF',
   },
-  incidentButton: {
+  headerRight: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8,
+  },
+  incidentButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     backgroundColor: '#FEE2E2',
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: '#FECACA',
   },
   incidentButtonText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
     color: '#DC2626',
-    marginTop: 2,
+  },
+  permissionWarning: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 8,
+  },
+  permissionWarningText: {
+    flex: 1,
+    fontSize: 11,
+    color: '#92400E',
+    lineHeight: 16,
   },
   manifestCard: {
     backgroundColor: '#FFFFFF',

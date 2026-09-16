@@ -1,38 +1,126 @@
 import { create } from 'zustand';
+import axios from 'axios';
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Driver, DriverStatus, Vehicle } from '../types';
+import { Driver, DriverStatus, DriverVerifyStatus, Vehicle } from '../types';
 import { fleetApi } from '../api/fleetApi';
+import { authApi } from '../api/authApi';
+import { unregisterPushNotificationsAsync } from '../services/pushNotificationService';
+
+const SESSION_REVOKED_MESSAGE =
+  'Tài khoản vừa được đăng nhập ở một thiết bị khác nên phiên này đã kết thúc.';
+
+const AUTH_STORAGE_KEYS = [
+  'driver_token',
+  'driver_refresh_token',
+  'driver_token_expires_at',
+  'driver_refresh_token_expires_at',
+  'driver_profile',
+  'driver_vehicle',
+  'driver_verify_status',
+] as const;
+const ACCESS_TOKEN_REFRESH_BUFFER_MS = 60_000;
+const REFRESH_TOKEN_REFRESH_BUFFER_MS = 60_000;
+
+let refreshInFlight: Promise<string | null> | null = null;
+
+const persistSession = async (
+  accessToken: string,
+  refreshToken: string,
+  expiresIn: number,
+  refreshTokenExpiresAt: number,
+) => {
+  const tokenExpiresAt = Date.now() + Math.max(0, expiresIn) * 1000;
+  await AsyncStorage.multiSet([
+    ['driver_token', accessToken],
+    ['driver_refresh_token', refreshToken],
+    ['driver_token_expires_at', String(tokenExpiresAt)],
+    ['driver_refresh_token_expires_at', String(refreshTokenExpiresAt)],
+  ]);
+  return { tokenExpiresAt, refreshTokenExpiresAt };
+};
+
+const clearPersistedSession = () => AsyncStorage.multiRemove([...AUTH_STORAGE_KEYS]);
 
 interface AuthState {
   token: string | null;
+  refreshToken: string | null;
+  tokenExpiresAt: number | null;
+  refreshTokenExpiresAt: number | null;
   driver: Driver | null;
   vehicle: Vehicle | null;
   driverStatus: DriverStatus;
+  /** null = chưa biết (chưa tải xong); PENDING/REJECTED chặn vào HomeTabs, xem AppNavigator. */
+  verifyStatus: DriverVerifyStatus | null;
   isLoading: boolean;
+  /** True once expo-location reports background permission is not granted -
+   *  location then only updates while the app is in the foreground. Read by
+   *  HomeScreen to warn the driver instead of silently losing tracking. */
+  backgroundLocationDenied: boolean;
+  /** Set khi phiên bị đăng xuất do bị thu hồi (đăng nhập ở thiết bị khác) chứ
+   *  không phải do người dùng tự bấm đăng xuất. AppNavigator hiển thị rồi tự
+   *  xoá cờ này sau khi đã báo cho tài xế biết vì sao họ bị đưa về màn đăng nhập. */
+  forcedLogoutMessage: string | null;
 
   setToken: (token: string) => Promise<void>;
   setDriver: (driver: Driver | null) => void;
   setVehicle: (vehicle: Vehicle | null) => void;
   setDriverStatus: (status: DriverStatus) => Promise<void>;
-  login: (token: string, driver: Driver, vehicle?: Vehicle) => Promise<void>;
+  setBackgroundLocationDenied: (denied: boolean) => void;
+  clearForcedLogoutMessage: () => void;
+  /** Gọi khi phát hiện session đã bị thu hồi (refresh trả 401, hoặc socket bị server chủ động ngắt). */
+  forceLogoutSessionRevoked: () => Promise<void>;
+  login: (
+    token: string,
+    refreshToken: string,
+    expiresIn: number,
+    refreshTokenExpiresAt: number,
+    driver: Driver,
+    verifyStatus: DriverVerifyStatus | null,
+    vehicle?: Vehicle | null,
+  ) => Promise<void>;
+  ensureValidAccessToken: (forceRefresh?: boolean) => Promise<string | null>;
   logout: () => Promise<void>;
   initializeAuth: () => Promise<void>;
+  /** Gọi lại /v1/auth/me để kiểm tra admin đã duyệt KYC chưa (màn hình chờ xác minh dùng để "Thử lại"). */
+  refreshVerifyStatus: () => Promise<DriverVerifyStatus | null>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
-  token: 'mock_token_6',
-  driver: {
-    id: '40000000-0000-0000-0000-000000000012',
-    userId: '00000000-0000-0000-0000-000000000012',
-  } as any,
+  token: null,
+  refreshToken: null,
+  tokenExpiresAt: null,
+  refreshTokenExpiresAt: null,
+  driver: null,
   vehicle: null,
-  driverStatus: 'AVAILABLE',
+  driverStatus: 'OFFLINE',
+  verifyStatus: null,
   isLoading: false,
+  backgroundLocationDenied: false,
+  forcedLogoutMessage: null,
+
+  setBackgroundLocationDenied: (denied: boolean) => set({ backgroundLocationDenied: denied }),
+  clearForcedLogoutMessage: () => set({ forcedLogoutMessage: null }),
+
+  forceLogoutSessionRevoked: async () => {
+    if (!get().token && !get().driver) return;
+    await clearPersistedSession();
+    set({
+      token: null,
+      refreshToken: null,
+      tokenExpiresAt: null,
+      refreshTokenExpiresAt: null,
+      driver: null,
+      vehicle: null,
+      driverStatus: 'OFFLINE',
+      verifyStatus: null,
+      forcedLogoutMessage: SESSION_REVOKED_MESSAGE,
+    });
+  },
 
   setToken: async (token: string) => {
     await AsyncStorage.setItem('driver_token', token);
-    set({ token });
+    set({ token, tokenExpiresAt: null });
   },
 
   setDriver: (driver) => set({ driver }),
@@ -40,7 +128,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setDriverStatus: async (status: DriverStatus) => {
     const driver = get().driver;
-    
+    const previousStatus = get().driverStatus;
+
     if (driver?.currentVehicleId && status !== 'BUSY') {
       // Allow changing status
     }
@@ -49,47 +138,216 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (driver?.id) {
       try {
         await fleetApi.updateDriverStatus(driver.id, status);
-      } catch (e) {
+        // Keep the cached driver snapshot in sync so a cold start doesn't
+        // read back the status from before this change (see initializeAuth,
+        // which otherwise has no other way to know this happened).
+        const updatedDriver = { ...driver, status };
+        set({ driver: updatedDriver });
+        await AsyncStorage.setItem('driver_profile', JSON.stringify(updatedDriver));
+      } catch (e: any) {
+        // Roll back the optimistic flip above — e.g. fleet-service rejects
+        // any change while an accident incident is open (DriverStatus.INCIDENT),
+        // and leaving the local toggle on the requested-but-rejected value
+        // would show the driver a status the backend never actually applied.
+        set({ driverStatus: previousStatus });
         console.warn('Could not sync status with backend:', e);
+        const message = e?.response?.data?.message || 'Không thể đổi trạng thái, vui lòng thử lại.';
+        Alert.alert('Không thể đổi trạng thái', message);
       }
     }
   },
 
-  login: async (token, driver, vehicle) => {
-    await AsyncStorage.setItem('driver_token', token);
+  login: async (token, refreshToken, expiresIn, refreshTokenExpiresAt, driver, verifyStatus, vehicle) => {
+    const { tokenExpiresAt: newTokenExpiresAt, refreshTokenExpiresAt: newRefreshTokenExpiresAt } =
+      await persistSession(token, refreshToken, expiresIn, refreshTokenExpiresAt);
     await AsyncStorage.setItem('driver_profile', JSON.stringify(driver));
+    await AsyncStorage.setItem('driver_verify_status', verifyStatus || '');
     if (vehicle) {
       await AsyncStorage.setItem('driver_vehicle', JSON.stringify(vehicle));
     }
     set({
       token,
+      refreshToken,
+      tokenExpiresAt: newTokenExpiresAt,
+      refreshTokenExpiresAt: newRefreshTokenExpiresAt,
       driver,
       vehicle: vehicle || null,
       driverStatus: driver.status || 'AVAILABLE',
+      verifyStatus,
     });
   },
 
+  ensureValidAccessToken: async (forceRefresh = false) => {
+    const { token, refreshToken, tokenExpiresAt } = get();
+    const tokenHasEnoughLifetime =
+      token && tokenExpiresAt && tokenExpiresAt - Date.now() > ACCESS_TOKEN_REFRESH_BUFFER_MS;
+
+    if (!forceRefresh && tokenHasEnoughLifetime) {
+      return token;
+    }
+
+    if (!refreshToken) {
+      console.warn('Phiên đăng nhập không còn refresh token. Vui lòng đăng nhập lại.');
+      await clearPersistedSession();
+      set({
+        token: null,
+        refreshToken: null,
+        tokenExpiresAt: null,
+        refreshTokenExpiresAt: null,
+        driver: null,
+        vehicle: null,
+        driverStatus: 'OFFLINE',
+        verifyStatus: null,
+      });
+      return null;
+    }
+
+    if (refreshInFlight) {
+      return refreshInFlight;
+    }
+
+    refreshInFlight = (async () => {
+      try {
+        const refreshedSession = await authApi.refresh(refreshToken);
+        if (!refreshedSession.accessToken || !refreshedSession.refreshToken) {
+          throw new Error('IAM did not return a complete refreshed session.');
+        }
+
+        const { tokenExpiresAt: refreshedTokenExpiresAt, refreshTokenExpiresAt: refreshedRefreshTokenExpiresAt } =
+          await persistSession(
+            refreshedSession.accessToken,
+            refreshedSession.refreshToken,
+            refreshedSession.expiresIn,
+            refreshedSession.refreshTokenExpiresAt,
+          );
+        set({
+          token: refreshedSession.accessToken,
+          refreshToken: refreshedSession.refreshToken,
+          tokenExpiresAt: refreshedTokenExpiresAt,
+          refreshTokenExpiresAt: refreshedRefreshTokenExpiresAt,
+        });
+        return refreshedSession.accessToken;
+      } catch (error) {
+        console.warn('Không thể làm mới phiên đăng nhập tài xế:', error);
+        // 401 ở đây nghĩa là refresh token không còn hợp lệ nữa - hoặc đã hết
+        // hạn, hoặc bị thu hồi vì tài khoản vừa đăng nhập ở thiết bị khác
+        // (xem revokeAllSessions bên iam-service). Phân biệt với lỗi mạng để
+        // không báo nhầm nguyên nhân khi chỉ là mất kết nối tạm thời.
+        const sessionRevoked = axios.isAxiosError(error) && error.response?.status === 401;
+        await clearPersistedSession();
+        set({
+          token: null,
+          refreshToken: null,
+          tokenExpiresAt: null,
+          refreshTokenExpiresAt: null,
+          driver: null,
+          vehicle: null,
+          driverStatus: 'OFFLINE',
+          verifyStatus: null,
+          forcedLogoutMessage: sessionRevoked ? SESSION_REVOKED_MESSAGE : get().forcedLogoutMessage,
+        });
+        return null;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+
+    return refreshInFlight;
+  },
+
   logout: async () => {
-    await AsyncStorage.removeItem('driver_token');
-    await AsyncStorage.removeItem('driver_profile');
-    await AsyncStorage.removeItem('driver_vehicle');
-    set({ token: null, driver: null, vehicle: null, driverStatus: 'OFFLINE' });
+    // Gọi trong khi token còn hợp lệ, trước khi xoá session khỏi storage.
+    await unregisterPushNotificationsAsync();
+    await clearPersistedSession();
+    set({
+      token: null,
+      refreshToken: null,
+      tokenExpiresAt: null,
+      refreshTokenExpiresAt: null,
+      driver: null,
+      vehicle: null,
+      driverStatus: 'OFFLINE',
+      verifyStatus: null,
+    });
+  },
+
+  refreshVerifyStatus: async () => {
+    const token = get().token;
+    if (!token) return null;
+    try {
+      const currentUser = await authApi.getCurrentUser(token);
+      const verifyStatus = currentUser.driverProfile?.verifyStatus ?? null;
+      set({ verifyStatus });
+      await AsyncStorage.setItem('driver_verify_status', verifyStatus || '');
+      return verifyStatus;
+    } catch (e) {
+      console.warn('Could not refresh driver verify status, keeping cached value:', e);
+      return get().verifyStatus;
+    }
   },
 
   initializeAuth: async () => {
     set({ isLoading: true });
     try {
-      const token = await AsyncStorage.getItem('driver_token');
-      const profileStr = await AsyncStorage.getItem('driver_profile');
-      const vehicleStr = await AsyncStorage.getItem('driver_vehicle');
+      const storedValues = await AsyncStorage.multiGet([...AUTH_STORAGE_KEYS]);
+      const stored = Object.fromEntries(storedValues);
+      const token = stored.driver_token;
+      const refreshToken = stored.driver_refresh_token;
+      const tokenExpiresAt = Number(stored.driver_token_expires_at);
+      const refreshTokenExpiresAt = Number(stored.driver_refresh_token_expires_at);
+      const profileStr = stored.driver_profile;
+      const vehicleStr = stored.driver_vehicle;
+      const verifyStatusStr = stored.driver_verify_status;
 
-      if (token && profileStr) {
+      if (token && refreshToken && Number.isFinite(tokenExpiresAt) && profileStr) {
+        const driver = JSON.parse(profileStr) as Driver;
+        const vehicle = vehicleStr ? JSON.parse(vehicleStr) as Vehicle : null;
+        const verifyStatus = (verifyStatusStr || null) as DriverVerifyStatus | null;
+
+        const accessTokenNearExpiry = tokenExpiresAt - Date.now() <= ACCESS_TOKEN_REFRESH_BUFFER_MS;
+        const refreshTokenNearExpiry =
+          Number.isFinite(refreshTokenExpiresAt) &&
+          refreshTokenExpiresAt - Date.now() <= REFRESH_TOKEN_REFRESH_BUFFER_MS;
+
+        if (accessTokenNearExpiry || refreshTokenNearExpiry) {
+          // Do not expose a soon-to-expire session to sockets while a fresh pair is issued.
+          set({ refreshToken, tokenExpiresAt, refreshTokenExpiresAt, verifyStatus });
+          const refreshedToken = await get().ensureValidAccessToken(true);
+          if (!refreshedToken) return;
+        } else {
+          set({ token, refreshToken, tokenExpiresAt, refreshTokenExpiresAt, verifyStatus });
+        }
+
+        // Show the cached snapshot immediately so the UI isn't blank while
+        // we check, but the cache is only ever a starting guess: it's not
+        // updated on every status change made from another session/device,
+        // and previously wasn't even updated locally (see setDriverStatus).
+        // The driver record in fleet-service is the only source of truth.
         set({
-          token,
-          driver: JSON.parse(profileStr),
-          vehicle: vehicleStr ? JSON.parse(vehicleStr) : null,
-          driverStatus: 'AVAILABLE',
+          driver,
+          vehicle,
+          driverStatus: driver.status || 'AVAILABLE',
         });
+
+        try {
+          const freshDriver = await fleetApi.getDriverById(driver.id);
+          if (freshDriver?.status) {
+            set({ driver: freshDriver, driverStatus: freshDriver.status });
+            await AsyncStorage.setItem('driver_profile', JSON.stringify(freshDriver));
+          }
+        } catch (e) {
+          // No network at cold start: keep showing the cached guess above
+          // rather than blocking login on it.
+          console.warn('Could not refresh driver status from server, using cached value:', e);
+        }
+
+        // Also re-check verify status: this is what unblocks the pending-verification
+        // screen the moment an admin approves the driver without them re-logging in.
+        await get().refreshVerifyStatus();
+      } else if (token || profileStr) {
+        // Sessions written by older app versions have no refresh token. Clear them
+        // instead of repeatedly opening an unauthorized location socket.
+        await clearPersistedSession();
       }
     } catch (e) {
       console.warn('Error loading auth from storage:', e);

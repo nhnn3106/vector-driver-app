@@ -1,20 +1,30 @@
-// Bạn cần thay đổi IP này thành IP LAN của máy tính chạy server nếu test trên thiết bị thật (Expo Go)
-// Có thể tạo file .env trong thư mục gốc và khai báo EXPO_PUBLIC_LOCATION_SERVICE_URL
-const DEFAULT_HOST = '192.168.1.33'; 
+import { Platform } from 'react-native';
+
+const defaultGatewayUrl =
+  Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
+
+const configuredGatewayUrl = process.env.EXPO_PUBLIC_API_GATEWAY_URL?.trim();
+const gatewayUrl = (configuredGatewayUrl || defaultGatewayUrl).replace(/\/$/, '');
 
 export const API_CONFIG = {
-  GATEWAY_URL: process.env.GATEWAY_URL || `http://${DEFAULT_HOST}:8080`,
-  IAM_URL: process.env.IAM_SERVICE_URL || `http://${DEFAULT_HOST}:8081`,
-  FLEET_URL: process.env.FLEET_SERVICE_URL || `http://${DEFAULT_HOST}:8082`,
-  ORDER_URL: process.env.ORDER_SERVICE_URL || `http://${DEFAULT_HOST}:8083`,
-  LOCATION_URL: process.env.LOCATION_SERVICE_URL || `http://${DEFAULT_HOST}:8085`,
-  DISPATCHER_URL: process.env.DISPATCHER_SERVICE_URL || `http://${DEFAULT_HOST}:8086`,
-  STORAGE_URL: process.env.STORAGE_SERVICE_URL || `http://${DEFAULT_HOST}:8088`,
-  SOCKET_LOCATION_URL: process.env.LOCATION_SERVICE_URL || `http://${DEFAULT_HOST}:8085`,
-};
+  GATEWAY_URL: gatewayUrl,
+  IS_GATEWAY_CONFIGURED: Boolean(configuredGatewayUrl),
+} as const;
 
 export const CONFIG = {
-  LOCATION_SERVICE_URL: process.env.LOCATION_SERVICE_URL || `ws://${DEFAULT_HOST}:8085`,
-  DISPATCH_SERVICE_URL: process.env.DISPATCHER_SERVICE_URL || `ws://${DEFAULT_HOST}:8086`,
-  API_BASE_URL: process.env.IAM_SERVICE_URL ? process.env.IAM_SERVICE_URL.replace(/:8081$/, '') : `http://${DEFAULT_HOST}`,
-};
+  LOCATION_SERVICE_URL: gatewayUrl,
+  DISPATCH_SERVICE_URL: gatewayUrl,
+  NOTIFICATION_SERVICE_URL: gatewayUrl,
+  LOCATION_SOCKET_PATH: '/location/socket.io',
+  DISPATCH_SOCKET_PATH: '/dispatch/socket.io',
+  // api-gateway rewrite '^/notification/socket\.io' -> '/notification-socket.io'
+  // trước khi tới notification-service (xem proxy.middleware.ts).
+  NOTIFICATION_SOCKET_PATH: '/notification/socket.io',
+  MAPBOX_ACCESS_TOKEN: process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ?? '',
+  // Test "nhận cuốc xe" bằng driver-simulator (kéo-thả vị trí trên map) thay
+  // vì đi GPS thật ngoài đường: đổi true/false rồi lưu file là chuyển chế độ
+  // (Fast Refresh tự áp dụng, không cần sửa .env hay khởi động lại Metro).
+  // __DEV__ chặn cứng để giá trị true không bao giờ lọt vào bản release cho
+  // khách hàng thật dù quên đổi lại trước khi build.
+  DISABLE_DEVICE_LOCATION: __DEV__ && true,
+} as const;

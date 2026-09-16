@@ -1,6 +1,8 @@
-export type DriverStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
-export type TaskType = 'PICKUP' | 'DELIVERY';
-export type TaskStatus = 'ASSIGNED' | 'EN_ROUTE' | 'ARRIVED' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
+export type DriverStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE' | 'INCIDENT';
+/** Trạng thái duyệt KYC của tài xế bên iam-service — khác với DriverStatus (online/offline) bên fleet-service. */
+export type DriverVerifyStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type TaskType = 'PICKUP' | 'DELIVERY' | 'RETURN';
+export type TaskStatus = 'ASSIGNED' | 'EN_ROUTE' | 'ARRIVED' | 'FAILED' | 'CANCELLED';
 
 export interface Task {
   id: string;
@@ -13,8 +15,8 @@ export interface Task {
   lat?: number;
   lng?: number;
 }
-export type ManifestStopType = 'PICKUP' | 'DELIVERY';
-export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
+export type ManifestStopType = 'PICKUP' | 'DELIVERY' | 'RETURN';
+export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'ARRIVED' | 'COMPLETED' | 'FAILED' | 'CANCELED';
 export type ManifestStatus = 'DRAFT' | 'OFFERED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELED' | 'REJECTED';
 export type IncidentType = 'BREAKDOWN' | 'ACCIDENT' | 'WEATHER' | 'TRAFFIC_JAM';
 export type IncidentSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
@@ -23,7 +25,7 @@ export interface Driver {
   id: string;
   userId: string;
   fullName?: string;
-  phone?: string;
+  phoneNumber?: string;
   licenseNumber: string;
   currentVehicleId: string | null;
   status: DriverStatus;
@@ -46,6 +48,7 @@ export interface ManifestStop {
   manifestId: string;
   orderId: string;
   orderCode: string | null;
+  shipmentUnitIds?: string[] | null;
   sequenceOrder: number;
   stopType: ManifestStopType;
   address: string | null;
@@ -58,6 +61,14 @@ export interface ManifestStop {
   packageWeight?: number;
   createdAt?: string;
   updatedAt?: string;
+  /** Phí ship của đơn — với đơn COD, tài xế thu tiền mặt trực tiếp từ khách cùng lúc với declaredValue (đơn PREPAID thì shop đã trả trước). */
+  shippingFee?: number;
+  /** "COD" hay "PREPAID" — đơn COD thì declaredValue cũng chính là tiền thu hộ từ người nhận. */
+  paymentMethod?: string;
+  /** Tổng giá trị khai báo của kiện hàng — cơ sở escrow ví tài xế lúc lấy hàng, và với đơn COD cũng là số tiền cần thu hộ. */
+  declaredValue?: number;
+  /** Id người dùng IAM của doanh nghiệp đặt đơn. */
+  businessUserId?: string;
 }
 
 export interface Manifest {
@@ -79,6 +90,47 @@ export interface Manifest {
   updatedAt: string;
 }
 
+export type ManifestAddonOfferStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'SUPERSEDED';
+
+export interface ManifestAddonOfferStop {
+  orderId: string;
+  orderCode?: string;
+  sequence: number;
+  type: ManifestStopType;
+  address?: string;
+  lat: number;
+  lng: number;
+  weightKg?: number;
+  volumeCbm?: number;
+}
+
+export interface ManifestAddonOfferMetrics {
+  totalOrders: number;
+  totalWeightKg: number;
+  totalVolumeCbm: number;
+  totalDistanceKm: number;
+  estimatedMinutes: number;
+  weightUtilizationPercent?: number;
+  volumeUtilizationPercent?: number;
+  additionalDistanceKm: number;
+  additionalMinutes: number;
+}
+
+export interface ManifestAddonOffer {
+  id: string;
+  manifestId: string;
+  driverId: string;
+  vehicleId: string;
+  baseManifestVersion: number;
+  newOrderIds: string[];
+  proposedStops: ManifestAddonOfferStop[];
+  proposedMetrics: ManifestAddonOfferMetrics;
+  status: ManifestAddonOfferStatus;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface IncidentReportRequest {
   driverId: string;
   taskId?: string;
@@ -91,3 +143,113 @@ export interface IncidentReportRequest {
   lng?: number;
   evidenceImages?: string;
 }
+
+export interface Wallet {
+  id: number;
+  userId: number | string;
+  balance: number;
+  holdBalance: number;
+  depositBalance?: number;
+  marginLoanBalance?: number;
+  creditLimit?: number;
+  currency: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface WalletDepositQrDto {
+  userId: number | string;
+  suggestedAmount: number;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  transferContent: string;
+  qrImageUrl: string;
+  /** Mã ngắn trong transferContent hết hạn sau mốc này (ISO-8601). */
+  expiresAt: string;
+}
+
+export interface DeliveryCollectionQrDto {
+  orderId: string;
+  orderCode: string;
+  amount: number;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  transferContent: string;
+  qrImageUrl: string;
+  /** Phiên thu hộ ở Redis hết hạn sau mốc này (ISO-8601). */
+  expiresAt: string;
+}
+
+export interface DeliveryCollectionStatusDto {
+  orderId: string;
+  /** PENDING: chưa thấy chuyển khoản khớp. SUCCESS: đã khớp và ghi có. NOT_FOUND: chưa từng tạo QR. */
+  status: 'PENDING' | 'SUCCESS' | 'NOT_FOUND';
+  amount?: number;
+}
+
+export interface DriverAdvanceT0 {
+  id: number;
+  advanceCode: string;
+  driverId: number | string;
+  manifestId: string;
+  manifestCode?: string;
+  tripEarnings: number;
+  feeRate: number;
+  feeAmount: number;
+  netDisbursed: number;
+  status: string;
+  disbursedAt?: string;
+}
+
+export interface BankAccount {
+  id: number;
+  userId: string;
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  isDefault: boolean;
+  createdAt?: string;
+}
+
+export type WithdrawalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface WithdrawalRequest {
+  id: number;
+  requestCode: string;
+  userId: string;
+  /** Số tiền trừ khỏi ví, đã bao gồm phí. */
+  amount: number;
+  feeAmount: number;
+  /** Số thực nhận về ngân hàng. */
+  netAmount: number;
+  status: WithdrawalStatus;
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  rejectReason?: string | null;
+  requestedAt: string;
+  processedAt?: string | null;
+}
+
+export interface PaymentTransaction {
+  id: number;
+  amount: number;
+  orderId?: string;
+  transactionType:
+    | 'DEPOSIT'
+    | 'WITHDRAWAL'
+    | 'ADVANCE_T0_DISBURSEMENT'
+    | 'TRIP_PAYOUT'
+    | 'MARGIN_LOAN'
+    | 'PLATFORM_FEE'
+    | string;
+  status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'REVERSED' | string;
+  referenceCode?: string;
+  description?: string;
+  createdAt: string;
+}
+

@@ -1,38 +1,106 @@
 import { API_CONFIG } from '../constants/config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { useAuthStore } from '../store/useAuthStore';
 
 export const storageApi = {
-  uploadImage: async (uri: string, filename?: string): Promise<string> => {
+  uploadImage: async (uri: string, filename?: string, stopType: 'PICKUP' | 'DELIVERY' | 'RETURN' = 'DELIVERY'): Promise<string> => {
     try {
-      const formData = new FormData();
+      const driverId = useAuthStore.getState().driver?.id;
       const fileType = uri.endsWith('.png') ? 'image/png' : 'image/jpeg';
-      const name = filename || `pod_${Date.now()}.jpg`;
+      const name = filename || `evidence_${Date.now()}.jpg`;
 
-      // @ts-ignore
-      formData.append('file', {
-        uri,
-        name,
-        type: fileType,
-      });
-
-      const token = await AsyncStorage.getItem('driver_token');
-      const res = await fetch(`${API_CONFIG.STORAGE_URL}/v1/upload`, {
-        method: 'POST',
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: formData,
-      });
-
-      if (!res.ok) {
-        throw new Error(`Upload failed with status ${res.status}`);
+      // 1. Lấy presigned URL từ backend
+      // Storage has pickup and delivery evidence buckets. A return handover
+      // uses the delivery-proof bucket while remaining a RETURN operational stop.
+      const evidenceType = stopType === 'RETURN' ? 'delivery' : stopType.toLowerCase();
+      let endpointUrl = `${API_CONFIG.GATEWAY_URL}/api/v1/upload/driver/evidence/${evidenceType}/presigned-url?fileName=${encodeURIComponent(name)}&contentType=${encodeURIComponent(fileType)}`;
+      if (driverId) {
+        endpointUrl += `&driverId=${encodeURIComponent(driverId)}`;
       }
+      
+      // storage-service đã bật xác thực; bước xin presigned URL phải kèm token.
+      // Bước PUT sau đó đi thẳng lên S3 bằng chữ ký trong URL nên không cần token.
+      const token = await AsyncStorage.getItem('driver_token');
+      const presignedRes = await fetch(endpointUrl, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!presignedRes.ok) {
+        throw new Error('Failed to get presigned URL');
+      }
+      const { uploadUrl, fileUrl } = await presignedRes.json();
 
-      const data = await res.json();
-      return data.url || data.fileUrl || data.data?.url || uri;
+      // 2. Upload ảnh bằng XHR để đảm bảo tương thích RN
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState === 4) {
+            if (xhr.status === 200 || xhr.status === 204) {
+              resolve();
+            } else {
+              reject(new Error('Failed to upload image to storage, status: ' + xhr.status));
+            }
+          }
+        };
+        xhr.open('PUT', uploadUrl);
+        xhr.setRequestHeader('Content-Type', fileType);
+        
+        const fileUri = Platform.OS === 'ios' ? uri.replace('file://', '') : uri;
+        xhr.send({ uri: fileUri, type: fileType, name } as any);
+      });
+
+      return fileUrl;
     } catch (e: any) {
-      console.warn('[storageApi] Upload fallback to local uri:', e.message);
-      return uri;
+      console.error('[storageApi] Upload failed:', e.message);
+      throw e;
     }
+  },
+
+  /**
+   * Uploads a driver's license or vehicle inspection certificate photo,
+   * captured during registration, once the driver has a real access token
+   * (storage-service requires auth; registration itself runs before login).
+   */
+  uploadDriverDocument: async (
+    uri: string,
+    documentType: 'license' | 'vehicle-registration',
+    driverId?: string,
+  ): Promise<string> => {
+    const fileType = uri.endsWith('.png') ? 'image/png' : 'image/jpeg';
+    const name = `${documentType}_${Date.now()}.jpg`;
+
+    let endpointUrl = `${API_CONFIG.GATEWAY_URL}/api/v1/upload/driver/${documentType}/presigned-url?fileName=${encodeURIComponent(name)}&contentType=${encodeURIComponent(fileType)}`;
+    if (driverId) {
+      endpointUrl += `&driverId=${encodeURIComponent(driverId)}`;
+    }
+
+    const token = await AsyncStorage.getItem('driver_token');
+    const presignedRes = await fetch(endpointUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!presignedRes.ok) {
+      throw new Error('Failed to get presigned URL');
+    }
+    const { uploadUrl, fileUrl } = await presignedRes.json();
+
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState === 4) {
+          if (xhr.status === 200 || xhr.status === 204) {
+            resolve();
+          } else {
+            reject(new Error('Failed to upload document to storage, status: ' + xhr.status));
+          }
+        }
+      };
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Content-Type', fileType);
+
+      const fileUri = Platform.OS === 'ios' ? uri.replace('file://', '') : uri;
+      xhr.send({ uri: fileUri, type: fileType, name } as any);
+    });
+
+    return fileUrl;
   },
 };

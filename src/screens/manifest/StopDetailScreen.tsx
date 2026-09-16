@@ -1,5 +1,5 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -12,15 +12,58 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
+import { useWalletStore } from '../../store/useWalletStore';
+import { useAuthStore } from '../../store/useAuthStore';
 import { ManifestStop } from '../../types';
+
+const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
 export const StopDetailScreen = ({ route, navigation }: any) => {
   const { stop } = route.params as { stop: ManifestStop };
   const updateStopStatus = useTaskStore((state) => state.updateStopStatus);
+  const location = useTaskStore((state) => state.location);
   const [isLoading, setIsLoading] = useState(false);
 
+  const driver = useAuthStore((state) => state.driver);
+  const wallet = useWalletStore((state) => state.wallet);
+  const fetchWallet = useWalletStore((state) => state.fetchWallet);
+
   const isPickup = stop.stopType === 'PICKUP';
+  const isReturn = stop.stopType === 'RETURN';
   const isCompleted = stop.status === 'COMPLETED';
+  const hasArrived = stop.status === 'ARRIVED';
+
+  const declaredValue = Number(stop.declaredValue) || 0;
+  const isCod = stop.paymentMethod === 'COD';
+  // Đơn COD: tài xế thu tiền mặt cả tiền hàng (= declaredValue) lẫn phí ship
+  // trực tiếp từ khách nhận hàng (đơn PREPAID thì shop đã trả phí ship trước,
+  // stop.shippingFee = 0, và không có tiền hàng phải thu).
+  const codAmount = isCod ? declaredValue : 0;
+  const shippingFee = Number(stop.shippingFee) || 0;
+  const totalToCollect = codAmount + shippingFee;
+
+  // Escrow trừ ví lúc xác nhận đã lấy hàng — kiểm trước ở đây để không cho tài
+  // xế cầm hàng lên rồi mới biết ví không đủ (lúc đó không "trả lại" được nữa).
+  useEffect(() => {
+    if (isPickup && declaredValue > 0 && driver?.id) {
+      void fetchWallet(driver.id, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPickup, declaredValue, driver?.id]);
+
+  const insufficientForPickup = isPickup && declaredValue > 0 && (wallet?.balance ?? 0) < declaredValue;
+
+  const handleGoTopUp = () => {
+    navigation.navigate('HomeTabs', { screen: 'Wallet' });
+  };
+
+  // Khoảng cách tới điểm đến (mét)
+  const distanceToStop = React.useMemo(() => {
+    if (!location || !stop.lat || !stop.lng) return null;
+    return getDistanceFromLatLonInM(location.latitude, location.longitude, stop.lat, stop.lng);
+  }, [location, stop.lat, stop.lng]);
+
+  const isNearStop = distanceToStop !== null && distanceToStop < 20;
 
   // Open Google Maps / Apple Maps Navigation
   const handleOpenMaps = () => {
@@ -46,17 +89,29 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   };
 
   const handleCall = () => {
-    const phone = stop.customerPhone || '0901234567';
-    Linking.openURL(`tel:${phone}`);
+    if (!stop.customerPhone) {
+      Alert.alert('Thông báo', 'Đơn này chưa có số điện thoại liên hệ.');
+      return;
+    }
+    Linking.openURL(`tel:${stop.customerPhone}`);
   };
 
-  const handleCompletePickup = async () => {
+  const handleConfirmArrival = async () => {
     setIsLoading(true);
     try {
-      await updateStopStatus(stop.id, 'COMPLETED', 'Đã lấy hàng từ người gửi.');
-      Alert.alert('Thành công', 'Đã hoàn tất chặng Lấy Hàng!', [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      if (!isNearStop) {
+        Alert.alert('Chưa đến điểm dừng', 'Hãy đến trong phạm vi 20m trước khi xác nhận đã đến nơi.');
+        return;
+      }
+      if (insufficientForPickup) {
+        Alert.alert(
+          'Ví không đủ tiền',
+          `Kiện hàng này có giá trị khai báo ${VND_FORMATTER.format(declaredValue)}đ, ví của bạn cần đủ số này để lấy hàng. Vui lòng nạp thêm trước khi tiếp tục.`,
+        );
+        return;
+      }
+      await updateStopStatus(stop.id, 'ARRIVED', { notes: 'Driver confirmed arrival at the stop.' });
+      navigation.navigate('ProofOfDelivery', { stop: { ...stop, status: 'ARRIVED' } });
     } catch (e: any) {
       Alert.alert('Lỗi', e.message || 'Không thể cập nhật trạng thái.');
     } finally {
@@ -85,11 +140,11 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             <View
               style={[
                 styles.typeBadge,
-                isPickup ? { backgroundColor: '#10B981' } : { backgroundColor: '#F97316' },
+                isPickup ? { backgroundColor: '#10B981' } : isReturn ? { backgroundColor: '#7C3AED' } : { backgroundColor: '#F97316' },
               ]}
             >
               <Text style={styles.typeBadgeText}>
-                {isPickup ? '📦 ĐIỂM LẤY HÀNG (PICKUP)' : '🏠 ĐIỂM GIAO HÀNG (DELIVERY)'}
+                {isPickup ? '📦 ĐIỂM LẤY HÀNG (PICKUP)' : isReturn ? '↩️ ĐIỂM HOÀN HÀNG (RETURN)' : '🏠 ĐIỂM GIAO HÀNG (DELIVERY)'}
               </Text>
             </View>
             <Text style={styles.sequenceTag}>Thứ tự: Stop #{stop.sequenceOrder}</Text>
@@ -101,12 +156,51 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
 
           <Text style={styles.addressText}>{stop.address || 'Không có địa chỉ cụ thể'}</Text>
 
+          {distanceToStop !== null && (
+            <Text style={{ marginTop: 8, fontSize: 13, color: '#475569', fontWeight: '600' }}>
+              📍 Cách bạn: {distanceToStop < 1000 ? `${Math.round(distanceToStop)}m` : `${(distanceToStop / 1000).toFixed(1)}km`}
+            </Text>
+          )}
+
           {/* Map Navigate Button */}
           <TouchableOpacity activeOpacity={0.85} onPress={handleOpenMaps} style={styles.navButton}>
             <Ionicons name="navigate" size={18} color="#2563EB" />
             <Text style={styles.navButtonText}>Mở Bản Đồ Chỉ Đường (GPS Navigation)</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Tổng tiền cần thu — hiện xuyên suốt, kể cả sau khi đã giao xong để đối chiếu */}
+        {!isPickup && !isReturn && totalToCollect > 0 && (
+          <View style={styles.codCard}>
+            <Ionicons name="cash-outline" size={22} color="#EA580C" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.codLabel}>Tổng tiền cần thu</Text>
+              <Text style={styles.codAmount}>{VND_FORMATTER.format(totalToCollect)}đ</Text>
+              {shippingFee > 0 && (
+                <Text style={styles.codBreakdown}>
+                  Gồm {VND_FORMATTER.format(codAmount)}đ tiền hàng + {VND_FORMATTER.format(shippingFee)}đ phí ship
+                </Text>
+              )}
+            </View>
+          </View>
+        )}
+
+        {/* Cảnh báo escrow không đủ trước khi lấy hàng */}
+        {isPickup && insufficientForPickup && (
+          <View style={styles.warningCard}>
+            <Ionicons name="alert-circle" size={22} color="#B45309" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.warningTitle}>Ví không đủ để lấy hàng</Text>
+              <Text style={styles.warningText}>
+                Kiện hàng trị giá {VND_FORMATTER.format(declaredValue)}đ, ví của bạn hiện có{' '}
+                {VND_FORMATTER.format(wallet?.balance ?? 0)}đ. Nạp thêm trước khi xác nhận đã đến điểm lấy.
+              </Text>
+              <TouchableOpacity onPress={handleGoTopUp} style={styles.warningButton}>
+                <Text style={styles.warningButtonText}>Nạp tiền ngay</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
 
         {/* Contact Info Card */}
         <View style={styles.card}>
@@ -119,10 +213,14 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Text style={styles.contactName}>
                 {stop.customerName || (isPickup ? 'Người Gửi Hàng' : 'Người Nhận Hàng')}
               </Text>
-              <Text style={styles.contactPhone}>{stop.customerPhone || '0901 234 567'}</Text>
+              <Text style={styles.contactPhone}>{stop.customerPhone || 'Chưa có số điện thoại'}</Text>
             </View>
-            <TouchableOpacity onPress={handleCall} style={styles.callButton}>
-              <Ionicons name="call" size={18} color="#10B981" />
+            <TouchableOpacity
+              onPress={handleCall}
+              style={[styles.callButton, !stop.customerPhone && styles.callButtonDisabled]}
+              disabled={!stop.customerPhone}
+            >
+              <Ionicons name="call" size={18} color={stop.customerPhone ? '#10B981' : '#94A3B8'} />
             </TouchableOpacity>
           </View>
         </View>
@@ -134,24 +232,28 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Ionicons name="checkmark-circle" size={24} color="#10B981" />
               <Text style={styles.completedBannerText}>Chặng này đã được hoàn thành!</Text>
             </View>
-          ) : isPickup ? (
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleCompletePickup}
-              disabled={isLoading}
-              style={styles.primaryActionButton}
-            >
-              <Ionicons name="cube-sharp" size={20} color="#FFFFFF" />
-              <Text style={styles.primaryActionText}>XÁC NHẬN ĐÃ LẤY HÀNG (PICKED UP)</Text>
-            </TouchableOpacity>
-          ) : (
+          ) : hasArrived ? (
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleProceedToPOD}
               style={styles.primaryActionButton}
             >
               <Ionicons name="camera-sharp" size={20} color="#FFFFFF" />
-              <Text style={styles.primaryActionText}>CHỤP ẢNH BẰNG CHỨNG & GIAO HÀNG (POD)</Text>
+              <Text style={styles.primaryActionText}>
+                {isPickup ? 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN LẤY HÀNG' : 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN GIAO HÀNG'}
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleConfirmArrival}
+              disabled={!isNearStop || isLoading || insufficientForPickup}
+              style={[styles.primaryActionButton, (!isNearStop || isLoading || insufficientForPickup) && styles.actionButtonDisabled]}
+            >
+              <Ionicons name="location-sharp" size={20} color="#FFFFFF" />
+              <Text style={styles.primaryActionText}>
+                {isPickup ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM LẤY' : 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM GIAO'}
+              </Text>
             </TouchableOpacity>
           )}
 
@@ -167,6 +269,18 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
       </ScrollView>
     </SafeAreaView>
   );
+};
+
+const getDistanceFromLatLonInM = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const R = 6371000; // Bán kính trái đất tính bằng mét
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
 };
 
 const styles = StyleSheet.create({
@@ -312,6 +426,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#A7F3D0',
   },
+  callButtonDisabled: {
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+  },
   actionsContainer: {
     marginTop: 8,
     gap: 10,
@@ -363,5 +481,72 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#DC2626',
+  },
+  actionButtonDisabled: {
+    backgroundColor: '#94A3B8',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  codCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFF7ED',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+  },
+  codLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#C2410C',
+    textTransform: 'uppercase',
+  },
+  codAmount: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#9A3412',
+    marginTop: 2,
+  },
+  codBreakdown: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#C2410C',
+    marginTop: 2,
+  },
+  warningCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  warningTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  warningText: {
+    fontSize: 12,
+    color: '#92400E',
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  warningButton: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    backgroundColor: '#B45309',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  warningButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

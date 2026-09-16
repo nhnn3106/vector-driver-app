@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import {
   View,
   Text,
@@ -15,15 +16,49 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { authApi } from '../../api/authApi';
 import { fleetApi } from '../../api/fleetApi';
+import { API_CONFIG } from '../../constants/config';
+import { DEMO_DRIVER_CREDENTIALS } from '../../constants/demoCredentials';
+
+const getLoginErrorMessage = (error: unknown) => {
+  if (!axios.isAxiosError(error)) {
+    return 'Không thể đăng nhập lúc này. Vui lòng thử lại.';
+  }
+
+  if (!error.response) {
+    return 'Không kết nối được API Gateway. Kiểm tra EXPO_PUBLIC_API_GATEWAY_URL trong bản build Preview.';
+  }
+
+  if (error.response.status === 401) {
+    return 'Email/số điện thoại hoặc mật khẩu không đúng.';
+  }
+
+  if ([502, 503, 504].includes(error.response.status)) {
+    return `API Gateway chưa thể kết nối IAM (${error.response.status}). Kiểm tra Docker và tunnel ngrok, sau đó build lại Preview.`;
+  }
+
+  if (error.response.status === 404) {
+    return 'Hồ sơ tài xế đang được tạo. Vui lòng thử lại sau vài giây.';
+  }
+
+  return error.response.data?.message || 'Hệ thống chưa thể xử lý đăng nhập.';
+};
 
 export const LoginScreen = ({ navigation }: any) => {
-  const [phone, setPhone] = useState('0987654321');
-  const [password, setPassword] = useState('123456');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const login = useAuthStore((state) => state.login);
 
   const handleLogin = async () => {
-    if (!phone) {
+    if (!API_CONFIG.IS_GATEWAY_CONFIGURED) {
+      Alert.alert(
+        'Chưa cấu hình API',
+        'Bản Preview này chưa có EXPO_PUBLIC_API_GATEWAY_URL. Hãy tạo biến Preview trên EAS rồi build lại ứng dụng.',
+      );
+      return;
+    }
+
+    if (!username.trim() || !password) {
       Alert.alert('Lỗi', 'Vui lòng nhập số điện thoại hoặc email');
       return;
     }
@@ -31,11 +66,12 @@ export const LoginScreen = ({ navigation }: any) => {
     setIsLoading(true);
     try {
       // Authenticate with IAM
-      const res = await authApi.login({ phoneOrEmail: phone, password });
+      const res = await authApi.login({ username: username.trim(), password });
       const token = res.accessToken;
 
       // Lấy profile driver thực tế
-      const driver = await authApi.getDriverProfile(res.user.id);
+      const currentUser = await authApi.getCurrentUser(token);
+      const driver = await authApi.getDriverProfile(currentUser.id, token);
       
       if (!driver) {
         Alert.alert('Lỗi', 'Không tìm thấy thông tin tài xế của bạn.');
@@ -46,16 +82,24 @@ export const LoginScreen = ({ navigation }: any) => {
       let vehicle = null;
       if (driver.currentVehicleId) {
         try {
-          vehicle = await fleetApi.getVehicleById(driver.currentVehicleId);
+          vehicle = await fleetApi.getVehicleById(driver.currentVehicleId, token);
         } catch (vErr) {
           console.warn('Không thể lấy thông tin xe:', vErr);
         }
       }
 
-      await login(token, driver, vehicle);
-    } catch (e: any) {
-      console.warn('Đăng nhập thất bại:', e);
-      Alert.alert('Lỗi Đăng Nhập', 'Sai tài khoản, mật khẩu hoặc hệ thống lỗi.');
+      await login(
+        token,
+        res.refreshToken,
+        res.expiresIn,
+        res.refreshTokenExpiresAt,
+        driver,
+        currentUser.driverProfile?.verifyStatus ?? null,
+        vehicle,
+      );
+    } catch (error: unknown) {
+      console.warn('Đăng nhập thất bại:', error);
+      Alert.alert('Đăng nhập thất bại', getLoginErrorMessage(error));
     } finally {
       setIsLoading(false);
     }
@@ -82,8 +126,8 @@ export const LoginScreen = ({ navigation }: any) => {
             <TextInput
               style={styles.input}
               placeholder="Nhập số điện thoại đăng ký"
-              value={phone}
-              onChangeText={setPhone}
+              value={username}
+              onChangeText={setUsername}
               autoCapitalize="none"
             />
           </View>
@@ -101,6 +145,14 @@ export const LoginScreen = ({ navigation }: any) => {
           </View>
 
           <TouchableOpacity
+            onPress={() => navigation.navigate("ForgotPassword")}
+            style={styles.forgotPasswordButton}
+            accessibilityRole="button"
+          >
+            <Text style={styles.forgotPasswordText}>Quên mật khẩu?</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             activeOpacity={0.85}
             onPress={handleLogin}
             disabled={isLoading}
@@ -113,6 +165,31 @@ export const LoginScreen = ({ navigation }: any) => {
             )}
           </TouchableOpacity>
         </View>
+
+        <View style={styles.demoCard}>
+          <View style={styles.demoHeader}>
+            <Ionicons name="flask-outline" size={18} color="#0056D2" />
+            <Text style={styles.demoTitle}>Tài khoản kiểm thử</Text>
+          </View>
+          <Text style={styles.demoText}>
+            {DEMO_DRIVER_CREDENTIALS.label} · {DEMO_DRIVER_CREDENTIALS.username}
+          </Text>
+          <Text style={styles.demoText}>Mật khẩu: {DEMO_DRIVER_CREDENTIALS.password}</Text>
+          <TouchableOpacity
+            style={styles.demoButton}
+            onPress={() => {
+              setUsername(DEMO_DRIVER_CREDENTIALS.username);
+              setPassword(DEMO_DRIVER_CREDENTIALS.password);
+            }}>
+            <Text style={styles.demoButtonText}>Điền tài khoản mẫu</Text>
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity style={styles.registerLink} onPress={() => navigation.navigate('Register')}>
+          <Text style={styles.registerText}>
+            Chưa có tài khoản? <Text style={styles.registerTextStrong}>Đăng ký tài xế</Text>
+          </Text>
+        </TouchableOpacity>
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>Hệ Thống Phân Chuyến & Gom Đơn Tự Động Vector</Text>
@@ -204,12 +281,21 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 24,
+    marginTop: 16,
     shadowColor: '#2563EB',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 6,
     elevation: 4,
+  },
+  forgotPasswordButton: {
+    alignSelf: "flex-end",
+    marginTop: 10,
+  },
+  forgotPasswordText: {
+    color: "#2563EB",
+    fontSize: 12,
+    fontWeight: "700",
   },
   loginButtonText: {
     color: '#FFFFFF',
@@ -224,5 +310,57 @@ const styles = StyleSheet.create({
   footerText: {
     fontSize: 11,
     color: '#94A3B8',
+  },
+  demoCard: {
+    marginTop: 18,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: '#F4F7FA',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  demoHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  demoTitle: {
+    color: '#0F172A',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  demoText: {
+    color: '#475569',
+    fontSize: 13,
+    lineHeight: 20,
+  },
+  demoButton: {
+    alignSelf: 'flex-start',
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#0056D2',
+  },
+  demoButtonText: {
+    color: '#0056D2',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  registerLink: {
+    alignSelf: 'center',
+    marginTop: 20,
+    padding: 8,
+  },
+  registerText: {
+    color: '#475569',
+    fontSize: 13,
+  },
+  registerTextStrong: {
+    color: '#0056D2',
+    fontWeight: '800',
   },
 });

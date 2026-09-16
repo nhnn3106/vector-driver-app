@@ -11,8 +11,10 @@ interface StopCardProps {
 
 export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) => {
   const isPickup = stop.stopType === 'PICKUP';
+  const isReturn = stop.stopType === 'RETURN';
   const isCompleted = stop.status === 'COMPLETED';
   const isFailed = stop.status === 'FAILED';
+  const isCanceled = stop.status === 'CANCELED';
 
   return (
     <TouchableOpacity
@@ -21,7 +23,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
       style={[
         styles.card,
         isCurrent && styles.cardCurrent,
-        isCompleted && styles.cardCompleted,
+        (isCompleted || isCanceled) && styles.cardCompleted,
       ]}
     >
       <View style={styles.header}>
@@ -30,11 +32,13 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
             style={[
               styles.sequenceBadge,
               isPickup ? styles.sequencePickup : styles.sequenceDelivery,
-              isCompleted && styles.sequenceCompleted,
+              (isCompleted || isCanceled) && styles.sequenceCompleted,
             ]}
           >
             {isCompleted ? (
               <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+            ) : isCanceled ? (
+              <Ionicons name="close" size={14} color="#FFFFFF" />
             ) : (
               <Text style={styles.sequenceText}>{stop.sequenceOrder}</Text>
             )}
@@ -48,7 +52,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
                   isPickup ? styles.typePickup : styles.typeDelivery,
                 ]}
               >
-                {isPickup ? '📦 LẤY HÀNG (PICKUP)' : '🏠 GIAO HÀNG (DELIVERY)'}
+                {isPickup ? '📦 LẤY HÀNG (PICKUP)' : isReturn ? '↩️ HOÀN HÀNG (RETURN)' : '🏠 GIAO HÀNG (DELIVERY)'}
               </Text>
               {isCurrent && (
                 <View style={styles.currentBadge}>
@@ -67,6 +71,8 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
             styles.statusBadge,
             isCompleted
               ? styles.statusCompleted
+              : isCanceled
+              ? styles.statusCanceled
               : isFailed
               ? styles.statusFailed
               : isCurrent
@@ -79,6 +85,8 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
               styles.statusText,
               isCompleted
                 ? styles.statusTextCompleted
+                : isCanceled
+                ? styles.statusTextCanceled
                 : isFailed
                 ? styles.statusTextFailed
                 : isCurrent
@@ -88,6 +96,8 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
           >
             {isCompleted
               ? 'ĐÃ XONG'
+              : isCanceled
+              ? 'ĐÃ HUỶ'
               : isFailed
               ? 'THẤT BẠI'
               : isCurrent
@@ -226,6 +236,9 @@ const styles = StyleSheet.create({
   statusFailed: {
     backgroundColor: '#FEE2E2',
   },
+  statusCanceled: {
+    backgroundColor: '#E5E7EB',
+  },
   statusText: {
     fontSize: 10,
     fontWeight: '700',
@@ -241,6 +254,9 @@ const styles = StyleSheet.create({
   },
   statusTextFailed: {
     color: '#991B1B',
+  },
+  statusTextCanceled: {
+    color: '#4B5563',
   },
   body: {
     marginTop: 10,

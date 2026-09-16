@@ -56,6 +56,47 @@ export const storageApi = {
     }
   },
 
+  /** Uploads an incident-scene photo taken from ReportIncidentScreen. */
+  uploadIncidentEvidence: async (uri: string, filename?: string): Promise<string> => {
+    const driverId = useAuthStore.getState().driver?.id;
+    const fileType = uri.endsWith('.png') ? 'image/png' : 'image/jpeg';
+    const name = filename || `incident_${Date.now()}.jpg`;
+
+    let endpointUrl = `${API_CONFIG.GATEWAY_URL}/api/v1/upload/driver/incident/presigned-url?fileName=${encodeURIComponent(name)}&contentType=${encodeURIComponent(fileType)}`;
+    if (driverId) {
+      endpointUrl += `&driverId=${encodeURIComponent(driverId)}`;
+    }
+
+    const token = await AsyncStorage.getItem('driver_token');
+    const presignedRes = await fetch(endpointUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!presignedRes.ok) {
+      throw new Error('Failed to get presigned URL');
+    }
+    const { uploadUrl, fileUrl } = await presignedRes.json();
+
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState === 4) {
+          if (xhr.status === 200 || xhr.status === 204) {
+            resolve();
+          } else {
+            reject(new Error('Failed to upload image to storage, status: ' + xhr.status));
+          }
+        }
+      };
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Content-Type', fileType);
+
+      const fileUri = Platform.OS === 'ios' ? uri.replace('file://', '') : uri;
+      xhr.send({ uri: fileUri, type: fileType, name } as any);
+    });
+
+    return fileUrl;
+  },
+
   /**
    * Uploads a driver's license or vehicle inspection certificate photo,
    * captured during registration, once the driver has a real access token

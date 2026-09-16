@@ -336,6 +336,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             await AsyncStorage.setItem('driver_profile', JSON.stringify(freshDriver));
           }
         } catch (e) {
+          if (axios.isAxiosError(e) && e.response?.status === 404) {
+            // The cached driver.id no longer exists in fleet-service (e.g. the
+            // record was deleted/recreated) — every driverId-scoped call would
+            // keep 404ing forever otherwise, with no way for the driver to
+            // recover short of manually clearing app data. Force a clean re-login.
+            console.warn('Cached driver no longer exists in fleet-service; forcing logout.', e);
+            await clearPersistedSession();
+            set({
+              token: null,
+              refreshToken: null,
+              tokenExpiresAt: null,
+              refreshTokenExpiresAt: null,
+              driver: null,
+              vehicle: null,
+              driverStatus: 'OFFLINE',
+              verifyStatus: null,
+              forcedLogoutMessage: 'Tài khoản tài xế không còn tồn tại. Vui lòng đăng nhập lại.',
+            });
+            return;
+          }
           // No network at cold start: keep showing the cached guess above
           // rather than blocking login on it.
           console.warn('Could not refresh driver status from server, using cached value:', e);

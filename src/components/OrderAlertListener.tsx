@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import axios from 'axios';
 import { dispatchApi } from '../api/dispatchApi';
 import { useAuthStore } from '../store/useAuthStore';
@@ -79,6 +79,19 @@ export function OrderAlertListener() {
     return () => clearInterval(timer);
   }, [addonOffer?.id, addonOffer?.expiresAt, offeredManifest?.id, offeredManifest?.offerExpiresAt]);
 
+  // 409 gộp chung nhiều lý do khác nhau ở backend (đơn đã hết hạn/bị nhận mất
+  // LẪN không đủ số dư ký quỹ — xem assertDriverEscrowAffordable ở
+  // dispatch.service.ts). Trước đây mọi lỗi non-409 bị nuốt im lặng và 409
+  // chỉ đóng modal mà không nói lý do, khiến tài xế thấy "báo lỗi rồi im
+  // luôn" khi không đủ tiền ký quỹ. Luôn hiện message thật từ backend.
+  const extractErrorMessage = (error: unknown, fallback: string): string => {
+    if (axios.isAxiosError(error)) {
+      const data = error.response?.data as { message?: string } | undefined;
+      if (data?.message) return data.message;
+    }
+    return fallback;
+  };
+
   const handleAcceptManifest = async () => {
     if (!offeredManifest || !driver?.id) return;
     setIsProcessing(true);
@@ -92,9 +105,11 @@ export function OrderAlertListener() {
       setOfferedManifest(null);
     } catch (error) {
       console.error('Accept manifest error', error);
-      // 409 = manifest already left OFFERED status (auto-expired, or resolved
-      // from another session) — the offer is stale, not a retryable failure.
-      // Leaving the modal open just makes the driver retry into the same 409.
+      Alert.alert('Không thể nhận đơn', extractErrorMessage(error, 'Đã có lỗi xảy ra, vui lòng thử lại.'));
+      // 409 = manifest already left OFFERED status (auto-expired, resolved
+      // from another session, or rejected for insufficient escrow balance) —
+      // the offer is stale either way, not a retryable failure. Leaving the
+      // modal open just makes the driver retry into the same 409.
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setOfferedManifest(null);
       }
@@ -114,6 +129,8 @@ export function OrderAlertListener() {
       console.error('Reject manifest error', error);
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setOfferedManifest(null);
+      } else {
+        Alert.alert('Không thể từ chối đơn', extractErrorMessage(error, 'Đã có lỗi xảy ra, vui lòng thử lại.'));
       }
     } finally {
       setIsProcessing(false);
@@ -127,6 +144,7 @@ export function OrderAlertListener() {
       await acceptAddonOffer(addonOffer.id, driver.id);
     } catch (error) {
       console.error('Accept add-on error', error);
+      Alert.alert('Không thể nhận đơn', extractErrorMessage(error, 'Đã có lỗi xảy ra, vui lòng thử lại.'));
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setAddonOffer(null);
       }
@@ -144,6 +162,8 @@ export function OrderAlertListener() {
       console.error('Reject add-on error', error);
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setAddonOffer(null);
+      } else {
+        Alert.alert('Không thể từ chối đơn', extractErrorMessage(error, 'Đã có lỗi xảy ra, vui lòng thử lại.'));
       }
     } finally {
       setIsProcessing(false);

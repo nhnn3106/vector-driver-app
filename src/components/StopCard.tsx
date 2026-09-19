@@ -46,7 +46,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, changeBadge
             )}
           </View>
 
-          <View>
+          <View style={styles.headerText}>
             <View style={styles.typeRow}>
               <Text
                 style={[
@@ -194,8 +194,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 13,
   },
+  headerText: {
+    flex: 1,
+  },
   typeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
   },

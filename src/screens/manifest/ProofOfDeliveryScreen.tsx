@@ -41,7 +41,9 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   // stop.shippingFee = 0, và không có tiền hàng phải thu).
   // Khoản này luôn thu tiền mặt, không đi qua QR chuyển khoản "THU TIỀN HÀNG"
   // bên dưới vì QR đó nộp thẳng vào tài khoản công ty thay cho doanh nghiệp.
-  const shippingFee = Number(stop.shippingFee) || 0;
+  // Chỉ đơn COD mới thu phí ship từ người nhận; đơn PREPAID (trả ví) thì shop đã trả phí
+  // qua ví, dù order-service vẫn gửi kèm shippingFee trong stop.
+  const shippingFee = isCod ? Number(stop.shippingFee) || 0 : 0;
   const totalToCollect = codAmount + shippingFee;
   const needsCollection = isCodEligible && codAmount > 0;
   const needsShippingFeeCash = isCodEligible && shippingFee > 0;

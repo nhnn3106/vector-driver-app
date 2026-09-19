@@ -48,7 +48,9 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   // trực tiếp từ khách nhận hàng (đơn PREPAID thì shop đã trả phí ship trước,
   // stop.shippingFee = 0, và không có tiền hàng phải thu).
   const codAmount = isCod ? declaredValue : 0;
-  const shippingFee = Number(stop.shippingFee) || 0;
+  // Chỉ đơn COD mới thu phí ship từ người nhận; đơn PREPAID (trả ví) thì shop đã trả phí
+  // qua ví, dù order-service vẫn gửi kèm shippingFee trong stop.
+  const shippingFee = isCod ? Number(stop.shippingFee) || 0 : 0;
   const totalToCollect = codAmount + shippingFee;
 
   // Escrow trừ ví lúc xác nhận đã lấy hàng — kiểm trước ở đây để không cho tài

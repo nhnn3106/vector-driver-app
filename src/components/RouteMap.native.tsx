@@ -52,6 +52,14 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
     }
     .stop-pickup { background: #10B981; }
     .stop-delivery { background: #F97316; }
+    .stop-upcoming {
+      width: 26px; height: 26px; border-radius: 13px;
+      display: flex; align-items: center; justify-content: center;
+      color: #FFFFFF; font-size: 12px; font-weight: 800;
+      border: 2px solid #FFFFFF; opacity: 0.92;
+      box-shadow: 0 2px 3px rgba(15,23,42,0.3);
+    }
+    .stop-changed { border-color: #F59E0B; box-shadow: 0 0 0 3px rgba(245,158,11,0.45); }
   </style>
 </head>
 <body>
@@ -72,7 +80,24 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
     var driverMarker = null;
     var stopMarker = null;
     var stopMarkerKey = null;
+    var upcomingMarkers = [];
+    var upcomingKey = null;
     var styleReady = false;
+
+    // Các điểm dừng còn lại, đánh số theo thứ tự tuyến; viền vàng cho stop mới/bị dời.
+    function applyUpcoming(list) {
+      var key = JSON.stringify(list || []);
+      if (key === upcomingKey) return;
+      upcomingKey = key;
+      upcomingMarkers.forEach(function (marker) { marker.remove(); });
+      upcomingMarkers = [];
+      (list || []).forEach(function (stop) {
+        var el = document.createElement('div');
+        el.className = 'stop-upcoming ' + (stop.type === 'PICKUP' ? 'stop-pickup' : 'stop-delivery') + (stop.change ? ' stop-changed' : '');
+        el.textContent = String(stop.sequence);
+        upcomingMarkers.push(new mapboxgl.Marker({ element: el }).setLngLat([stop.lng, stop.lat]).addTo(map));
+      });
+    }
     var pendingRouteState = null;
 
     function ensureRouteLayer() {
@@ -144,6 +169,7 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
         }
         stopMarkerKey = stopKey;
       }
+      applyUpcoming(state.upcoming);
     }
 
     function applyRoute(state) {
@@ -194,6 +220,7 @@ export default function RouteMap({
   currentStop,
   routeCoords,
   isPickup,
+  upcomingStops,
 }: RouteMapProps) {
   const webViewRef = useRef<WebView>(null);
   const isMapReady = useRef(false);
@@ -238,8 +265,17 @@ export default function RouteMap({
         : null,
       isPickup,
       routeCoords: routeCoords.map((coord) => [coord.longitude, coord.latitude]),
+      upcoming: upcomingStops ?? [],
     });
-  }, [location?.latitude, location?.longitude, currentStop.lat, currentStop.lng, isPickup, routeCoords]);
+  }, [
+    location?.latitude,
+    location?.longitude,
+    currentStop.lat,
+    currentStop.lng,
+    isPickup,
+    routeCoords,
+    JSON.stringify(upcomingStops ?? []),
+  ]);
 
   const handleMessage = () => {
     isMapReady.current = true;

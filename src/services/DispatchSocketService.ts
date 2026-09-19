@@ -5,6 +5,7 @@ import { ManifestAddonOffer } from '../types';
 
 type ManifestListener = (manifest: any) => void;
 type AddonOfferListener = (offer: ManifestAddonOffer) => void;
+type ConnectionListener = () => void;
 type AccidentCheckRequiredPayload = { incidentId: string; deadline: string };
 type AccidentCheckListener = (payload: AccidentCheckRequiredPayload) => void;
 
@@ -15,6 +16,8 @@ class DispatchSocketService {
   private addonOfferListeners: AddonOfferListener[] = [];
   private addonOfferResolvedListeners: AddonOfferListener[] = [];
   private manifestUpdatedListeners: ManifestListener[] = [];
+  private manifestResolvedListeners: ManifestListener[] = [];
+  private connectedListeners: ConnectionListener[] = [];
   private accidentCheckListeners: AccidentCheckListener[] = [];
 
   connect(driverId: string, token?: string | null) {
@@ -29,12 +32,16 @@ class DispatchSocketService {
       transports: ['websocket'],
       query: { driverId },
       auth: token ? { token } : undefined,
-      reconnectionAttempts: 5,
+      // Tài xế phải tiếp tục nhận offer suốt ca: không bỏ cuộc sau vài lần rớt mạng.
+      reconnectionAttempts: Infinity,
+      reconnectionDelayMax: 10_000,
     });
 
     this.socket.on('connect', () => {
       this.isConnecting = false;
       console.log(`Connected to dispatch-service via WebSocket. Socket ID: ${this.socket?.id}`);
+      // Sự kiện phát lúc mất kết nối không được phát lại; báo cho bên dùng để tự nạp lại offer.
+      this.connectedListeners.forEach((listener) => listener());
     });
 
     this.socket.on('disconnect', (reason) => {
@@ -69,6 +76,15 @@ class DispatchSocketService {
     this.socket.on('manifest.addon.accepted', handleAddonResolved);
     this.socket.on('manifest.addon.rejected', handleAddonResolved);
     this.socket.on('manifest.addon.expired', handleAddonResolved);
+    this.socket.on('manifest.addon.superseded', handleAddonResolved);
+
+    // Offer chuyến đã có kết cục (nhận/từ chối/hết hạn ở phiên khác hoặc do server).
+    this.socket.on('manifest.accepted', (manifest) => {
+      this.manifestResolvedListeners.forEach((listener) => listener(manifest));
+    });
+    this.socket.on('manifest.rejected', (manifest) => {
+      this.manifestResolvedListeners.forEach((listener) => listener(manifest));
+    });
 
     this.socket.on('manifest.updated', (manifest) => {
       this.manifestUpdatedListeners.forEach((listener) => listener(manifest));
@@ -106,6 +122,20 @@ class DispatchSocketService {
     this.addonOfferResolvedListeners.push(listener);
     return () => {
       this.addonOfferResolvedListeners = this.addonOfferResolvedListeners.filter((item) => item !== listener);
+    };
+  }
+
+  onManifestOfferResolved(listener: ManifestListener) {
+    this.manifestResolvedListeners.push(listener);
+    return () => {
+      this.manifestResolvedListeners = this.manifestResolvedListeners.filter((item) => item !== listener);
+    };
+  }
+
+  onConnected(listener: ConnectionListener) {
+    this.connectedListeners.push(listener);
+    return () => {
+      this.connectedListeners = this.connectedListeners.filter((item) => item !== listener);
     };
   }
 

@@ -86,6 +86,8 @@ export interface Manifest {
   weightUtilizationPercent: number;
   volumeUtilizationPercent: number;
   stops: ManifestStop[];
+  /** Chỉ có khi status = OFFERED: hạn tài xế phải nhận/từ chối. */
+  offerExpiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -93,6 +95,15 @@ export interface Manifest {
 export type ManifestAddonOfferStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'SUPERSEDED';
 
 export interface ManifestAddonOfferStop {
+  /** Id của stop đã có trên chuyến; vắng với stop thuộc đơn ghép mới. */
+  stopId?: string;
+  status?: string;
+  isNew?: boolean;
+  /** Phút kể từ bây giờ tới điểm này theo tuyến đề xuất. */
+  etaMin?: number;
+  /** Chỉ stop GIAO của đơn cũ: trễ thêm bao nhiêu phút so với ETA hiện tại. */
+  delayMin?: number;
+  customerName?: string;
   orderId: string;
   orderCode?: string;
   sequence: number;
@@ -114,6 +125,12 @@ export interface ManifestAddonOfferMetrics {
   volumeUtilizationPercent?: number;
   additionalDistanceKm: number;
   additionalMinutes: number;
+  /** Chỉ có ở offer do router chèn đơn tạo ra (đổi thứ tự các điểm dừng đang chờ). */
+  reordered?: boolean;
+  firstStopChanged?: boolean;
+  previousTargetStopId?: string | null;
+  newTargetStopId?: string | null;
+  maxOldDeliveryDelayMin?: number;
 }
 
 export interface ManifestAddonOffer {

@@ -10,6 +10,7 @@ import { useLocationTracking } from '../hooks/useLocationTracking';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { OrderAlertListener } from '../components/OrderAlertListener';
 import { AccidentCheckPrompt } from '../components/AccidentCheckPrompt';
+import { RouteChangeBanner } from '../components/RouteChangeBanner';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
@@ -126,6 +127,7 @@ export function AppNavigator() {
     </Stack.Navigator>
     {token && !needsVerification && <OrderAlertListener />}
     {token && !needsVerification && <AccidentCheckPrompt />}
+    {token && !needsVerification && <RouteChangeBanner />}
     </>
   );
 }

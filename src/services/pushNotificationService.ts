@@ -56,6 +56,14 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
       name: 'default',
       importance: Notifications.AndroidImportance.HIGH,
     });
+    // notification-service gửi offer đơn (hạn ~60 giây) vào kênh này: cần mức ưu
+    // tiên cao nhất để chuông/rung ngay cả khi máy đang ngủ.
+    await Notifications.setNotificationChannelAsync('dispatch-offers', {
+      name: 'Đơn mới cần nhận',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 400, 200, 400],
+      sound: 'default',
+    });
   }
 
   const { status: existingStatus } = await Notifications.getPermissionsAsync();

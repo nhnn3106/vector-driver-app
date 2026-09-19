@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { authApi } from '../../api/authApi';
 import { fleetApi } from '../../api/fleetApi';
+import { ScreenHeader } from '../../components/ScreenHeader';
 
 export const ProfileScreen = ({ navigation }: any) => {
   const { driver, vehicle, logout, setDriver, setVehicle, ensureValidAccessToken } = useAuthStore();
@@ -52,7 +53,8 @@ export const ProfileScreen = ({ navigation }: any) => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScreenHeader title="Hồ Sơ Tài Xế" />
       <ScrollView contentContainerStyle={styles.container}>
         {/* Profile Card */}
         <View style={styles.profileCard}>

@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } 
 import { Ionicons } from '@expo/vector-icons';
 import { DriverColors, DriverRadii, DriverShadow } from '../../constants/driver-theme';
 import { useNavigation } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
 
@@ -34,6 +36,8 @@ export function WalletScreen() {
   const isDepositInsufficient = depositBalance <= 0;
 
   return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <ScreenHeader title="Ví & Thanh Toán" />
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.contentContainer}
@@ -125,10 +129,15 @@ export function WalletScreen() {
       </View>
 
     </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: DriverColors.background,
+  },
   container: {
     flex: 1,
     backgroundColor: DriverColors.surface,

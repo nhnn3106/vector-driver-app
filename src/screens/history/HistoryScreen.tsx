@@ -13,6 +13,7 @@ import { useTaskStore } from '../../store/useTaskStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
 import { Manifest, PaymentTransaction } from '../../types';
+import { ScreenHeader } from '../../components/ScreenHeader';
 
 export const HistoryScreen = ({ navigation, route }: any) => {
   const initialTab = route?.params?.tab === 'transactions' ? 'wallet' : 'trips';
@@ -246,10 +247,8 @@ export const HistoryScreen = ({ navigation, route }: any) => {
   const isLoading = activeTab === 'trips' ? isTaskLoading : isWalletLoading;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Lịch Sử Hoạt Động</Text>
-      </View>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScreenHeader title="Lịch Sử Hoạt Động" />
 
       {/* Tab Switcher */}
       <View style={styles.tabContainer}>
@@ -429,6 +428,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     paddingBottom: 10,
+    paddingTop: 10,
     gap: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',

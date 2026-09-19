@@ -15,6 +15,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { incidentApi } from '../../api/incidentApi';
+import { storageApi } from '../../api/storageApi';
+import { refreshForegroundLocation } from '../../services/locationService';
 import { IncidentType, IncidentSeverity } from '../../types';
 
 const INCIDENT_TYPES: { id: IncidentType; label: string; icon: any }[] = [
@@ -33,7 +35,7 @@ const SEVERITIES: { id: IncidentSeverity; label: string; color: string }[] = [
 
 export const ReportIncidentScreen = ({ route, navigation }: any) => {
   const { driver, vehicle } = useAuthStore();
-  const { activeManifest, currentStop } = useTaskStore();
+  const { activeManifest } = useTaskStore();
 
   const [selectedType, setSelectedType] = useState<IncidentType>('BREAKDOWN');
   const [selectedSeverity, setSelectedSeverity] = useState<IncidentSeverity>('MEDIUM');
@@ -61,15 +63,43 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
 
     setIsSubmitting(true);
     try {
+      // Best-effort: nếu không lấy được GPS (mất quyền, trong hầm...) vẫn cho
+      // gửi báo cáo bình thường — thiếu toạ độ chỉ làm hệ thống không thể tự
+      // điều xe khác tới đúng vị trí sự cố, không nên chặn tài xế báo cáo.
+      await refreshForegroundLocation().catch(() => undefined);
+      const location = useTaskStore.getState().location;
+
+      // Ảnh chụp hiện trường là URI cục bộ trên máy tài xế — điều phối viên
+      // không thể xem được nếu gửi thẳng, phải upload lên storage-service
+      // trước để lấy URL thật. Không có ảnh không nên chặn báo cáo, nên chỉ
+      // upload thất bại thì báo cho tài xế biết và vẫn cho gửi tiếp không ảnh.
+      let evidenceImages = '';
+      if (imageUri) {
+        try {
+          evidenceImages = await storageApi.uploadIncidentEvidence(imageUri);
+        } catch (uploadError) {
+          console.warn('Could not upload incident evidence photo:', uploadError);
+          Alert.alert(
+            'Không tải được ảnh lên',
+            'Ảnh hiện trường không gửi được, báo cáo sẽ được gửi không kèm ảnh.'
+          );
+        }
+      }
+
       await incidentApi.reportIncident({
         driverId: driver?.id || 'd-demo',
         vehicleId: vehicle?.id,
         manifestId: activeManifest?.id,
-        taskId: currentStop?.id,
+        // currentStop.id is dispatcher-service's manifest-stop id, not
+        // fleet-service's own driver_tasks id — the two are never the same
+        // record, so sending it here would only ever 404. fleet-service
+        // resolves the driver's current task itself when taskId is omitted.
         incidentType: selectedType,
         severity: selectedSeverity,
         description,
-        evidenceImages: imageUri || '',
+        lat: location?.latitude,
+        lng: location?.longitude,
+        evidenceImages,
       });
 
       Alert.alert(

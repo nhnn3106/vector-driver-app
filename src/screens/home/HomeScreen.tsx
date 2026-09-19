@@ -17,6 +17,7 @@ import { StatusToggle } from '../../components/StatusToggle';
 import { StopCard } from '../../components/StopCard';
 import { WalletWidget } from '../../components/WalletWidget';
 import { NotificationBell } from '../../components/NotificationBell';
+import { DriverColors } from '../../constants/driver-theme';
 
 export const HomeScreen = ({ navigation }: any) => {
   const { driver, vehicle, driverStatus, setDriverStatus, backgroundLocationDenied } = useAuthStore();
@@ -58,35 +59,39 @@ export const HomeScreen = ({ navigation }: any) => {
     activeManifest?.stops?.filter((s) => s.status === 'COMPLETED').length || 0;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={handleRefresh} />}
       >
         {/* Driver Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>Xin chào,</Text>
-            <Text style={styles.driverName}>{driver?.fullName || 'Tài Xế'}</Text>
-            <View style={styles.vehicleBadge}>
-              <Ionicons name="car-sharp" size={14} color="#2563EB" />
-              <Text style={styles.vehicleText}>
-                Xe: <Text style={{fontWeight: 'bold'}}>{vehicle?.plateNumber || '51K-123.45'}</Text> ({vehicle?.vehicleType || 'Xe tải'})
-              </Text>
+          <View style={styles.headerTop}>
+            <View style={styles.headerName}>
+              <Text style={styles.greeting}>Xin chào,</Text>
+              <Text style={styles.driverName} numberOfLines={1}>{driver?.fullName || 'Tài Xế'}</Text>
+            </View>
+            <View style={styles.headerRight}>
+              <NotificationBell onPress={() => navigation.navigate('Notifications')} />
+              <TouchableOpacity
+                style={styles.incidentButton}
+                activeOpacity={0.8}
+                onPress={() => navigation.navigate('ReportIncident')}
+              >
+                <Ionicons name="warning" size={14} color="#DC2626" />
+                <Text style={styles.incidentButtonText}>Sự cố</Text>
+              </TouchableOpacity>
             </View>
           </View>
 
-          <View style={styles.headerRight}>
-            <NotificationBell onPress={() => navigation.navigate('Notifications')} />
+          <View style={styles.headerBottom}>
+            <View style={styles.vehicleBadge}>
+              <Ionicons name="car-sharp" size={14} color={DriverColors.primary} />
+              <Text style={styles.vehicleText} numberOfLines={1}>
+                Xe: <Text style={{fontWeight: 'bold'}}>{vehicle?.plateNumber || '51K-123.45'}</Text> ({vehicle?.vehicleType || 'Xe tải'})
+              </Text>
+            </View>
             <WalletWidget />
-            <TouchableOpacity
-              style={styles.incidentButton}
-              activeOpacity={0.8}
-              onPress={() => navigation.navigate('ReportIncident')}
-            >
-              <Ionicons name="warning" size={14} color="#DC2626" />
-              <Text style={styles.incidentButtonText}>Sự cố</Text>
-            </TouchableOpacity>
           </View>
         </View>
 
@@ -226,10 +231,23 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    gap: 10,
     marginBottom: 8,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  headerName: {
+    flex: 1,
+  },
+  headerBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
   },
   greeting: {
     fontSize: 12,
@@ -248,8 +266,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
-    marginTop: 4,
-    alignSelf: 'flex-start',
+    flexShrink: 1,
     gap: 4,
   },
   vehicleText: {

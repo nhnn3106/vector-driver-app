@@ -6,10 +6,12 @@ import { ManifestStop } from '../types';
 interface StopCardProps {
   stop: ManifestStop;
   isCurrent?: boolean;
+  /** Stop vừa được thêm / dời thứ tự sau khi nhận đơn ghép. */
+  changeBadge?: 'NEW' | 'MOVED';
   onPress?: () => void;
 }
 
-export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) => {
+export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, changeBadge, onPress }) => {
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
   const isCompleted = stop.status === 'COMPLETED';
@@ -44,7 +46,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
             )}
           </View>
 
-          <View>
+          <View style={styles.headerText}>
             <View style={styles.typeRow}>
               <Text
                 style={[
@@ -57,6 +59,13 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
               {isCurrent && (
                 <View style={styles.currentBadge}>
                   <Text style={styles.currentBadgeText}>CHẶNG HIỆN TẠI</Text>
+                </View>
+              )}
+              {changeBadge && (
+                <View style={[styles.changeBadge, changeBadge === 'NEW' ? styles.changeBadgeNew : styles.changeBadgeMoved]}>
+                  <Text style={[styles.changeBadgeText, changeBadge === 'NEW' ? styles.changeBadgeNewText : styles.changeBadgeMovedText]}>
+                    {changeBadge === 'NEW' ? 'MỚI' : 'ĐỔI THỨ TỰ'}
+                  </Text>
                 </View>
               )}
             </View>
@@ -185,8 +194,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 13,
   },
+  headerText: {
+    flex: 1,
+  },
   typeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
   },
@@ -213,6 +226,30 @@ const styles = StyleSheet.create({
     color: '#1D4ED8',
     fontSize: 9,
     fontWeight: '700',
+  },
+  changeBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  changeBadgeNew: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  changeBadgeMoved: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  changeBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  changeBadgeNewText: {
+    color: '#047857',
+  },
+  changeBadgeMovedText: {
+    color: '#B45309',
   },
   orderCode: {
     fontSize: 11,

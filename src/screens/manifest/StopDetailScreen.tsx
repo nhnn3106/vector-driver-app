@@ -18,8 +18,17 @@ import { ManifestStop } from '../../types';
 
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
+const OPEN_STOP_STATUSES = ['PENDING', 'IN_PROGRESS', 'ARRIVED'];
+
 export const StopDetailScreen = ({ route, navigation }: any) => {
-  const { stop } = route.params as { stop: ManifestStop };
+  // route.params.stop chỉ là ảnh chụp lúc mở màn hình. Trạng thái và thứ tự thật
+  // nằm trong store: đơn ghép có thể đổi thứ tự điểm dừng ngay lúc tài xế đang
+  // xem, nên luôn ưu tiên bản trong store.
+  const { stop: routeStop } = route.params as { stop: ManifestStop };
+  const liveStop = useTaskStore((state) => state.activeManifest?.stops?.find((item) => item.id === routeStop.id));
+  const currentTarget = useTaskStore((state) => state.currentStop);
+  const manifestLoaded = useTaskStore((state) => !!state.activeManifest);
+  const stop: ManifestStop = liveStop ?? routeStop;
   const updateStopStatus = useTaskStore((state) => state.updateStopStatus);
   const location = useTaskStore((state) => state.location);
   const [isLoading, setIsLoading] = useState(false);
@@ -65,6 +74,21 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
 
   const isNearStop = distanceToStop !== null && distanceToStop < 20;
 
+  // Điểm này còn mở nhưng tuyến vừa đổi nên đã có điểm khác đứng trước nó.
+  const isStale = OPEN_STOP_STATUSES.includes(stop.status) && !!currentTarget && currentTarget.id !== stop.id;
+  const stopRemoved = manifestLoaded && !liveStop;
+
+  useEffect(() => {
+    if (!stopRemoved) return;
+    Alert.alert('Đơn hàng đã thay đổi', 'Điểm dừng này không còn trong lộ trình. Vui lòng quay về trang chủ để xem công việc mới nhất.', [
+      {
+        text: 'Đã hiểu',
+        onPress: () => navigation.reset({ index: 0, routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }] }),
+      },
+    ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stopRemoved]);
+
   // Open Google Maps / Apple Maps Navigation
   const handleOpenMaps = () => {
     if (stop.lat && stop.lng) {
@@ -96,9 +120,22 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
     Linking.openURL(`tel:${stop.customerPhone}`);
   };
 
+  const handleGoToCurrentTarget = () => {
+    navigation.navigate('Route');
+  };
+
   const handleConfirmArrival = async () => {
     setIsLoading(true);
     try {
+      // Kiểm tra lại ngay trước khi gọi API: tuyến có thể vừa đổi sau lần render cuối.
+      const latestTarget = useTaskStore.getState().currentStop;
+      if (latestTarget && latestTarget.id !== stop.id) {
+        Alert.alert(
+          'Điểm này không còn là điểm tiếp theo',
+          `Lộ trình vừa thay đổi. Hãy đi tới Trạm #${latestTarget.sequenceOrder}${latestTarget.address ? ` — ${latestTarget.address}` : ''}.`,
+        );
+        return;
+      }
       if (!isNearStop) {
         Alert.alert('Chưa đến điểm dừng', 'Hãy đến trong phạm vi 20m trước khi xác nhận đã đến nơi.');
         return;
@@ -134,6 +171,22 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
       </View>
 
       <ScrollView contentContainerStyle={styles.container}>
+        {isStale && currentTarget && (
+          <View style={styles.staleCard}>
+            <Ionicons name="swap-vertical" size={22} color="#92400E" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.warningTitle}>Điểm này không còn là điểm tiếp theo</Text>
+              <Text style={styles.warningText}>
+                Lộ trình vừa thay đổi. Hãy đi tới Trạm #{currentTarget.sequenceOrder}
+                {currentTarget.address ? ` — ${currentTarget.address}` : ''} trước.
+              </Text>
+              <TouchableOpacity onPress={handleGoToCurrentTarget} style={styles.warningButton}>
+                <Text style={styles.warningButtonText}>Đi tới điểm hiện tại</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         {/* Main Badge Card */}
         <View style={[styles.mainCard, isPickup ? styles.mainCardPickup : styles.mainCardDelivery]}>
           <View style={styles.badgeRow}>
@@ -247,8 +300,8 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleConfirmArrival}
-              disabled={!isNearStop || isLoading || insufficientForPickup}
-              style={[styles.primaryActionButton, (!isNearStop || isLoading || insufficientForPickup) && styles.actionButtonDisabled]}
+              disabled={!isNearStop || isLoading || insufficientForPickup || isStale}
+              style={[styles.primaryActionButton, (!isNearStop || isLoading || insufficientForPickup || isStale) && styles.actionButtonDisabled]}
             >
               <Ionicons name="location-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
@@ -514,6 +567,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#C2410C',
     marginTop: 2,
+  },
+  staleCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
   },
   warningCard: {
     flexDirection: 'row',

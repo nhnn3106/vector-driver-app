@@ -9,9 +9,19 @@ import { routingApi } from '../../api/routingApi';
 import { refreshForegroundLocation } from '../../services/locationService';
 import { DriverColors } from '../../constants/driver-theme';
 import RouteMap from '../../components/RouteMap';
+import type { UpcomingStopMarker } from '../../components/RouteMap.types';
 
 export default function RouteScreen({ navigation }: any) {
-  const { currentStop, location, updateStopStatus, routeInfo, setRouteInfo, fetchDriverManifests } = useTaskStore();
+  const {
+    currentStop,
+    location,
+    updateStopStatus,
+    routeInfo,
+    setRouteInfo,
+    fetchDriverManifests,
+    activeManifest,
+    recentlyChangedStops,
+  } = useTaskStore();
   const driverId = useAuthStore((state) => state.driver?.id);
 
   // RouteScreen unmount hẳn mỗi khi rời trang (native-stack), nên khởi tạo từ
@@ -180,6 +190,33 @@ export default function RouteScreen({ navigation }: any) {
     ];
   }, [location?.latitude, location?.longitude, routeCoords]);
 
+  // Các điểm dừng còn lại sau điểm hiện tại, theo đúng thứ tự tuyến: để tài xế
+  // thấy cả hành trình (đơn ghép, điểm mới/bị dời), không chỉ điểm kế tiếp.
+  const openStops = React.useMemo(
+    () =>
+      [...(activeManifest?.stops ?? [])]
+        .filter((stop) => ['PENDING', 'IN_PROGRESS', 'ARRIVED'].includes(stop.status))
+        .sort((a, b) => a.sequenceOrder - b.sequenceOrder),
+    [activeManifest?.stops],
+  );
+  const upcomingStops = React.useMemo(
+    () => openStops.filter((stop) => stop.id !== currentStop?.id),
+    [openStops, currentStop?.id],
+  );
+  const upcomingMarkers: UpcomingStopMarker[] = React.useMemo(
+    () =>
+      upcomingStops
+        .filter((stop) => stop.lat != null && stop.lng != null)
+        .map((stop) => ({
+          lat: stop.lat as number,
+          lng: stop.lng as number,
+          sequence: stop.sequenceOrder,
+          type: stop.stopType,
+          change: recentlyChangedStops[stop.id],
+        })),
+    [upcomingStops, recentlyChangedStops],
+  );
+
   const distanceToStop = React.useMemo(() => {
     if (!currentStop || !location || !currentStop.lat || !currentStop.lng) return null;
     return getDistanceFromLatLonInMeters(location.latitude, location.longitude, currentStop.lat, currentStop.lng);
@@ -219,6 +256,7 @@ export default function RouteScreen({ navigation }: any) {
         currentStop={currentStop}
         routeCoords={displayRouteCoords}
         isPickup={isPickup}
+        upcomingStops={upcomingMarkers}
       />
 
       {/* Back Button */}
@@ -241,6 +279,14 @@ export default function RouteScreen({ navigation }: any) {
           <Text style={styles.addressText} numberOfLines={2}>
             {currentStop.address}
           </Text>
+
+          {upcomingStops.length > 0 && (
+            <Text style={styles.nextStopText} numberOfLines={1}>
+              Tiếp theo: Trạm #{upcomingStops[0].sequenceOrder} (
+              {upcomingStops[0].stopType === 'PICKUP' ? 'lấy' : upcomingStops[0].stopType === 'RETURN' ? 'hoàn' : 'giao'})
+              {upcomingStops.length > 1 ? ` · còn ${upcomingStops.length - 1} điểm dừng nữa` : ''}
+            </Text>
+          )}
           
           <View style={styles.metricsRow}>
             <View style={styles.metricItem}>
@@ -352,6 +398,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#64748B',
+  },
+  nextStopText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: -6,
+    marginBottom: 10,
   },
   addressText: {
     fontSize: 16,

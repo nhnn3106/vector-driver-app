@@ -50,7 +50,7 @@ const groupStopsByLocation = (stops: ManifestStop[]): StopGroup[] => {
 };
 
 export const ManifestDetailScreen = ({ route, navigation }: any) => {
-  const { activeManifest, currentStop } = useTaskStore();
+  const { activeManifest, currentStop, recentlyChangedStops } = useTaskStore();
   const [expandedGroupKeys, setExpandedGroupKeys] = React.useState<Set<string>>(new Set());
 
   const stops = activeManifest?.stops
@@ -145,6 +145,7 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
                       key={stop.id}
                       stop={stop}
                       isCurrent={currentStop?.id === stop.id}
+                      changeBadge={recentlyChangedStops[stop.id]}
                       onPress={() => handleStopPress(stop)}
                     />
                   ))}

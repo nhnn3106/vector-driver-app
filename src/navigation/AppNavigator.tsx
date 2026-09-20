@@ -16,6 +16,7 @@ import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { VerificationPendingScreen } from '../screens/auth/VerificationPendingScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
+import { DemandScreen } from '../screens/demand/DemandScreen';
 import { ManifestDetailScreen } from '../screens/manifest/ManifestDetailScreen';
 import { StopDetailScreen } from '../screens/manifest/StopDetailScreen';
 import { ProofOfDeliveryScreen } from '../screens/manifest/ProofOfDeliveryScreen';
@@ -58,6 +59,8 @@ function HomeTabs() {
             iconName = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Discovery') {
             iconName = focused ? 'list' : 'list-outline';
+          } else if (route.name === 'Demand') {
+            iconName = focused ? 'flame' : 'flame-outline';
           } else if (route.name === 'Wallet') {
             iconName = focused ? 'wallet' : 'wallet-outline';
           } else if (route.name === 'History') {
@@ -70,6 +73,7 @@ function HomeTabs() {
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Trang Chủ' }} />
+      <Tab.Screen name="Demand" component={DemandScreen} options={{ tabBarLabel: 'Nhu Cầu' }} />
       <Tab.Screen name="Wallet" component={WalletScreen} options={{ tabBarLabel: 'Ví & Thanh toán' }} />
       <Tab.Screen name="History" component={HistoryScreen} options={{ tabBarLabel: 'Lịch Sử' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Hồ Sơ' }} />

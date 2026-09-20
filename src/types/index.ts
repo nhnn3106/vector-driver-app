@@ -270,3 +270,20 @@ export interface PaymentTransaction {
   createdAt: string;
 }
 
+
+export type DemandLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+
+/** Một ô lưới (~1km) trên heatmap nhu cầu; chỉ là số liệu gộp, không có thông tin đơn. */
+export interface DemandCell {
+  lat: number;
+  lng: number;
+  orders: number;
+  drivers: number;
+  score: number;
+  level: DemandLevel;
+}
+
+export interface DemandHeatmap {
+  generatedAt: string;
+  cells: DemandCell[];
+}

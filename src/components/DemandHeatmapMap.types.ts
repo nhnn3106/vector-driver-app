@@ -1,0 +1,14 @@
+import type { DemandCell } from '../types';
+
+export interface DemandMapLocation {
+  latitude: number;
+  longitude: number;
+}
+
+export interface DemandHeatmapMapProps {
+  location: DemandMapLocation | null;
+  cells: DemandCell[];
+  /** Tăng giá trị này để đưa camera về vị trí tài xế. */
+  recenterKey: number;
+  onSelectCell: (cell: DemandCell | null) => void;
+}

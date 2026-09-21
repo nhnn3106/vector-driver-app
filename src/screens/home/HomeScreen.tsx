@@ -20,7 +20,7 @@ import { NotificationBell } from '../../components/NotificationBell';
 import { DriverColors } from '../../constants/driver-theme';
 
 export const HomeScreen = ({ navigation }: any) => {
-  const { driver, vehicle, driverStatus, setDriverStatus, backgroundLocationDenied } = useAuthStore();
+  const { driver, vehicle, driverStatus, setDriverStatus, refreshDriverStatus, backgroundLocationDenied } = useAuthStore();
   const {
     activeManifest,
     currentStop,
@@ -52,6 +52,17 @@ export const HomeScreen = ({ navigation }: any) => {
 
       return () => clearInterval(intervalId);
     }, [activeManifest?.id, driver?.id, driverStatus, fetchDriverManifests, recoverPendingOffers]),
+  );
+
+  // An accident report puts the driver in INCIDENT on the server; the app has to
+  // notice it (and later the operator re-opening the account) without a restart.
+  useFocusEffect(
+    useCallback(() => {
+      void refreshDriverStatus();
+      if (driverStatus !== 'INCIDENT') return;
+      const intervalId = setInterval(() => void refreshDriverStatus(), 15000);
+      return () => clearInterval(intervalId);
+    }, [driverStatus, refreshDriverStatus]),
   );
 
   useFocusEffect(

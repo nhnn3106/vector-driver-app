@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuthStore } from '../../store/useAuthStore';
+import { persistPickedPhoto } from '../../utils/pickedPhoto';
 import { useTaskStore } from '../../store/useTaskStore';
 import { incidentApi } from '../../api/incidentApi';
 import { storageApi } from '../../api/storageApi';
@@ -34,7 +35,7 @@ const SEVERITIES: { id: IncidentSeverity; label: string; color: string }[] = [
 ];
 
 export const ReportIncidentScreen = ({ route, navigation }: any) => {
-  const { driver, vehicle } = useAuthStore();
+  const { driver, vehicle, refreshDriverStatus } = useAuthStore();
   const { activeManifest } = useTaskStore();
 
   const [selectedType, setSelectedType] = useState<IncidentType>('BREAKDOWN');
@@ -45,13 +46,13 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
 
   const handlePickPhoto = async () => {
     const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       quality: 0.7,
     });
 
     if (!result.canceled && result.assets && result.assets[0]) {
-      setImageUri(result.assets[0].uri);
+      setImageUri(await persistPickedPhoto(result.assets[0].uri));
     }
   };
 
@@ -101,6 +102,10 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         lng: location?.longitude,
         evidenceImages,
       });
+
+      // The backend flips the driver to INCIDENT when it processes the report;
+      // pick that up now so the home screen shows the lock right away.
+      await refreshDriverStatus();
 
       Alert.alert(
         'Đã gửi báo cáo',

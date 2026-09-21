@@ -17,6 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { storageApi } from '../../api/storageApi';
+import { PhotoUnavailableError, discardPickedPhoto, persistPickedPhoto } from '../../utils/pickedPhoto';
 import { walletApi } from '../../api/walletApi';
 import { ManifestStop, DeliveryCollectionQrDto, DeliveryCollectionStatusDto } from '../../types';
 import { useCountdown, formatCountdown } from '../../hooks/useCountdown';
@@ -153,26 +154,28 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
     }
 
     const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       quality: 0.8,
     });
 
     if (!result.canceled && result.assets && result.assets[0]) {
-      setImageUri(result.assets[0].uri);
+      // Keep our own copy: the picker's cache file can be purged by Android.
+      setImageUri(await persistPickedPhoto(result.assets[0].uri));
     }
   };
 
   // Pick photo from gallery
   const handlePickPhoto = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       quality: 0.8,
     });
 
     if (!result.canceled && result.assets && result.assets[0]) {
-      setImageUri(result.assets[0].uri);
+      // Keep our own copy: the picker's cache file can be purged by Android.
+      setImageUri(await persistPickedPhoto(result.assets[0].uri));
     }
   };
 
@@ -209,6 +212,8 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         },
       );
 
+      discardPickedPhoto(imageUri);
+
       // 3. Việc tất toán tiền hàng/escrow diễn ra tự động ở payment-service khi
       // order.delivered tới (xem WalletService.settleOrderDelivery) — không cần
       // tài xế tự gọi API nào thêm ở đây, kể cả khi chọn thu tiền mặt.
@@ -238,6 +243,10 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       // đừng để tài xế bấm lại vào đúng lỗi này, đưa thẳng về trang chủ.
       if (axios.isAxiosError(e) && e.response?.status === 409) {
         bailToHome('Đơn hàng vừa được cập nhật (có thể đã được yêu cầu hoàn hàng). Vui lòng quay về trang chủ để xem công việc mới nhất.');
+      } else if (e instanceof PhotoUnavailableError) {
+        // The photo file is gone: drop the stale preview so the driver picks a new one.
+        setImageUri(null);
+        Alert.alert('Cần chọn lại ảnh', e.message);
       } else {
         Alert.alert('Lỗi', e.message || 'Không thể lưu bằng chứng.');
       }

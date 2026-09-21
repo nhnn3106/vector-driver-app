@@ -2,10 +2,13 @@ import { API_CONFIG } from '../constants/config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { useAuthStore } from '../store/useAuthStore';
+import { assertPhotoAvailable } from '../utils/pickedPhoto';
 
 export const storageApi = {
   uploadImage: async (uri: string, filename?: string, stopType: 'PICKUP' | 'DELIVERY' | 'RETURN' = 'DELIVERY'): Promise<string> => {
     try {
+      // Fail early with a clear message if the picked photo was purged from the cache.
+      assertPhotoAvailable(uri);
       const driverId = useAuthStore.getState().driver?.id;
       const fileType = uri.endsWith('.png') ? 'image/png' : 'image/jpeg';
       const name = filename || `evidence_${Date.now()}.jpg`;
@@ -58,6 +61,7 @@ export const storageApi = {
 
   /** Uploads an incident-scene photo taken from ReportIncidentScreen. */
   uploadIncidentEvidence: async (uri: string, filename?: string): Promise<string> => {
+    assertPhotoAvailable(uri);
     const driverId = useAuthStore.getState().driver?.id;
     const fileType = uri.endsWith('.png') ? 'image/png' : 'image/jpeg';
     const name = filename || `incident_${Date.now()}.jpg`;

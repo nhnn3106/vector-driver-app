@@ -30,11 +30,24 @@ export function AccidentCheckPrompt() {
     const unsubscribe = dispatchSocketService.onAccidentCheckRequired((payload) => {
       setPending(payload);
     });
+    // Socket.IO never replays events missed while disconnected (see the
+    // comment on DispatchSocketService's own 'connect' handler) — the same
+    // reason callers reload pending manifest offers on reconnect. A brief
+    // drop is exactly when this driver's accident.check_required push (or
+    // the backend's own auto-confirm right after it) can be missed entirely,
+    // silently leaving the home screen on the stale green "online" banner
+    // with no modal ever shown to trigger the expiry-poll below (OBS-10).
+    // Refreshing here catches that up as soon as the socket comes back,
+    // independently of whether the modal itself ever appeared.
+    const unsubscribeConnected = dispatchSocketService.onConnected(() => {
+      refreshDriverStatus();
+    });
 
     return () => {
       unsubscribe();
+      unsubscribeConnected();
     };
-  }, [driver?.id, driverStatus, token]);
+  }, [driver?.id, driverStatus, token, refreshDriverStatus]);
 
   useEffect(() => {
     if (!pending?.deadline) {
@@ -79,16 +92,11 @@ export function AccidentCheckPrompt() {
   // store actually observes INCIDENT (refreshDriverStatus's own guard is a
   // no-op once driverStatus is already INCIDENT).
   useEffect(() => {
-    console.log('[OBS10-debug] poll-effect eval', { secondsRemaining, incidentId: pending?.incidentId, driverStatus });
     if (secondsRemaining !== 0 || !pending?.incidentId || driverStatus === 'INCIDENT') {
       return undefined;
     }
-    console.log('[OBS10-debug] poll-effect STARTING poll, calling refreshDriverStatus now');
     refreshDriverStatus();
-    const poll = setInterval(() => {
-      console.log('[OBS10-debug] poll tick, calling refreshDriverStatus');
-      refreshDriverStatus();
-    }, 5000);
+    const poll = setInterval(refreshDriverStatus, 5000);
     return () => clearInterval(poll);
   }, [secondsRemaining, pending?.incidentId, driverStatus, refreshDriverStatus]);
 

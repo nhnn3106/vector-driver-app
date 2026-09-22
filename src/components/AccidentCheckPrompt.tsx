@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import axios from 'axios';
 import { useAuthStore } from '../store/useAuthStore';
 import { dispatchSocketService } from '../services/DispatchSocketService';
 import { incidentApi } from '../api/incidentApi';
@@ -42,7 +43,15 @@ export function AccidentCheckPrompt() {
     }
 
     const updateRemaining = () => {
-      const remaining = Math.max(0, Math.ceil((new Date(pending.deadline).getTime() - Date.now()) / 1000));
+      const deadlineMs = new Date(pending.deadline).getTime();
+      // A malformed/unparseable deadline (e.g. a backend serialization bug) must
+      // read as "already expired", not NaN — NaN would leave secondsRemaining
+      // stuck at NaN forever: the countdown text shows "NaN", and since
+      // `timedOut = secondsRemaining === 0` is false for NaN, the confirm
+      // button would never lock even though the server-side window is gone.
+      const remaining = Number.isFinite(deadlineMs)
+        ? Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000))
+        : 0;
       setSecondsRemaining(remaining);
       // Không tự đóng khi hết giờ: backend sẽ tự xác nhận tai nạn và xử lý —
       // để modal mở cho tài xế thấy rõ họ đã lỡ cửa sổ xác nhận, thay vì biến
@@ -60,8 +69,22 @@ export function AccidentCheckPrompt() {
     try {
       await incidentApi.confirmSafe(pending.incidentId, driver.id);
       setPending(null);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Confirm safe error', error);
+      // 409 = the backend already auto-confirmed the accident (deadline passed
+      // server-side, possibly before the client even noticed — e.g. the NaN
+      // countdown bug this modal used to hit). Tapping again cannot help, and
+      // silently doing nothing left the driver staring at a dead dialog with
+      // no explanation.
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        setPending(null);
+        Alert.alert(
+          'Đã hết thời gian xác nhận',
+          'Hệ thống đã ghi nhận sự cố và đang điều phối lại đơn hàng của bạn. Vui lòng liên hệ tổng đài nếu bạn vẫn an toàn.'
+        );
+      } else {
+        Alert.alert('Không thể xác nhận', 'Vui lòng kiểm tra kết nối mạng và thử lại.');
+      }
     } finally {
       setIsConfirming(false);
     }

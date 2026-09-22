@@ -15,7 +15,7 @@ import { incidentApi } from '../api/incidentApi';
  * safety, since the backend already assumes the worst by default.
  */
 export function AccidentCheckPrompt() {
-  const { driver, driverStatus, token } = useAuthStore();
+  const { driver, driverStatus, token, refreshDriverStatus } = useAuthStore();
   const [pending, setPending] = useState<{ incidentId: string; deadline: string } | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -63,6 +63,35 @@ export function AccidentCheckPrompt() {
     return () => clearInterval(timer);
   }, [pending?.deadline]);
 
+  // The backend auto-confirms the accident (driver -> INCIDENT, vehicle ->
+  // BROKEN) around this same deadline, independently of whatever the driver
+  // does with this modal. Without this, the home screen kept showing the
+  // green "online" banner until the driver force-closed and reopened the app
+  // (initializeAuth is the only other place that re-reads driver.status) — a
+  // driver who just backgrounds/foregrounds, or never looks at this modal
+  // again, would believe they are still online and eligible for new orders
+  // while the backend has already locked them out (OBS-10).
+  //
+  // Polls every 5s instead of a single one-shot call: fleet-service's own
+  // `expireUnansweredAccidentChecks` sweep runs on a 5s fixedDelay, so a
+  // refresh fired right as the client-side countdown hits 0 can easily race
+  // ahead of the backend and read the still-BUSY status. Stops as soon as the
+  // store actually observes INCIDENT (refreshDriverStatus's own guard is a
+  // no-op once driverStatus is already INCIDENT).
+  useEffect(() => {
+    console.log('[OBS10-debug] poll-effect eval', { secondsRemaining, incidentId: pending?.incidentId, driverStatus });
+    if (secondsRemaining !== 0 || !pending?.incidentId || driverStatus === 'INCIDENT') {
+      return undefined;
+    }
+    console.log('[OBS10-debug] poll-effect STARTING poll, calling refreshDriverStatus now');
+    refreshDriverStatus();
+    const poll = setInterval(() => {
+      console.log('[OBS10-debug] poll tick, calling refreshDriverStatus');
+      refreshDriverStatus();
+    }, 5000);
+    return () => clearInterval(poll);
+  }, [secondsRemaining, pending?.incidentId, driverStatus, refreshDriverStatus]);
+
   const handleConfirmSafe = async () => {
     if (!pending || !driver?.id) return;
     setIsConfirming(true);
@@ -78,6 +107,11 @@ export function AccidentCheckPrompt() {
       // no explanation.
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setPending(null);
+        // Same reason as the polling effect above (OBS-10): the tap can land
+        // before this driver's own countdown reached 0 (clock skew) but after
+        // the backend already auto-confirmed, so the home screen's banner
+        // needs the same catch-up refresh here, not just from the poll.
+        refreshDriverStatus();
         Alert.alert(
           'Đã hết thời gian xác nhận',
           'Hệ thống đã ghi nhận sự cố và đang điều phối lại đơn hàng của bạn. Vui lòng liên hệ tổng đài nếu bạn vẫn an toàn.'

@@ -287,3 +287,42 @@ export interface DemandHeatmap {
   generatedAt: string;
   cells: DemandCell[];
 }
+
+/** Hạng thành viên — khớp enum MembershipTier của order-service. */
+export type MembershipTier = 'DONG' | 'BAC' | 'VANG' | 'KIM_CUONG';
+
+/** Hạng của tài xế, xét lại mỗi tuần theo sao trung bình + tỉ lệ giao thành công/đúng hạn. */
+export interface DriverTierInfo {
+  driverId: string;
+  tier: MembershipTier;
+  tierLabel: string;
+  avgRating: number;
+  ratingCount: number;
+  successRate: number;
+  onTimeRate: number;
+  deliveryCount: number;
+  windowDays: number;
+  /** Phí nền tảng áp cho đơn giao tiếp theo, vd 0.08 = 8%. */
+  platformFeeRate: number;
+  evaluatedAt?: string | null;
+  nextTier?: {
+    tier: MembershipTier;
+    tierLabel: string;
+    minAvgRating: number;
+    minSuccessRate: number;
+    minOnTimeRate: number;
+    minDeliveries: number;
+    platformFeeRate: number;
+  } | null;
+}
+
+/** Đánh giá doanh nghiệp để lại cho tài xế trên một đơn. */
+export interface DriverRatingReceived {
+  orderId: string;
+  orderCode?: string | null;
+  driverId: string;
+  stars: number;
+  comment?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}

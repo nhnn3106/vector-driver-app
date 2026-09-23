@@ -10,6 +10,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
 import { StopCard } from '../../components/StopCard';
+import { ratingApi } from '../../api/ratingApi';
+import { DriverRatingReceived } from '../../types';
 import { ManifestStop } from '../../types';
 
 interface StopGroup {
@@ -57,6 +59,27 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
     ? [...activeManifest.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder)
     : [];
   const stopGroups = groupStopsByLocation(stops);
+
+  // Đánh giá doanh nghiệp cho các đơn đã giao xong trên chuyến này.
+  const [ratingsByOrderId, setRatingsByOrderId] = React.useState<Record<string, DriverRatingReceived>>({});
+  const deliveredOrderIdsKey = [...new Set(
+    stops
+      .filter((stop) => stop.stopType === 'DELIVERY' && ['COMPLETED', 'SUCCESS'].includes(stop.status as string))
+      .map((stop) => stop.orderId),
+  )].join('|');
+  React.useEffect(() => {
+    if (!deliveredOrderIdsKey) return;
+    let isCurrent = true;
+    ratingApi
+      .getMyRatings(deliveredOrderIdsKey.split('|'))
+      .then((ratings) => {
+        if (isCurrent) setRatingsByOrderId(Object.fromEntries(ratings.map((rating) => [rating.orderId, rating])));
+      })
+      .catch((error) => console.warn('[ManifestDetail] Could not load ratings:', error));
+    return () => {
+      isCurrent = false;
+    };
+  }, [deliveredOrderIdsKey]);
 
   const handleStopPress = (stop: ManifestStop) => {
     navigation.navigate('StopDetail', { stop });
@@ -147,6 +170,7 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
                       isCurrent={currentStop?.id === stop.id}
                       changeBadge={recentlyChangedStops[stop.id]}
                       onPress={() => handleStopPress(stop)}
+                      rating={stop.stopType === 'DELIVERY' ? ratingsByOrderId[stop.orderId] : undefined}
                     />
                   ))}
                 </View>

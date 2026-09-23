@@ -86,6 +86,8 @@ export interface Manifest {
   weightUtilizationPercent: number;
   volumeUtilizationPercent: number;
   stops: ManifestStop[];
+  /** Chỉ có khi status = OFFERED: hạn tài xế phải nhận/từ chối. */
+  offerExpiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -93,6 +95,15 @@ export interface Manifest {
 export type ManifestAddonOfferStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'SUPERSEDED';
 
 export interface ManifestAddonOfferStop {
+  /** Id của stop đã có trên chuyến; vắng với stop thuộc đơn ghép mới. */
+  stopId?: string;
+  status?: string;
+  isNew?: boolean;
+  /** Phút kể từ bây giờ tới điểm này theo tuyến đề xuất. */
+  etaMin?: number;
+  /** Chỉ stop GIAO của đơn cũ: trễ thêm bao nhiêu phút so với ETA hiện tại. */
+  delayMin?: number;
+  customerName?: string;
   orderId: string;
   orderCode?: string;
   sequence: number;
@@ -114,6 +125,12 @@ export interface ManifestAddonOfferMetrics {
   volumeUtilizationPercent?: number;
   additionalDistanceKm: number;
   additionalMinutes: number;
+  /** Chỉ có ở offer do router chèn đơn tạo ra (đổi thứ tự các điểm dừng đang chờ). */
+  reordered?: boolean;
+  firstStopChanged?: boolean;
+  previousTargetStopId?: string | null;
+  newTargetStopId?: string | null;
+  maxOldDeliveryDelayMin?: number;
 }
 
 export interface ManifestAddonOffer {
@@ -253,3 +270,59 @@ export interface PaymentTransaction {
   createdAt: string;
 }
 
+
+export type DemandLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+
+/** Một ô lưới (~1km) trên heatmap nhu cầu; chỉ là số liệu gộp, không có thông tin đơn. */
+export interface DemandCell {
+  lat: number;
+  lng: number;
+  orders: number;
+  drivers: number;
+  score: number;
+  level: DemandLevel;
+}
+
+export interface DemandHeatmap {
+  generatedAt: string;
+  cells: DemandCell[];
+}
+
+/** Hạng thành viên — khớp enum MembershipTier của order-service. */
+export type MembershipTier = 'DONG' | 'BAC' | 'VANG' | 'KIM_CUONG';
+
+/** Hạng của tài xế, xét lại mỗi tuần theo sao trung bình + tỉ lệ giao thành công/đúng hạn. */
+export interface DriverTierInfo {
+  driverId: string;
+  tier: MembershipTier;
+  tierLabel: string;
+  avgRating: number;
+  ratingCount: number;
+  successRate: number;
+  onTimeRate: number;
+  deliveryCount: number;
+  windowDays: number;
+  /** Phí nền tảng áp cho đơn giao tiếp theo, vd 0.08 = 8%. */
+  platformFeeRate: number;
+  evaluatedAt?: string | null;
+  nextTier?: {
+    tier: MembershipTier;
+    tierLabel: string;
+    minAvgRating: number;
+    minSuccessRate: number;
+    minOnTimeRate: number;
+    minDeliveries: number;
+    platformFeeRate: number;
+  } | null;
+}
+
+/** Đánh giá doanh nghiệp để lại cho tài xế trên một đơn. */
+export interface DriverRatingReceived {
+  orderId: string;
+  orderCode?: string | null;
+  driverId: string;
+  stars: number;
+  comment?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}

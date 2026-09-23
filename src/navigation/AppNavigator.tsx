@@ -3,17 +3,20 @@ import { Alert } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuthStore } from '../store/useAuthStore';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { OrderAlertListener } from '../components/OrderAlertListener';
 import { AccidentCheckPrompt } from '../components/AccidentCheckPrompt';
+import { RouteChangeBanner } from '../components/RouteChangeBanner';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { VerificationPendingScreen } from '../screens/auth/VerificationPendingScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
+import { DemandScreen } from '../screens/demand/DemandScreen';
 import { ManifestDetailScreen } from '../screens/manifest/ManifestDetailScreen';
 import { StopDetailScreen } from '../screens/manifest/StopDetailScreen';
 import { ProofOfDeliveryScreen } from '../screens/manifest/ProofOfDeliveryScreen';
@@ -32,6 +35,7 @@ const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
 function HomeTabs() {
+  const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -39,8 +43,8 @@ function HomeTabs() {
         tabBarActiveTintColor: '#2563EB',
         tabBarInactiveTintColor: '#94A3B8',
         tabBarStyle: {
-          height: 60,
-          paddingBottom: 8,
+          height: 60 + insets.bottom,
+          paddingBottom: 8 + insets.bottom,
           paddingTop: 8,
           backgroundColor: '#FFFFFF',
           borderTopColor: '#E2E8F0',
@@ -55,6 +59,8 @@ function HomeTabs() {
             iconName = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Discovery') {
             iconName = focused ? 'list' : 'list-outline';
+          } else if (route.name === 'Demand') {
+            iconName = focused ? 'flame' : 'flame-outline';
           } else if (route.name === 'Wallet') {
             iconName = focused ? 'wallet' : 'wallet-outline';
           } else if (route.name === 'History') {
@@ -67,6 +73,7 @@ function HomeTabs() {
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Trang Chủ' }} />
+      <Tab.Screen name="Demand" component={DemandScreen} options={{ tabBarLabel: 'Nhu Cầu' }} />
       <Tab.Screen name="Wallet" component={WalletScreen} options={{ tabBarLabel: 'Ví & Thanh toán' }} />
       <Tab.Screen name="History" component={HistoryScreen} options={{ tabBarLabel: 'Lịch Sử' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Hồ Sơ' }} />
@@ -124,6 +131,7 @@ export function AppNavigator() {
     </Stack.Navigator>
     {token && !needsVerification && <OrderAlertListener />}
     {token && !needsVerification && <AccidentCheckPrompt />}
+    {token && !needsVerification && <RouteChangeBanner />}
     </>
   );
 }

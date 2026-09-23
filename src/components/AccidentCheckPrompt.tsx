@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import axios from 'axios';
 import { useAuthStore } from '../store/useAuthStore';
 import { dispatchSocketService } from '../services/DispatchSocketService';
 import { incidentApi } from '../api/incidentApi';
@@ -14,7 +15,7 @@ import { incidentApi } from '../api/incidentApi';
  * safety, since the backend already assumes the worst by default.
  */
 export function AccidentCheckPrompt() {
-  const { driver, driverStatus, token } = useAuthStore();
+  const { driver, driverStatus, token, refreshDriverStatus } = useAuthStore();
   const [pending, setPending] = useState<{ incidentId: string; deadline: string } | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -29,11 +30,24 @@ export function AccidentCheckPrompt() {
     const unsubscribe = dispatchSocketService.onAccidentCheckRequired((payload) => {
       setPending(payload);
     });
+    // Socket.IO never replays events missed while disconnected (see the
+    // comment on DispatchSocketService's own 'connect' handler) — the same
+    // reason callers reload pending manifest offers on reconnect. A brief
+    // drop is exactly when this driver's accident.check_required push (or
+    // the backend's own auto-confirm right after it) can be missed entirely,
+    // silently leaving the home screen on the stale green "online" banner
+    // with no modal ever shown to trigger the expiry-poll below (OBS-10).
+    // Refreshing here catches that up as soon as the socket comes back,
+    // independently of whether the modal itself ever appeared.
+    const unsubscribeConnected = dispatchSocketService.onConnected(() => {
+      refreshDriverStatus();
+    });
 
     return () => {
       unsubscribe();
+      unsubscribeConnected();
     };
-  }, [driver?.id, driverStatus, token]);
+  }, [driver?.id, driverStatus, token, refreshDriverStatus]);
 
   useEffect(() => {
     if (!pending?.deadline) {
@@ -42,7 +56,15 @@ export function AccidentCheckPrompt() {
     }
 
     const updateRemaining = () => {
-      const remaining = Math.max(0, Math.ceil((new Date(pending.deadline).getTime() - Date.now()) / 1000));
+      const deadlineMs = new Date(pending.deadline).getTime();
+      // A malformed/unparseable deadline (e.g. a backend serialization bug) must
+      // read as "already expired", not NaN — NaN would leave secondsRemaining
+      // stuck at NaN forever: the countdown text shows "NaN", and since
+      // `timedOut = secondsRemaining === 0` is false for NaN, the confirm
+      // button would never lock even though the server-side window is gone.
+      const remaining = Number.isFinite(deadlineMs)
+        ? Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000))
+        : 0;
       setSecondsRemaining(remaining);
       // Không tự đóng khi hết giờ: backend sẽ tự xác nhận tai nạn và xử lý —
       // để modal mở cho tài xế thấy rõ họ đã lỡ cửa sổ xác nhận, thay vì biến
@@ -54,14 +76,57 @@ export function AccidentCheckPrompt() {
     return () => clearInterval(timer);
   }, [pending?.deadline]);
 
+  // The backend auto-confirms the accident (driver -> INCIDENT, vehicle ->
+  // BROKEN) around this same deadline, independently of whatever the driver
+  // does with this modal. Without this, the home screen kept showing the
+  // green "online" banner until the driver force-closed and reopened the app
+  // (initializeAuth is the only other place that re-reads driver.status) — a
+  // driver who just backgrounds/foregrounds, or never looks at this modal
+  // again, would believe they are still online and eligible for new orders
+  // while the backend has already locked them out (OBS-10).
+  //
+  // Polls every 5s instead of a single one-shot call: fleet-service's own
+  // `expireUnansweredAccidentChecks` sweep runs on a 5s fixedDelay, so a
+  // refresh fired right as the client-side countdown hits 0 can easily race
+  // ahead of the backend and read the still-BUSY status. Stops as soon as the
+  // store actually observes INCIDENT (refreshDriverStatus's own guard is a
+  // no-op once driverStatus is already INCIDENT).
+  useEffect(() => {
+    if (secondsRemaining !== 0 || !pending?.incidentId || driverStatus === 'INCIDENT') {
+      return undefined;
+    }
+    refreshDriverStatus();
+    const poll = setInterval(refreshDriverStatus, 5000);
+    return () => clearInterval(poll);
+  }, [secondsRemaining, pending?.incidentId, driverStatus, refreshDriverStatus]);
+
   const handleConfirmSafe = async () => {
     if (!pending || !driver?.id) return;
     setIsConfirming(true);
     try {
       await incidentApi.confirmSafe(pending.incidentId, driver.id);
       setPending(null);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Confirm safe error', error);
+      // 409 = the backend already auto-confirmed the accident (deadline passed
+      // server-side, possibly before the client even noticed — e.g. the NaN
+      // countdown bug this modal used to hit). Tapping again cannot help, and
+      // silently doing nothing left the driver staring at a dead dialog with
+      // no explanation.
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        setPending(null);
+        // Same reason as the polling effect above (OBS-10): the tap can land
+        // before this driver's own countdown reached 0 (clock skew) but after
+        // the backend already auto-confirmed, so the home screen's banner
+        // needs the same catch-up refresh here, not just from the poll.
+        refreshDriverStatus();
+        Alert.alert(
+          'Đã hết thời gian xác nhận',
+          'Hệ thống đã ghi nhận sự cố và đang điều phối lại đơn hàng của bạn. Vui lòng liên hệ tổng đài nếu bạn vẫn an toàn.'
+        );
+      } else {
+        Alert.alert('Không thể xác nhận', 'Vui lòng kiểm tra kết nối mạng và thử lại.');
+      }
     } finally {
       setIsConfirming(false);
     }

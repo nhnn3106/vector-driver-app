@@ -1,15 +1,20 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ManifestStop } from '../types';
+import { DriverRatingReceived, ManifestStop } from '../types';
+import { StarRow } from './StarRow';
 
 interface StopCardProps {
   stop: ManifestStop;
   isCurrent?: boolean;
+  /** Stop vừa được thêm / dời thứ tự sau khi nhận đơn ghép. */
+  changeBadge?: 'NEW' | 'MOVED';
   onPress?: () => void;
+  /** Đánh giá doanh nghiệp để lại cho đơn này (chỉ có ở điểm giao đã xong). */
+  rating?: DriverRatingReceived;
 }
 
-export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) => {
+export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, changeBadge, onPress, rating }) => {
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
   const isCompleted = stop.status === 'COMPLETED';
@@ -44,7 +49,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
             )}
           </View>
 
-          <View>
+          <View style={styles.headerText}>
             <View style={styles.typeRow}>
               <Text
                 style={[
@@ -59,9 +64,24 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
                   <Text style={styles.currentBadgeText}>CHẶNG HIỆN TẠI</Text>
                 </View>
               )}
+              {changeBadge && (
+                <View style={[styles.changeBadge, changeBadge === 'NEW' ? styles.changeBadgeNew : styles.changeBadgeMoved]}>
+                  <Text style={[styles.changeBadgeText, changeBadge === 'NEW' ? styles.changeBadgeNewText : styles.changeBadgeMovedText]}>
+                    {changeBadge === 'NEW' ? 'MỚI' : 'ĐỔI THỨ TỰ'}
+                  </Text>
+                </View>
+              )}
             </View>
             {stop.orderCode && (
               <Text style={styles.orderCode}>Mã đơn: {stop.orderCode}</Text>
+            )}
+            {rating && (
+              <View style={styles.ratingRow}>
+                <StarRow value={rating.stars} size={12} />
+                {rating.comment ? (
+                  <Text style={styles.ratingComment} numberOfLines={2}>“{rating.comment}”</Text>
+                ) : null}
+              </View>
             )}
           </View>
         </View>
@@ -125,6 +145,15 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, onPress }) 
 };
 
 const styles = StyleSheet.create({
+  ratingRow: {
+    marginTop: 4,
+    gap: 2,
+  },
+  ratingComment: {
+    fontSize: 11,
+    color: '#64748B',
+    fontStyle: 'italic',
+  },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
@@ -185,8 +214,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 13,
   },
+  headerText: {
+    flex: 1,
+  },
   typeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
   },
@@ -213,6 +246,30 @@ const styles = StyleSheet.create({
     color: '#1D4ED8',
     fontSize: 9,
     fontWeight: '700',
+  },
+  changeBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  changeBadgeNew: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  changeBadgeMoved: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  changeBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  changeBadgeNewText: {
+    color: '#047857',
+  },
+  changeBadgeMovedText: {
+    color: '#B45309',
   },
   orderCode: {
     fontSize: 11,

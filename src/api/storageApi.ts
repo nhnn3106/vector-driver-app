@@ -2,10 +2,13 @@ import { API_CONFIG } from '../constants/config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { useAuthStore } from '../store/useAuthStore';
+import { assertPhotoAvailable } from '../utils/pickedPhoto';
 
 export const storageApi = {
   uploadImage: async (uri: string, filename?: string, stopType: 'PICKUP' | 'DELIVERY' | 'RETURN' = 'DELIVERY'): Promise<string> => {
     try {
+      // Fail early with a clear message if the picked photo was purged from the cache.
+      assertPhotoAvailable(uri);
       const driverId = useAuthStore.getState().driver?.id;
       const fileType = uri.endsWith('.png') ? 'image/png' : 'image/jpeg';
       const name = filename || `evidence_${Date.now()}.jpg`;
@@ -54,6 +57,48 @@ export const storageApi = {
       console.error('[storageApi] Upload failed:', e.message);
       throw e;
     }
+  },
+
+  /** Uploads an incident-scene photo taken from ReportIncidentScreen. */
+  uploadIncidentEvidence: async (uri: string, filename?: string): Promise<string> => {
+    assertPhotoAvailable(uri);
+    const driverId = useAuthStore.getState().driver?.id;
+    const fileType = uri.endsWith('.png') ? 'image/png' : 'image/jpeg';
+    const name = filename || `incident_${Date.now()}.jpg`;
+
+    let endpointUrl = `${API_CONFIG.GATEWAY_URL}/api/v1/upload/driver/incident/presigned-url?fileName=${encodeURIComponent(name)}&contentType=${encodeURIComponent(fileType)}`;
+    if (driverId) {
+      endpointUrl += `&driverId=${encodeURIComponent(driverId)}`;
+    }
+
+    const token = await AsyncStorage.getItem('driver_token');
+    const presignedRes = await fetch(endpointUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!presignedRes.ok) {
+      throw new Error('Failed to get presigned URL');
+    }
+    const { uploadUrl, fileUrl } = await presignedRes.json();
+
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState === 4) {
+          if (xhr.status === 200 || xhr.status === 204) {
+            resolve();
+          } else {
+            reject(new Error('Failed to upload image to storage, status: ' + xhr.status));
+          }
+        }
+      };
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Content-Type', fileType);
+
+      const fileUri = Platform.OS === 'ios' ? uri.replace('file://', '') : uri;
+      xhr.send({ uri: fileUri, type: fileType, name } as any);
+    });
+
+    return fileUrl;
   },
 
   /**

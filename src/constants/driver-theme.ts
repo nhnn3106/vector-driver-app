@@ -1,8 +1,8 @@
 export const DriverColors = {
-  primary: '#0056D2',
+  primary: '#2563EB',
   success: '#00D26A',
   background: '#FFFFFF',
-  surface: '#F4F7FA',
+  surface: '#F8FAFC',
   border: '#E2E8F0',
   heading: '#0F172A',
   body: '#475569',

@@ -11,14 +11,17 @@ import {
   Alert,
   ActivityIndicator
 } from 'react-native';
+import axios from 'axios';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { storageApi } from '../../api/storageApi';
+import { PhotoUnavailableError, discardPickedPhoto, persistPickedPhoto } from '../../utils/pickedPhoto';
 import { walletApi } from '../../api/walletApi';
 import { ManifestStop, DeliveryCollectionQrDto, DeliveryCollectionStatusDto } from '../../types';
 import { useCountdown, formatCountdown } from '../../hooks/useCountdown';
+import { dispatchSocketService } from '../../services/DispatchSocketService';
 
 const QR_POLL_INTERVAL_MS = 4000;
 
@@ -39,7 +42,9 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   // stop.shippingFee = 0, và không có tiền hàng phải thu).
   // Khoản này luôn thu tiền mặt, không đi qua QR chuyển khoản "THU TIỀN HÀNG"
   // bên dưới vì QR đó nộp thẳng vào tài khoản công ty thay cho doanh nghiệp.
-  const shippingFee = Number(stop.shippingFee) || 0;
+  // Chỉ đơn COD mới thu phí ship từ người nhận; đơn PREPAID (trả ví) thì shop đã trả phí
+  // qua ví, dù order-service vẫn gửi kèm shippingFee trong stop.
+  const shippingFee = isCod ? Number(stop.shippingFee) || 0 : 0;
   const totalToCollect = codAmount + shippingFee;
   const needsCollection = isCodEligible && codAmount > 0;
   const needsShippingFeeCash = isCodEligible && shippingFee > 0;
@@ -57,6 +62,36 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const isQrExpired = qrRemainingMs !== null && qrRemainingMs <= 0;
   const isQrPaid = qrPaymentStatus === 'SUCCESS';
   const waitingForQrPayment = collectionMethod === 'QR' && !isQrPaid;
+
+  // Đưa tài xế về Trang Chủ (nơi useFocusEffect tự fetch lại đúng task hiện tại,
+  // vd. task RETURN mới sinh ra) thay vì để họ kẹt lại màn hình đang thao tác
+  // trên 1 stop đã bị huỷ/thay thế ở phía server.
+  const bailToHome = (message: string) => {
+    Alert.alert('Đơn hàng đã thay đổi', message, [
+      {
+        text: 'Đã hiểu',
+        onPress: () => navigation.reset({ index: 0, routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }] }),
+      },
+    ]);
+  };
+
+  // route.params.stop là ảnh chụp một lần lúc mở màn hình, không tự cập nhật.
+  // Nếu trong lúc tài xế đang chụp bằng chứng mà doanh nghiệp huỷ đơn (server
+  // huỷ stop DELIVERY hiện tại, sinh stop RETURN mới), backend đúng ra sẽ từ
+  // chối submit bằng 409 — nhưng tài xế vẫn thấy màn hình cũ như bình thường
+  // cho tới khi bấm nút. Lắng nghe thẳng sự kiện realtime để phát hiện ngay
+  // khi đang đứng ở màn hình, thay vì chỉ phát hiện qua lỗi 409 lúc submit.
+  useEffect(() => {
+    const unsubscribe = dispatchSocketService.onManifestUpdated((manifest) => {
+      if (submitInFlight.current) return;
+      const updatedStop = manifest?.stops?.find((s: ManifestStop) => s.id === stop.id);
+      if (!updatedStop || updatedStop.status === 'CANCELED') {
+        bailToHome('Đơn hàng vừa được cập nhật (có thể đã được yêu cầu hoàn hàng). Vui lòng quay về trang chủ để xem công việc mới nhất.');
+      }
+    });
+    return unsubscribe;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stop.id]);
 
   // Khách chuyển khoản: hiện QR "VEC GIAO {orderCode}" ngay, không đợi khách quét
   // xong mới cho tài xế đi tiếp — khớp tinh thần "không cần kiểm tra" của cả 2 nhánh.
@@ -119,26 +154,28 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
     }
 
     const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       quality: 0.8,
     });
 
     if (!result.canceled && result.assets && result.assets[0]) {
-      setImageUri(result.assets[0].uri);
+      // Keep our own copy: the picker's cache file can be purged by Android.
+      setImageUri(await persistPickedPhoto(result.assets[0].uri));
     }
   };
 
   // Pick photo from gallery
   const handlePickPhoto = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       quality: 0.8,
     });
 
     if (!result.canceled && result.assets && result.assets[0]) {
-      setImageUri(result.assets[0].uri);
+      // Keep our own copy: the picker's cache file can be purged by Android.
+      setImageUri(await persistPickedPhoto(result.assets[0].uri));
     }
   };
 
@@ -175,6 +212,8 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         },
       );
 
+      discardPickedPhoto(imageUri);
+
       // 3. Việc tất toán tiền hàng/escrow diễn ra tự động ở payment-service khi
       // order.delivered tới (xem WalletService.settleOrderDelivery) — không cần
       // tài xế tự gọi API nào thêm ở đây, kể cả khi chọn thu tiền mặt.
@@ -198,7 +237,19 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       ], { cancelable: false });
     } catch (e: any) {
       submitInFlight.current = false;
-      Alert.alert('Lỗi', e.message || 'Không thể lưu bằng chứng.');
+      // 409 = stop này không còn ở trạng thái chờ xử lý nữa phía server (vd. đã
+      // bị huỷ vì doanh nghiệp yêu cầu hoàn hàng ngay trong lúc tài xế đang
+      // chụp bằng chứng). Bằng chứng vừa chụp không còn áp dụng được nữa —
+      // đừng để tài xế bấm lại vào đúng lỗi này, đưa thẳng về trang chủ.
+      if (axios.isAxiosError(e) && e.response?.status === 409) {
+        bailToHome('Đơn hàng vừa được cập nhật (có thể đã được yêu cầu hoàn hàng). Vui lòng quay về trang chủ để xem công việc mới nhất.');
+      } else if (e instanceof PhotoUnavailableError) {
+        // The photo file is gone: drop the stale preview so the driver picks a new one.
+        setImageUri(null);
+        Alert.alert('Cần chọn lại ảnh', e.message);
+      } else {
+        Alert.alert('Lỗi', e.message || 'Không thể lưu bằng chứng.');
+      }
     } finally {
       // Keep the action locked after success until the dialog navigates away.
       if (!submitInFlight.current) {

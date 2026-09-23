@@ -17,10 +17,18 @@ import { StatusToggle } from '../../components/StatusToggle';
 import { StopCard } from '../../components/StopCard';
 import { WalletWidget } from '../../components/WalletWidget';
 import { NotificationBell } from '../../components/NotificationBell';
+import { DriverColors } from '../../constants/driver-theme';
 
 export const HomeScreen = ({ navigation }: any) => {
-  const { driver, vehicle, driverStatus, setDriverStatus, backgroundLocationDenied } = useAuthStore();
-  const { activeManifest, currentStop, isLoading, fetchDriverManifests } = useTaskStore();
+  const { driver, vehicle, driverStatus, setDriverStatus, refreshDriverStatus, backgroundLocationDenied } = useAuthStore();
+  const {
+    activeManifest,
+    currentStop,
+    isLoading,
+    fetchDriverManifests,
+    recoverPendingOffers,
+    recentlyChangedStops,
+  } = useTaskStore();
   const fetchUnreadCount = useNotificationStore((state) => state.fetchUnreadCount);
 
   // Bottom-tab screens remain mounted while the driver visits other pages.
@@ -32,15 +40,29 @@ export const HomeScreen = ({ navigation }: any) => {
       if (!driver?.id) return;
 
       void fetchDriverManifests(driver.id, true);
+      void recoverPendingOffers(driver.id);
       const shouldPoll = driverStatus === 'AVAILABLE' || Boolean(activeManifest);
       if (!shouldPoll) return;
 
       const intervalId = setInterval(() => {
         void fetchDriverManifests(driver.id, true);
+        // Offer có thể được tạo lúc socket đang rớt; nạp lại để không bỏ lỡ.
+        void recoverPendingOffers(driver.id);
       }, 10000);
 
       return () => clearInterval(intervalId);
-    }, [activeManifest?.id, driver?.id, driverStatus, fetchDriverManifests]),
+    }, [activeManifest?.id, driver?.id, driverStatus, fetchDriverManifests, recoverPendingOffers]),
+  );
+
+  // An accident report puts the driver in INCIDENT on the server; the app has to
+  // notice it (and later the operator re-opening the account) without a restart.
+  useFocusEffect(
+    useCallback(() => {
+      void refreshDriverStatus();
+      if (driverStatus !== 'INCIDENT') return;
+      const intervalId = setInterval(() => void refreshDriverStatus(), 15000);
+      return () => clearInterval(intervalId);
+    }, [driverStatus, refreshDriverStatus]),
   );
 
   useFocusEffect(
@@ -55,38 +77,48 @@ export const HomeScreen = ({ navigation }: any) => {
 
   const totalStops = activeManifest?.stops?.length || 0;
   const completedStops =
-    activeManifest?.stops?.filter((s) => s.status === 'COMPLETED').length || 0;
+    activeManifest?.stops?.filter((s) => ['COMPLETED', 'SUCCESS'].includes(s.status as string)).length || 0;
+  const openStops = [...(activeManifest?.stops ?? [])]
+    .filter((s) => ['PENDING', 'IN_PROGRESS', 'ARRIVED'].includes(s.status))
+    .sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+  const upcomingStops = openStops.filter((s) => s.id !== currentStop?.id);
+  const manifestStatusLabel =
+    activeManifest?.status === 'IN_PROGRESS' ? 'ĐANG CHẠY' : activeManifest?.status === 'ASSIGNED' ? 'ĐÃ NHẬN' : activeManifest?.status;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={handleRefresh} />}
       >
         {/* Driver Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>Xin chào,</Text>
-            <Text style={styles.driverName}>{driver?.fullName || 'Tài Xế'}</Text>
-            <View style={styles.vehicleBadge}>
-              <Ionicons name="car-sharp" size={14} color="#2563EB" />
-              <Text style={styles.vehicleText}>
-                Xe: <Text style={{fontWeight: 'bold'}}>{vehicle?.plateNumber || '51K-123.45'}</Text> ({vehicle?.vehicleType || 'Xe tải'})
-              </Text>
+          <View style={styles.headerTop}>
+            <View style={styles.headerName}>
+              <Text style={styles.greeting}>Xin chào,</Text>
+              <Text style={styles.driverName} numberOfLines={1}>{driver?.fullName || 'Tài Xế'}</Text>
+            </View>
+            <View style={styles.headerRight}>
+              <NotificationBell onPress={() => navigation.navigate('Notifications')} />
+              <TouchableOpacity
+                style={styles.incidentButton}
+                activeOpacity={0.8}
+                onPress={() => navigation.navigate('ReportIncident')}
+              >
+                <Ionicons name="warning" size={14} color="#DC2626" />
+                <Text style={styles.incidentButtonText}>Sự cố</Text>
+              </TouchableOpacity>
             </View>
           </View>
 
-          <View style={styles.headerRight}>
-            <NotificationBell onPress={() => navigation.navigate('Notifications')} />
+          <View style={styles.headerBottom}>
+            <View style={styles.vehicleBadge}>
+              <Ionicons name="car-sharp" size={14} color={DriverColors.primary} />
+              <Text style={styles.vehicleText} numberOfLines={1}>
+                Xe: <Text style={{fontWeight: 'bold'}}>{vehicle?.plateNumber || '51K-123.45'}</Text> ({vehicle?.vehicleType || 'Xe tải'})
+              </Text>
+            </View>
             <WalletWidget />
-            <TouchableOpacity
-              style={styles.incidentButton}
-              activeOpacity={0.8}
-              onPress={() => navigation.navigate('ReportIncident')}
-            >
-              <Ionicons name="warning" size={14} color="#DC2626" />
-              <Text style={styles.incidentButtonText}>Sự cố</Text>
-            </TouchableOpacity>
           </View>
         </View>
 
@@ -110,7 +142,7 @@ export const HomeScreen = ({ navigation }: any) => {
                 <View style={styles.manifestCodeRow}>
                   <Text style={styles.manifestCode}>{activeManifest.manifestCode}</Text>
                   <View style={styles.manifestStatusBadge}>
-                    <Text style={styles.manifestStatusText}>{activeManifest.status}</Text>
+                    <Text style={styles.manifestStatusText}>{manifestStatusLabel}</Text>
                   </View>
                 </View>
                 <Text style={styles.zoneText}>Khu vực: {activeManifest.zoneId || 'HCM-ALL'}</Text>
@@ -158,22 +190,60 @@ export const HomeScreen = ({ navigation }: any) => {
                 <StopCard
                   stop={currentStop}
                   isCurrent={true}
+                  changeBadge={recentlyChangedStops[currentStop.id]}
                   onPress={() => navigation.navigate('StopDetail', { stop: currentStop })}
                 />
                 <TouchableOpacity
                   activeOpacity={0.85}
-                  onPress={() => navigation.navigate('Route')}
+                  onPress={() =>
+                    currentStop.status === 'ARRIVED'
+                      ? navigation.navigate('StopDetail', { stop: currentStop })
+                      : navigation.navigate('Route')
+                  }
                   style={styles.actionButton}
                 >
-                  <Ionicons name="navigate" size={18} color="#FFFFFF" />
+                  <Ionicons name={currentStop.status === 'ARRIVED' ? 'checkmark-circle' : 'navigate'} size={18} color="#FFFFFF" />
                   <Text style={styles.actionButtonText}>
-                    {currentStop.stopType === 'PICKUP'
-                      ? 'BẮT ĐẦU ĐI LẤY HÀNG'
-                      : currentStop.stopType === 'RETURN'
-                        ? 'BẮT ĐẦU ĐI HOÀN HÀNG'
-                        : 'BẮT ĐẦU ĐI GIAO HÀNG'}
+                    {currentStop.status === 'ARRIVED'
+                      ? 'TIẾP TỤC XÁC NHẬN TẠI ĐIỂM DỪNG'
+                      : currentStop.stopType === 'PICKUP'
+                        ? 'BẮT ĐẦU ĐI LẤY HÀNG'
+                        : currentStop.stopType === 'RETURN'
+                          ? 'BẮT ĐẦU ĐI HOÀN HÀNG'
+                          : 'BẮT ĐẦU ĐI GIAO HÀNG'}
                   </Text>
                 </TouchableOpacity>
+
+                {upcomingStops.length > 0 && (
+                  <View style={styles.upcomingBox}>
+                    <Text style={styles.sectionTitle}>CÁC ĐIỂM DỪNG TIẾP THEO ({upcomingStops.length}):</Text>
+                    {upcomingStops.slice(0, 3).map((stop) => (
+                      <TouchableOpacity
+                        key={stop.id}
+                        activeOpacity={0.8}
+                        style={styles.upcomingRow}
+                        onPress={() => navigation.navigate('StopDetail', { stop })}
+                      >
+                        <View style={[styles.upcomingBadge, stop.stopType === 'PICKUP' ? styles.upcomingPickup : styles.upcomingDelivery]}>
+                          <Text style={styles.upcomingBadgeText}>{stop.sequenceOrder}</Text>
+                        </View>
+                        <Text style={styles.upcomingAddress} numberOfLines={1}>
+                          {stop.stopType === 'PICKUP' ? 'Lấy' : stop.stopType === 'RETURN' ? 'Hoàn' : 'Giao'} · {stop.address || 'Địa chỉ điểm dừng'}
+                        </Text>
+                        {recentlyChangedStops[stop.id] && (
+                          <Text style={styles.upcomingChange}>
+                            {recentlyChangedStops[stop.id] === 'NEW' ? 'MỚI' : 'ĐỔI THỨ TỰ'}
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    ))}
+                    {upcomingStops.length > 3 && (
+                      <TouchableOpacity onPress={() => navigation.navigate('ManifestDetail', { manifestId: activeManifest.id })}>
+                        <Text style={styles.upcomingMore}>Xem tất cả {upcomingStops.length} điểm dừng</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
               </View>
             ) : (
               <View style={styles.allDoneBanner}>
@@ -187,7 +257,7 @@ export const HomeScreen = ({ navigation }: any) => {
             <Ionicons name="bicycle-outline" size={48} color="#94A3B8" />
             <Text style={styles.emptyTitle}>Chưa Có Chuyến Hàng Nào</Text>
             <Text style={styles.emptyDesc}>
-              Hãy giữ trạng thái TRỰC TUYẾN. Khi điều phối viên bấm gom chuyến từ hệ thống AI, lịch trình sẽ tự động hiển thị ở đây.
+              Hãy giữ trạng thái TRỰC TUYẾN. Khi có đơn phù hợp, hệ thống sẽ tự chào đơn bằng hộp thoại nhận đơn kèm thông báo đẩy — bạn chỉ có vài chục giây để nhận. Chuyến đã nhận sẽ hiển thị ở đây.
             </Text>
             <TouchableOpacity onPress={handleRefresh} style={styles.refreshButton}>
               <Ionicons name="refresh" size={16} color="#2563EB" />
@@ -207,8 +277,8 @@ export const HomeScreen = ({ navigation }: any) => {
             <Text style={styles.statBoxLabel}>Khối lượng chở</Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statBoxValue}>100%</Text>
-            <Text style={styles.statBoxLabel}>Tỷ lệ đúng hẹn</Text>
+            <Text style={styles.statBoxValue}>{openStops.length}</Text>
+            <Text style={styles.statBoxLabel}>Điểm dừng còn lại</Text>
           </View>
         </View>
       </ScrollView>
@@ -226,10 +296,23 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    gap: 10,
     marginBottom: 8,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  headerName: {
+    flex: 1,
+  },
+  headerBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
   },
   greeting: {
     fontSize: 12,
@@ -248,8 +331,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
-    marginTop: 4,
-    alignSelf: 'flex-start',
+    flexShrink: 1,
     gap: 4,
   },
   vehicleText: {
@@ -407,6 +489,31 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.3,
   },
+  upcomingBox: {
+    marginTop: 14,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  upcomingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+  },
+  upcomingBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  upcomingPickup: { backgroundColor: '#10B981' },
+  upcomingDelivery: { backgroundColor: '#F97316' },
+  upcomingBadgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  upcomingAddress: { flex: 1, fontSize: 12, color: '#334155' },
+  upcomingChange: { fontSize: 9, fontWeight: '800', color: '#B45309' },
+  upcomingMore: { fontSize: 12, fontWeight: '700', color: '#2563EB', paddingVertical: 6 },
   allDoneBanner: {
     alignItems: 'center',
     paddingVertical: 16,

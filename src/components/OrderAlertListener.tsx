@@ -1,23 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import axios from 'axios';
 import { dispatchApi } from '../api/dispatchApi';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTaskStore } from '../store/useTaskStore';
 import { useWalletStore } from '../store/useWalletStore';
 import { dispatchSocketService } from '../services/DispatchSocketService';
+import { AddonRoutePreview } from './AddonRoutePreview';
 
 export function OrderAlertListener() {
   const { driver, driverStatus, token } = useAuthStore();
   const {
     addonOffer,
     setAddonOffer,
-    loadPendingAddonOffer,
+    offeredManifest,
+    setOfferedManifest,
+    recoverPendingOffers,
     acceptAddonOffer,
     rejectAddonOffer,
     fetchDriverManifests,
+    activeManifest,
   } = useTaskStore();
-  const [offeredManifest, setOfferedManifest] = useState<any>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
 
@@ -31,7 +34,19 @@ export function OrderAlertListener() {
     // A freelancer must stay connected while BUSY; add-on offers are sent to
     // the driver who already owns an active route.
     dispatchSocketService.connect(driver.id, token);
-    void loadPendingAddonOffer(driver.id);
+    // Offer có thể đã được tạo lúc app tắt/mất mạng; socket không phát lại.
+    void recoverPendingOffers(driver.id);
+    const unsubscribeConnected = dispatchSocketService.onConnected(() => {
+      void recoverPendingOffers(driver.id);
+    });
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void recoverPendingOffers(driver.id);
+    });
+    const unsubscribeOfferResolved = dispatchSocketService.onManifestOfferResolved((manifest) => {
+      if (manifest?.id && useTaskStore.getState().offeredManifest?.id === manifest.id) {
+        setOfferedManifest(null);
+      }
+    });
 
     const unsubscribeManifest = dispatchSocketService.onManifestOffered((manifest) => {
       setOfferedManifest(manifest);
@@ -39,14 +54,23 @@ export function OrderAlertListener() {
     const unsubscribeAddon = dispatchSocketService.onManifestAddonOffered((offer) => {
       setAddonOffer(offer);
     });
-    const unsubscribeResolved = dispatchSocketService.onManifestAddonResolved(() => {
+    const unsubscribeResolved = dispatchSocketService.onManifestAddonResolved((offer) => {
+      const wasShowing = useTaskStore.getState().addonOffer?.id === offer?.id;
       setAddonOffer(null);
+      // Lộ trình đổi (vd tài xế vừa xong một điểm) khiến đề xuất không còn khớp:
+      // nói rõ thay vì để hộp thoại biến mất không lý do.
+      if (wasShowing && offer?.status === 'SUPERSEDED') {
+        Alert.alert('Lộ trình đã thay đổi', 'Đề xuất ghép đơn không còn phù hợp với lộ trình hiện tại và đã bị huỷ.');
+      }
     });
     const unsubscribeUpdated = dispatchSocketService.onManifestUpdated(() => {
       void fetchDriverManifests(driver.id, true);
     });
 
     return () => {
+      unsubscribeConnected();
+      appStateSubscription.remove();
+      unsubscribeOfferResolved();
       unsubscribeManifest();
       unsubscribeAddon();
       unsubscribeResolved();
@@ -79,6 +103,19 @@ export function OrderAlertListener() {
     return () => clearInterval(timer);
   }, [addonOffer?.id, addonOffer?.expiresAt, offeredManifest?.id, offeredManifest?.offerExpiresAt]);
 
+  // 409 gộp chung nhiều lý do khác nhau ở backend (đơn đã hết hạn/bị nhận mất
+  // LẪN không đủ số dư ký quỹ — xem assertDriverEscrowAffordable ở
+  // dispatch.service.ts). Trước đây mọi lỗi non-409 bị nuốt im lặng và 409
+  // chỉ đóng modal mà không nói lý do, khiến tài xế thấy "báo lỗi rồi im
+  // luôn" khi không đủ tiền ký quỹ. Luôn hiện message thật từ backend.
+  const extractErrorMessage = (error: unknown, fallback: string): string => {
+    if (axios.isAxiosError(error)) {
+      const data = error.response?.data as { message?: string } | undefined;
+      if (data?.message) return data.message;
+    }
+    return fallback;
+  };
+
   const handleAcceptManifest = async () => {
     if (!offeredManifest || !driver?.id) return;
     setIsProcessing(true);
@@ -92,9 +129,11 @@ export function OrderAlertListener() {
       setOfferedManifest(null);
     } catch (error) {
       console.error('Accept manifest error', error);
-      // 409 = manifest already left OFFERED status (auto-expired, or resolved
-      // from another session) — the offer is stale, not a retryable failure.
-      // Leaving the modal open just makes the driver retry into the same 409.
+      Alert.alert('Không thể nhận đơn', extractErrorMessage(error, 'Đã có lỗi xảy ra, vui lòng thử lại.'));
+      // 409 = manifest already left OFFERED status (auto-expired, resolved
+      // from another session, or rejected for insufficient escrow balance) —
+      // the offer is stale either way, not a retryable failure. Leaving the
+      // modal open just makes the driver retry into the same 409.
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setOfferedManifest(null);
       }
@@ -114,6 +153,8 @@ export function OrderAlertListener() {
       console.error('Reject manifest error', error);
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setOfferedManifest(null);
+      } else {
+        Alert.alert('Không thể từ chối đơn', extractErrorMessage(error, 'Đã có lỗi xảy ra, vui lòng thử lại.'));
       }
     } finally {
       setIsProcessing(false);
@@ -127,6 +168,7 @@ export function OrderAlertListener() {
       await acceptAddonOffer(addonOffer.id, driver.id);
     } catch (error) {
       console.error('Accept add-on error', error);
+      Alert.alert('Không thể nhận đơn', extractErrorMessage(error, 'Đã có lỗi xảy ra, vui lòng thử lại.'));
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setAddonOffer(null);
       }
@@ -144,6 +186,8 @@ export function OrderAlertListener() {
       console.error('Reject add-on error', error);
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setAddonOffer(null);
+      } else {
+        Alert.alert('Không thể từ chối đơn', extractErrorMessage(error, 'Đã có lỗi xảy ra, vui lòng thử lại.'));
       }
     } finally {
       setIsProcessing(false);
@@ -157,7 +201,7 @@ export function OrderAlertListener() {
   // collection so an incomplete add-on offer cannot crash the entire app.
   const newOrderIds = Array.isArray(addonOffer?.newOrderIds) ? addonOffer.newOrderIds : [];
   const proposedStops = Array.isArray(addonOffer?.proposedStops) ? addonOffer.proposedStops : [];
-  const newStops = proposedStops.filter((stop) => newOrderIds.includes(stop.orderId));
+  const newStops = proposedStops.filter((stop) => stop.isNew || newOrderIds.includes(stop.orderId));
   const pickupAddress = newStops.find((stop) => stop.type === 'PICKUP')?.address;
   const deliveryAddress = newStops.find((stop) => stop.type === 'DELIVERY')?.address;
   const additionalDistance = addonOffer?.proposedMetrics?.additionalDistanceKm;
@@ -170,6 +214,8 @@ export function OrderAlertListener() {
   const volumeUtilizationPercent = addonOffer?.proposedMetrics?.volumeUtilizationPercent;
   const hasWeightInfo = Number.isFinite(totalWeightKg) && Number.isFinite(weightUtilizationPercent);
   const hasVolumeInfo = Number.isFinite(totalVolumeCbm) && Number.isFinite(volumeUtilizationPercent);
+  const firstStopChanged = addonOffer?.proposedMetrics?.firstStopChanged === true;
+  const routeReordered = addonOffer?.proposedMetrics?.reordered === true;
 
   // declaredValue/shippingFee are duplicated on both the PICKUP and DELIVERY
   // stop of the same order (see dispatcher-service buildStopSnapshots), so
@@ -212,8 +258,11 @@ export function OrderAlertListener() {
         <View style={styles.container}>
           {isAddon ? (
             <>
-              <Text style={styles.title}>ĐƠN GHÉP MỚI</Text>
-              <Text style={styles.text}>Bạn có {newOrderIds.length} đơn tiện đường.</Text>
+              <Text style={styles.title}>{firstStopChanged ? 'ĐƠN GHÉP MỚI · ĐỔI ĐIỂM ĐANG ĐI' : 'ĐƠN GHÉP MỚI'}</Text>
+              <ScrollView style={styles.addonScroll} showsVerticalScrollIndicator>
+              <Text style={styles.text}>
+                {newOrderIds.length} đơn ghép mới vào lộ trình hiện tại của bạn.
+              </Text>
               {pickupAddress && <Text style={styles.text}>Lấy hàng: {pickupAddress}</Text>}
               {deliveryAddress && <Text style={styles.text}>Giao hàng: {deliveryAddress}</Text>}
               <Text style={styles.text}>
@@ -239,17 +288,29 @@ export function OrderAlertListener() {
                   Bạn sẽ nhận thêm: {formatVnd(estimatedDriverEarning)} (đã trừ phí nền tảng)
                 </Text>
               )}
-              <Text style={styles.notice}>Lộ trình hiện tại chỉ được cập nhật sau khi bạn chấp nhận.</Text>
+              <AddonRoutePreview
+                currentStops={activeManifest?.stops}
+                proposedStops={proposedStops}
+                metrics={addonOffer?.proposedMetrics}
+              />
+              <Text style={styles.notice}>
+                {firstStopChanged
+                  ? 'Nếu chấp nhận, bạn sẽ đi tới điểm mới trước; điểm đang đi tới sẽ lùi lại.'
+                  : routeReordered
+                  ? 'Lộ trình sẽ được sắp xếp lại sau khi bạn chấp nhận.'
+                  : 'Lộ trình hiện tại chỉ được cập nhật sau khi bạn chấp nhận.'}
+              </Text>
+              </ScrollView>
               <Text style={styles.countdown}>Hết hạn sau: {secondsRemaining}s</Text>
             </>
           ) : (
             <>
               <Text style={styles.title}>ĐƠN HÀNG MỚI!</Text>
-              <Text style={styles.text}>Mã lộ trình: {offeredManifest.manifestCode}</Text>
+              <Text style={styles.text}>Mã lộ trình: {offeredManifest!.manifestCode}</Text>
               <Text style={styles.text}>
                 {offeredUnitCount} kiện · {offeredStopCount} điểm dừng
               </Text>
-              <Text style={styles.text}>Quãng đường: {offeredManifest.totalDistanceKm.toFixed(1)} km</Text>
+              <Text style={styles.text}>Quãng đường: {offeredManifest!.totalDistanceKm.toFixed(1)} km</Text>
               {totalDeclaredValue > 0 && (
                 <Text style={[styles.text, styles.depositText]}>
                   Cần ký quỹ: {formatVnd(totalDeclaredValue)}
@@ -295,6 +356,7 @@ const styles = StyleSheet.create({
   },
   container: {
     width: '85%',
+    maxHeight: '88%',
     backgroundColor: '#fff',
     borderRadius: 12,
     padding: 24,
@@ -314,6 +376,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 8,
     color: '#333',
+  },
+  addonScroll: {
+    flexGrow: 0,
   },
   notice: {
     fontSize: 14,

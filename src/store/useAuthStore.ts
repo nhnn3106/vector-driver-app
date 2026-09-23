@@ -66,6 +66,8 @@ interface AuthState {
   setDriver: (driver: Driver | null) => void;
   setVehicle: (vehicle: Vehicle | null) => void;
   setDriverStatus: (status: DriverStatus) => Promise<void>;
+  /** Re-reads the driver's status from fleet-service and adopts it when an incident was opened or closed elsewhere. */
+  refreshDriverStatus: () => Promise<void>;
   setBackgroundLocationDenied: (denied: boolean) => void;
   clearForcedLogoutMessage: () => void;
   /** Gọi khi phát hiện session đã bị thu hồi (refresh trả 401, hoặc socket bị server chủ động ngắt). */
@@ -154,6 +156,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const message = e?.response?.data?.message || 'Không thể đổi trạng thái, vui lòng thử lại.';
         Alert.alert('Không thể đổi trạng thái', message);
       }
+    }
+  },
+
+  refreshDriverStatus: async () => {
+    const driver = get().driver;
+    if (!driver?.id) return;
+    try {
+      const fresh = await fleetApi.getDriverById(driver.id);
+      // Only the INCIDENT transition is adopted here: it is opened by the backend
+      // after an accident report and closed by the operator, so the app can't
+      // know about it otherwise. Ordinary AVAILABLE/BUSY/OFFLINE changes stay
+      // driven by the driver's own toggle and the manifest flow.
+      const incidentChanged =
+        fresh?.status &&
+        fresh.status !== get().driverStatus &&
+        (fresh.status === 'INCIDENT' || get().driverStatus === 'INCIDENT');
+      if (incidentChanged) {
+        set({ driver: fresh, driverStatus: fresh.status });
+        await AsyncStorage.setItem('driver_profile', JSON.stringify(fresh));
+      }
+    } catch (e) {
+      console.warn('Could not refresh driver status:', e);
     }
   },
 
@@ -336,6 +360,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             await AsyncStorage.setItem('driver_profile', JSON.stringify(freshDriver));
           }
         } catch (e) {
+          if (axios.isAxiosError(e) && e.response?.status === 404) {
+            // The cached driver.id no longer exists in fleet-service (e.g. the
+            // record was deleted/recreated) — every driverId-scoped call would
+            // keep 404ing forever otherwise, with no way for the driver to
+            // recover short of manually clearing app data. Force a clean re-login.
+            console.warn('Cached driver no longer exists in fleet-service; forcing logout.', e);
+            await clearPersistedSession();
+            set({
+              token: null,
+              refreshToken: null,
+              tokenExpiresAt: null,
+              refreshTokenExpiresAt: null,
+              driver: null,
+              vehicle: null,
+              driverStatus: 'OFFLINE',
+              verifyStatus: null,
+              forcedLogoutMessage: 'Tài khoản tài xế không còn tồn tại. Vui lòng đăng nhập lại.',
+            });
+            return;
+          }
           // No network at cold start: keep showing the cached guess above
           // rather than blocking login on it.
           console.warn('Could not refresh driver status from server, using cached value:', e);

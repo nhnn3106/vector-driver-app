@@ -3,12 +3,24 @@ import { useNavigation } from '@react-navigation/native';
 import { useAuthStore } from '../store/useAuthStore';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useWalletStore } from '../store/useWalletStore';
+import { useTaskStore } from '../store/useTaskStore';
 import {
   registerForPushNotificationsAsync,
   subscribeNotificationReceived,
   subscribeNotificationResponse,
 } from '../services/pushNotificationService';
 import { notificationSocketService } from '../services/NotificationSocketService';
+
+/** Push do notification-service gửi lúc dispatcher tạo offer (chuyến mới hoặc đơn ghép). */
+function isDispatchOffer(data: Record<string, unknown> | undefined): boolean {
+  return data?.kind === 'MANIFEST' || data?.kind === 'ADDON';
+}
+
+/** Nạp lại offer từ server để hộp thoại hiện đúng dù socket không kịp nhận sự kiện. */
+function recoverOffers() {
+  const driverId = useAuthStore.getState().driver?.id;
+  if (driverId) void useTaskStore.getState().recoverPendingOffers(driverId);
+}
 
 /** Lam moi unread count, va so du vi neu day la thong bao bien dong vi. */
 function handleIncomingNotification(
@@ -17,6 +29,9 @@ function handleIncomingNotification(
   fetchWallet: (userId: string | number, silent?: boolean) => Promise<void>,
 ) {
   void fetchUnreadCount();
+  if (isDispatchOffer(data)) {
+    recoverOffers();
+  }
   if (data?.transactionType) {
     const userId = useAuthStore.getState().driver?.userId || useAuthStore.getState().driver?.id;
     if (!userId) return;
@@ -50,7 +65,12 @@ export function usePushNotifications() {
     void registerForPushNotificationsAsync();
 
     const unsubscribeResponse = subscribeNotificationResponse((data) => {
-      if (data?.orderId || data?.manifestId) {
+      if (isDispatchOffer(data)) {
+        // Bấm vào push offer: nạp offer rồi về Home — hộp thoại nhận đơn hiện ở
+        // trên cùng. Trước đây đi tới ManifestDetail không kèm gì cả.
+        recoverOffers();
+        navigation.navigate('HomeTabs', { screen: 'Home' });
+      } else if (data?.orderId || data?.manifestId) {
         navigation.navigate('ManifestDetail');
       } else {
         navigation.navigate('Notifications');

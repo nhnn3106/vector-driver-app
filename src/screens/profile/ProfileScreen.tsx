@@ -13,6 +13,9 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { authApi } from '../../api/authApi';
 import { fleetApi } from '../../api/fleetApi';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { MembershipTierCard, TierBadge } from '../../components/MembershipTierCard';
+import { ratingApi } from '../../api/ratingApi';
+import { DriverTierInfo } from '../../types';
 
 export const ProfileScreen = ({ navigation }: any) => {
   const { driver, vehicle, logout, setDriver, setVehicle, ensureValidAccessToken } = useAuthStore();
@@ -38,6 +41,30 @@ export const ProfileScreen = ({ navigation }: any) => {
       }
     })();
   }, [vehicle, driver?.userId]);
+
+  const [tier, setTier] = React.useState<DriverTierInfo | null>(null);
+  const [tierLoading, setTierLoading] = React.useState(false);
+  const [tierError, setTierError] = React.useState<string | null>(null);
+
+  // Hạng chỉ đổi mỗi tuần nhưng phí nền tảng hiển thị phải đúng lúc tài xế
+  // mở màn này, nên tải lại mỗi lần màn được focus.
+  const loadTier = React.useCallback(async () => {
+    setTierLoading(true);
+    try {
+      setTier(await ratingApi.getMyTier());
+      setTierError(null);
+    } catch (error: any) {
+      setTierError(error?.response?.data?.message || 'Không tải được hạng thành viên.');
+    } finally {
+      setTierLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadTier();
+    const unsubscribe = navigation?.addListener?.('focus', () => void loadTier());
+    return unsubscribe;
+  }, [navigation, loadTier]);
 
   const handleLogout = () => {
     Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn kết thúc ca làm việc và đăng xuất?', [
@@ -67,7 +94,12 @@ export const ProfileScreen = ({ navigation }: any) => {
           <View style={styles.badge}>
             <Text style={styles.badgeText}>BẰNG LÁI: {driver?.licenseNumber || '—'}</Text>
           </View>
+          {tier && <TierBadge tier={tier} />}
         </View>
+
+        {/* Membership tier */}
+        <Text style={styles.sectionTitle}>HẠNG THÀNH VIÊN</Text>
+        <MembershipTierCard tier={tier} loading={tierLoading} error={tierError} />
 
         {/* Assigned Vehicle Info */}
         <Text style={styles.sectionTitle}>PHƯƠNG TIỆN ĐƯỢC GÁN</Text>

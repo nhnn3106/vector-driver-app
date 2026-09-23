@@ -12,8 +12,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
-import { Manifest, PaymentTransaction } from '../../types';
+import { DriverRatingReceived, Manifest, PaymentTransaction } from '../../types';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { StarRow } from '../../components/StarRow';
+import { ratingApi } from '../../api/ratingApi';
+
+/** Backend giới hạn 200 đơn mỗi lần tra đánh giá. */
+const MAX_RATING_LOOKUP = 200;
+
+const deliveredOrderIds = (manifest: Manifest): string[] => [...new Set(
+  (manifest.stops || [])
+    .filter((stop) => stop.stopType === 'DELIVERY' && ['COMPLETED', 'SUCCESS'].includes(stop.status as string))
+    .map((stop) => stop.orderId),
+)];
 
 export const HistoryScreen = ({ navigation, route }: any) => {
   const initialTab = route?.params?.tab === 'transactions' ? 'wallet' : 'trips';
@@ -33,6 +44,26 @@ export const HistoryScreen = ({ navigation, route }: any) => {
       fetchTransactions(userId);
     }
   }, [driver, userId]);
+
+  // Đánh giá doanh nghiệp cho các đơn đã giao trong những chuyến đang hiển thị.
+  const [ratingsByOrderId, setRatingsByOrderId] = useState<Record<string, DriverRatingReceived>>({});
+  const ratedOrderIdsKey = useMemo(
+    () => [...new Set(manifests.flatMap(deliveredOrderIds))].slice(0, MAX_RATING_LOOKUP).join('|'),
+    [manifests],
+  );
+  useEffect(() => {
+    if (!ratedOrderIdsKey) return;
+    let isCurrent = true;
+    ratingApi
+      .getMyRatings(ratedOrderIdsKey.split('|'))
+      .then((ratings) => {
+        if (isCurrent) setRatingsByOrderId(Object.fromEntries(ratings.map((rating) => [rating.orderId, rating])));
+      })
+      .catch((error) => console.warn('[HistoryScreen] Could not load ratings:', error));
+    return () => {
+      isCurrent = false;
+    };
+  }, [ratedOrderIdsKey]);
 
   const handleRefresh = () => {
     if (activeTab === 'trips') {
@@ -206,6 +237,12 @@ export const HistoryScreen = ({ navigation, route }: any) => {
 
   const renderManifestItem = ({ item }: { item: Manifest }) => {
     const isDone = item.status === 'COMPLETED';
+    const tripRatings = deliveredOrderIds(item)
+      .map((orderId) => ratingsByOrderId[orderId])
+      .filter(Boolean) as DriverRatingReceived[];
+    const tripAverage = tripRatings.length
+      ? tripRatings.reduce((sum, rating) => sum + rating.stars, 0) / tripRatings.length
+      : null;
     return (
       <TouchableOpacity
         activeOpacity={0.85}
@@ -240,6 +277,15 @@ export const HistoryScreen = ({ navigation, route }: any) => {
             <Text style={styles.metricValue}>{item.totalWeight?.toFixed(1) || 0} kg</Text>
           </View>
         </View>
+
+        {tripAverage !== null && (
+          <View style={styles.tripRatingRow}>
+            <StarRow value={Math.round(tripAverage * 2) / 2} size={13} />
+            <Text style={styles.tripRatingText}>
+              {tripAverage.toFixed(1).replace('.', ',')} · {tripRatings.length} đánh giá từ doanh nghiệp
+            </Text>
+          </View>
+        )}
       </TouchableOpacity>
     );
   };
@@ -325,6 +371,20 @@ export const HistoryScreen = ({ navigation, route }: any) => {
 };
 
 const styles = StyleSheet.create({
+  tripRatingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    marginTop: 10,
+    paddingTop: 8,
+  },
+  tripRatingText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#475569',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: '#F8FAFC',

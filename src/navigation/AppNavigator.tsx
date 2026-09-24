@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuthStore } from '../store/useAuthStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { OrderAlertListener } from '../components/OrderAlertListener';
@@ -30,6 +31,7 @@ import { CollateralDepositScreen } from '../screens/finance/CollateralDepositScr
 import { WithdrawScreen } from '../screens/finance/WithdrawScreen';
 import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
 import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
+import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { OutboxCoordinator } from '../outbox/OutboxCoordinator';
 import { OutboxSyncLabScreen } from '../screens/dev/OutboxSyncLabScreen';
 
@@ -92,6 +94,11 @@ export function AppNavigator() {
   // hoặc chưa biết = null) thì chặn ở màn hình chờ xác minh thay vì vào HomeTabs.
   const needsVerification = !!token && verifyStatus !== 'APPROVED';
 
+  // Cài đặt thiết bị (âm thanh, rung, app chỉ đường) — không phụ thuộc đăng nhập.
+  useEffect(() => {
+    void useSettingsStore.getState().hydrate();
+  }, []);
+
   // Kích hoạt theo dõi vị trí toàn cục khi có token
   useLocationTracking();
   // Đăng ký Expo push token và điều hướng khi bấm vào thông báo
@@ -129,6 +136,7 @@ export function AppNavigator() {
           <Stack.Screen name="Withdraw" component={WithdrawScreen} />
           <Stack.Screen name="BankAccounts" component={BankAccountsScreen} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
+          <Stack.Screen name="Settings" component={SettingsScreen} />
           {__DEV__ && <Stack.Screen name="OutboxSyncLab" component={OutboxSyncLabScreen} />}
         </>
       )}

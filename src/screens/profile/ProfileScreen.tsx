@@ -13,6 +13,9 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { authApi } from '../../api/authApi';
 import { fleetApi } from '../../api/fleetApi';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { MembershipTierCard, TierBadge } from '../../components/MembershipTierCard';
+import { ratingApi } from '../../api/ratingApi';
+import { DriverTierInfo } from '../../types';
 
 export const ProfileScreen = ({ navigation }: any) => {
   const { driver, vehicle, logout, setDriver, setVehicle, ensureValidAccessToken } = useAuthStore();
@@ -38,6 +41,30 @@ export const ProfileScreen = ({ navigation }: any) => {
       }
     })();
   }, [vehicle, driver?.userId]);
+
+  const [tier, setTier] = React.useState<DriverTierInfo | null>(null);
+  const [tierLoading, setTierLoading] = React.useState(false);
+  const [tierError, setTierError] = React.useState<string | null>(null);
+
+  // Hạng chỉ đổi mỗi tuần nhưng phí nền tảng hiển thị phải đúng lúc tài xế
+  // mở màn này, nên tải lại mỗi lần màn được focus.
+  const loadTier = React.useCallback(async () => {
+    setTierLoading(true);
+    try {
+      setTier(await ratingApi.getMyTier());
+      setTierError(null);
+    } catch (error: any) {
+      setTierError(error?.response?.data?.message || 'Không tải được hạng thành viên.');
+    } finally {
+      setTierLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadTier();
+    const unsubscribe = navigation?.addListener?.('focus', () => void loadTier());
+    return unsubscribe;
+  }, [navigation, loadTier]);
 
   const handleLogout = () => {
     Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn kết thúc ca làm việc và đăng xuất?', [
@@ -67,7 +94,12 @@ export const ProfileScreen = ({ navigation }: any) => {
           <View style={styles.badge}>
             <Text style={styles.badgeText}>BẰNG LÁI: {driver?.licenseNumber || '—'}</Text>
           </View>
+          {tier && <TierBadge tier={tier} />}
         </View>
+
+        {/* Membership tier */}
+        <Text style={styles.sectionTitle}>HẠNG THÀNH VIÊN</Text>
+        <MembershipTierCard tier={tier} loading={tierLoading} error={tierError} />
 
         {/* Assigned Vehicle Info */}
         <Text style={styles.sectionTitle}>PHƯƠNG TIỆN ĐƯỢC GÁN</Text>
@@ -110,18 +142,18 @@ export const ProfileScreen = ({ navigation }: any) => {
           </View>
         )}
 
-        {/* App Info */}
-        <Text style={styles.sectionTitle}>HỆ THỐNG</Text>
-        <View style={styles.card}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Phiên bản App</Text>
-            <Text style={styles.infoValue}>1.0.0 (Vector Mobile)</Text>
+        {/* Settings */}
+        <Text style={styles.sectionTitle}>ỨNG DỤNG</Text>
+        <TouchableOpacity activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Settings')}>
+          <View style={styles.menuIcon}>
+            <Ionicons name="settings-outline" size={18} color="#2563EB" />
           </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Máy chủ Dispatcher</Text>
-            <Text style={styles.infoValue}>Online (AI VRP 2.0)</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.menuLabel}>Cài đặt</Text>
+            <Text style={styles.menuHint}>Mật khẩu, thông báo, app chỉ đường, quyền truy cập</Text>
           </View>
-        </View>
+          <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        </TouchableOpacity>
 
         {/* Logout Button */}
         {__DEV__ && (
@@ -261,19 +293,28 @@ const styles = StyleSheet.create({
     color: '#334155',
     marginTop: 2,
   },
-  infoRow: {
+  menuRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
+    alignItems: 'center',
+    gap: 12,
   },
-  infoLabel: {
-    fontSize: 12,
-    color: '#64748B',
+  menuIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  infoValue: {
-    fontSize: 12,
-    fontWeight: '700',
+  menuLabel: {
+    fontSize: 14,
+    fontWeight: '800',
     color: '#0F172A',
+  },
+  menuHint: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
   },
   logoutButton: {
     flexDirection: 'row',

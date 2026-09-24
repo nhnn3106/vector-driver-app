@@ -4,6 +4,7 @@ import * as Device from 'expo-device';
 import type { Subscription } from 'expo-notifications';
 import Constants from 'expo-constants';
 import { notificationApi } from '../api/notificationApi';
+import { useSettingsStore } from '../store/useSettingsStore';
 
 /**
  * Tu SDK 53, chi IMPORT expo-notifications thoi (chua goi ham nao) da throw
@@ -26,7 +27,9 @@ const Notifications = loadNotifications();
 Notifications?.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
-    shouldPlaySound: true,
+    // Chỉ áp dụng khi app đang mở; lúc app ở nền thì âm thanh do kênh
+    // thông báo của hệ điều hành quyết định.
+    shouldPlaySound: useSettingsStore.getState().notificationSound,
     shouldSetBadge: true,
     shouldShowBanner: true,
     shouldShowList: true,
@@ -144,4 +147,15 @@ export function subscribeNotificationReceived(
     receivedListenerSubscription?.remove();
     receivedListenerSubscription = null;
   };
+}
+
+/** Trạng thái quyền thông báo cho màn Cài đặt; null = không hỗ trợ (Expo Go / web). */
+export async function getNotificationPermissionStatus(): Promise<'granted' | 'denied' | 'undetermined' | null> {
+  if (!Notifications || Platform.OS === 'web') return null;
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    return status as 'granted' | 'denied' | 'undetermined';
+  } catch {
+    return null;
+  }
 }

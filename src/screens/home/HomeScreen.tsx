@@ -18,6 +18,7 @@ import { StopCard } from '../../components/StopCard';
 import { WalletWidget } from '../../components/WalletWidget';
 import { NotificationBell } from '../../components/NotificationBell';
 import { DriverColors } from '../../constants/driver-theme';
+import { useOutboxStore } from '../../outbox/outboxStore';
 
 export const HomeScreen = ({ navigation }: any) => {
   const { driver, vehicle, driverStatus, setDriverStatus, refreshDriverStatus, backgroundLocationDenied } = useAuthStore();
@@ -30,6 +31,12 @@ export const HomeScreen = ({ navigation }: any) => {
     recentlyChangedStops,
   } = useTaskStore();
   const fetchUnreadCount = useNotificationStore((state) => state.fetchUnreadCount);
+  const outboxRecords = useOutboxStore((state) => state.records);
+  const ownOutbox = outboxRecords.filter((item) => item.userId === driver?.userId && item.driverId === driver?.id);
+  const waitingSync = ownOutbox.filter((item) => ['PENDING', 'PROCESSING', 'RETRY_WAIT'].includes(item.state)).length;
+  const needsAttention = ownOutbox.filter((item) => ['FAILED', 'NEEDS_USER_ACTION'].includes(item.state)).length;
+  const missingPhoto = ownOutbox.some((item) => item.state === 'NEEDS_USER_ACTION' &&
+    item.operationType === 'POD' && !item.uploadedEvidenceUrl && item.lastError?.includes('Evidence photo'));
 
   // Bottom-tab screens remain mounted while the driver visits other pages.
   // Refresh on focus instead of relying on mount, and keep polling while this
@@ -124,6 +131,20 @@ export const HomeScreen = ({ navigation }: any) => {
 
         {/* Online / Offline Status Toggle */}
         <StatusToggle status={driverStatus} onStatusChange={setDriverStatus} />
+
+        {(waitingSync > 0 || needsAttention > 0) && (
+          <View style={{ backgroundColor: '#FFFFFF', borderColor: '#E2E8F0', borderWidth: 1, borderRadius: 12, padding: 12 }}>
+            <Text style={{ color: '#0F172A', fontSize: 14, fontWeight: '700' }}>
+              {needsAttention > 0 ? 'Có cập nhật cần kiểm tra' : 'Đang chờ đồng bộ'}
+            </Text>
+              <Text style={{ color: '#64748B', fontSize: 12, marginTop: 3 }}>
+                {waitingSync} đang chờ · {needsAttention} cần xử lý. Chỉ xem là hoàn tất khi máy chủ xác nhận.
+              </Text>
+              {missingPhoto && <Text style={{ color: '#B45309', fontSize: 12, marginTop: 4 }}>
+                Ảnh bằng chứng không còn trên máy. Mở lại điểm dừng để chọn hoặc chụp ảnh mới.
+              </Text>}
+          </View>
+        )}
 
         {backgroundLocationDenied && (driverStatus === 'AVAILABLE' || driverStatus === 'BUSY') && (
           <View style={styles.permissionWarning}>

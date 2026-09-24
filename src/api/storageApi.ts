@@ -5,7 +5,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { assertPhotoAvailable } from '../utils/pickedPhoto';
 
 export const storageApi = {
-  uploadImage: async (uri: string, filename?: string, stopType: 'PICKUP' | 'DELIVERY' | 'RETURN' = 'DELIVERY'): Promise<string> => {
+  uploadImage: async (uri: string, filename?: string, stopType: 'PICKUP' | 'DELIVERY' | 'RETURN' = 'DELIVERY', operationId?: string): Promise<string> => {
     try {
       // Fail early with a clear message if the picked photo was purged from the cache.
       assertPhotoAvailable(uri);
@@ -21,6 +21,9 @@ export const storageApi = {
       if (driverId) {
         endpointUrl += `&driverId=${encodeURIComponent(driverId)}`;
       }
+      // A stable operation ID makes repeated presigns target one S3 object if
+      // the app crashes between PUT success and persisting uploadedEvidenceUrl.
+      if (operationId) endpointUrl += `&operationId=${encodeURIComponent(operationId)}`;
       
       // storage-service đã bật xác thực; bước xin presigned URL phải kèm token.
       // Bước PUT sau đó đi thẳng lên S3 bằng chữ ký trong URL nên không cần token.
@@ -29,7 +32,13 @@ export const storageApi = {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!presignedRes.ok) {
-        throw new Error('Failed to get presigned URL');
+        const body = await presignedRes.text().catch(() => '');
+        const error = new Error(`Evidence presign failed (${presignedRes.status}).`) as Error & {
+          httpStatus: number; serverResponse: string;
+        };
+        error.httpStatus = presignedRes.status;
+        error.serverResponse = body.slice(0, 500);
+        throw error;
       }
       const { uploadUrl, fileUrl } = await presignedRes.json();
 
@@ -41,7 +50,12 @@ export const storageApi = {
             if (xhr.status === 200 || xhr.status === 204) {
               resolve();
             } else {
-              reject(new Error('Failed to upload image to storage, status: ' + xhr.status));
+              const error = new Error('Failed to upload image to storage, status: ' + xhr.status) as Error & {
+                httpStatus: number; serverResponse: string;
+              };
+              error.httpStatus = xhr.status;
+              error.serverResponse = typeof xhr.responseText === 'string' ? xhr.responseText.slice(0, 500) : '';
+              reject(error);
             }
           }
         };

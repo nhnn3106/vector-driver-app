@@ -8,13 +8,13 @@ import {
   TouchableOpacity,
   Linking,
   Alert,
-  Platform
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useWalletStore } from '../../store/useWalletStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { ManifestStop } from '../../types';
+import { openNavigation } from '../../utils/openNavigation';
 
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
@@ -91,27 +91,9 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stopRemoved]);
 
-  // Open Google Maps / Apple Maps Navigation
+  // Mở app chỉ đường theo lựa chọn ở màn Cài đặt
   const handleOpenMaps = () => {
-    if (stop.lat && stop.lng) {
-      const scheme = Platform.select({ ios: 'maps:0,0?q=', android: 'geo:0,0?q=' });
-      const latLng = `${stop.lat},${stop.lng}`;
-      const label = encodeURIComponent(stop.address || 'Điểm giao nhận');
-      const url = Platform.select({
-        ios: `${scheme}${label}@${latLng}`,
-        android: `${scheme}${latLng}(${label})`,
-      });
-
-      if (url) {
-        Linking.openURL(url).catch(() => {
-          Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${latLng}`);
-        });
-      }
-    } else if (stop.address) {
-      Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.address)}`);
-    } else {
-      Alert.alert('Thông báo', 'Điểm dừng chưa có tọa độ hợp lệ.');
-    }
+    openNavigation({ lat: stop.lat, lng: stop.lng, address: stop.address });
   };
 
   const handleCall = () => {

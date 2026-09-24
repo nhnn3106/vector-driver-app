@@ -142,18 +142,18 @@ export const ProfileScreen = ({ navigation }: any) => {
           </View>
         )}
 
-        {/* App Info */}
-        <Text style={styles.sectionTitle}>HỆ THỐNG</Text>
-        <View style={styles.card}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Phiên bản App</Text>
-            <Text style={styles.infoValue}>1.0.0 (Vector Mobile)</Text>
+        {/* Settings */}
+        <Text style={styles.sectionTitle}>ỨNG DỤNG</Text>
+        <TouchableOpacity activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Settings')}>
+          <View style={styles.menuIcon}>
+            <Ionicons name="settings-outline" size={18} color="#2563EB" />
           </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Máy chủ Dispatcher</Text>
-            <Text style={styles.infoValue}>Online (AI VRP 2.0)</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.menuLabel}>Cài đặt</Text>
+            <Text style={styles.menuHint}>Mật khẩu, thông báo, app chỉ đường, quyền truy cập</Text>
           </View>
-        </View>
+          <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        </TouchableOpacity>
 
         {/* Logout Button */}
         <TouchableOpacity activeOpacity={0.85} onPress={handleLogout} style={styles.logoutButton}>
@@ -284,19 +284,28 @@ const styles = StyleSheet.create({
     color: '#334155',
     marginTop: 2,
   },
-  infoRow: {
+  menuRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
+    alignItems: 'center',
+    gap: 12,
   },
-  infoLabel: {
-    fontSize: 12,
-    color: '#64748B',
+  menuIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  infoValue: {
-    fontSize: 12,
-    fontWeight: '700',
+  menuLabel: {
+    fontSize: 14,
+    fontWeight: '800',
     color: '#0F172A',
+  },
+  menuHint: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
   },
   logoutButton: {
     flexDirection: 'row',

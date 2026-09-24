@@ -24,11 +24,20 @@ export interface DriverRegistrationRequest {
   nationalId: string;
   licenseNumber: string;
   licenseClass?: string;
+  /** Lấy từ verifyRegistrationOtp — bắt buộc, chứng minh SĐT đã qua OTP. */
+  phoneVerificationToken: string;
+}
+
+export interface PhoneVerificationTokenResponse {
+  phoneVerificationToken: string;
+  expiresInSeconds: number;
 }
 
 interface CurrentUserResponse {
   id: string;
   roles: string[];
+  phoneNumber?: string | null;
+  phoneVerified?: boolean;
   /** null nếu tài khoản chưa có hồ sơ tài xế (vd. vừa đăng ký, Fleet chưa kịp đồng bộ). */
   driverProfile?: { verifyStatus: DriverVerifyStatus } | null;
 }
@@ -67,6 +76,35 @@ export const authApi = {
 
   registerDriver: async (request: DriverRegistrationRequest): Promise<DriverLoginResponse> => {
     const res = await apiClient.post('/v1/auth/register-driver', request);
+    return res.data?.data || res.data;
+  },
+
+  // Đăng ký tài xế — bước 1: gửi OTP tới SĐT (chưa đăng nhập, API public).
+  requestRegistrationOtp: async (phoneNumber: string): Promise<void> => {
+    await apiClient.post('/v1/auth/register/phone-otp', { phoneNumber });
+  },
+
+  verifyRegistrationOtp: async (phoneNumber: string, otp: string): Promise<PhoneVerificationTokenResponse> => {
+    const res = await apiClient.post('/v1/auth/register/phone-otp/verify', { phoneNumber, otp });
+    return res.data?.data || res.data;
+  },
+
+  // Tài khoản đang đăng nhập (token do interceptor tự gắn) — dùng cho trạng
+  // thái xác minh SĐT, vốn chỉ iam-service biết (hồ sơ fleet không có).
+  getMyAccount: async (): Promise<CurrentUserResponse> => {
+    const res = await apiClient.get('/v1/auth/me');
+    return res.data?.data || res.data;
+  },
+
+  // Xác minh SĐT HIỆN TẠI của tài khoản đã đăng nhập (tài xế tạo trước khi
+  // đăng ký bắt buộc OTP). Server tự lấy số từ tài khoản, không nhận số từ app.
+  requestPhoneVerification: async (): Promise<string | undefined> => {
+    const res = await apiClient.post('/v1/auth/phone/request-verify');
+    return res.data?.message;
+  },
+
+  confirmPhoneVerification: async (otp: string): Promise<CurrentUserResponse> => {
+    const res = await apiClient.post('/v1/auth/phone/confirm-verify', { otp });
     return res.data?.data || res.data;
   },
 

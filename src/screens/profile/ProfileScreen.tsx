@@ -16,6 +16,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { MembershipTierCard, TierBadge } from '../../components/MembershipTierCard';
 import { ratingApi } from '../../api/ratingApi';
 import { DriverTierInfo } from '../../types';
+import { usePhoneVerificationStatus } from '../../hooks/usePhoneVerificationStatus';
 
 export const ProfileScreen = ({ navigation }: any) => {
   const { driver, vehicle, logout, setDriver, setVehicle, ensureValidAccessToken } = useAuthStore();
@@ -41,6 +42,8 @@ export const ProfileScreen = ({ navigation }: any) => {
       }
     })();
   }, [vehicle, driver?.userId]);
+
+  const { phoneVerified } = usePhoneVerificationStatus();
 
   const [tier, setTier] = React.useState<DriverTierInfo | null>(null);
   const [tierLoading, setTierLoading] = React.useState(false);
@@ -90,6 +93,19 @@ export const ProfileScreen = ({ navigation }: any) => {
           </View>
           <Text style={styles.name}>{driver?.fullName || '—'}</Text>
           <Text style={styles.phone}>{driver?.phoneNumber || '—'}</Text>
+          {phoneVerified === true && (
+            <View style={styles.phoneStatusRow}>
+              <Ionicons name="checkmark-circle" size={14} color="#059669" />
+              <Text style={styles.phoneVerifiedText}>Đã xác minh</Text>
+            </View>
+          )}
+          {phoneVerified === false && (
+            <TouchableOpacity style={styles.phoneStatusRow} onPress={() => navigation.navigate('PhoneVerification')}>
+              <Ionicons name="alert-circle" size={14} color="#B45309" />
+              <Text style={styles.phoneUnverifiedText}>Chưa xác minh · </Text>
+              <Text style={styles.phoneVerifyLink}>Xác minh ngay</Text>
+            </TouchableOpacity>
+          )}
 
           <View style={styles.badge}>
             <Text style={styles.badgeText}>BẰNG LÁI: {driver?.licenseNumber || '—'}</Text>
@@ -166,6 +182,27 @@ export const ProfileScreen = ({ navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
+  phoneStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
+  phoneVerifiedText: {
+    color: '#059669',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  phoneUnverifiedText: {
+    color: '#B45309',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  phoneVerifyLink: {
+    color: '#2563EB',
+    fontSize: 12,
+    fontWeight: '800',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: '#F8FAFC',

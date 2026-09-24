@@ -16,8 +16,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { storageApi } from '../../api/storageApi';
-import { PhotoUnavailableError, discardPickedPhoto, persistPickedPhoto } from '../../utils/pickedPhoto';
+import { PhotoUnavailableError, persistPickedPhoto } from '../../utils/pickedPhoto';
+import { useOutboxStore } from '../../outbox/outboxStore';
 import { walletApi } from '../../api/walletApi';
 import { ManifestStop, DeliveryCollectionQrDto, DeliveryCollectionStatusDto } from '../../types';
 import { useCountdown, formatCountdown } from '../../hooks/useCountdown';
@@ -161,7 +161,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
 
     if (!result.canceled && result.assets && result.assets[0]) {
       // Keep our own copy: the picker's cache file can be purged by Android.
-      setImageUri(await persistPickedPhoto(result.assets[0].uri));
+      setImageUri(await persistPickedPhoto(result.assets[0].uri, true));
     }
   };
 
@@ -175,7 +175,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
 
     if (!result.canceled && result.assets && result.assets[0]) {
       // Keep our own copy: the picker's cache file can be purged by Android.
-      setImageUri(await persistPickedPhoto(result.assets[0].uri));
+      setImageUri(await persistPickedPhoto(result.assets[0].uri, true));
     }
   };
 
@@ -194,27 +194,31 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
     submitInFlight.current = true;
     setIsSubmitting(true);
     try {
-      // 1. Upload evidence image to storage service
-      const uploadedUrl = await storageApi.uploadImage(imageUri, `evidence_${stop.orderCode || stop.id}.jpg`, stop.stopType);
-
-      // 2. Evidence confirms physical handover. The backend maps COMPLETED to
-      // IN_TRANSIT for pickup and DELIVERED for delivery.
-      await updateStopStatus(
-        stop.id,
-        'COMPLETED',
-        {
-          evidenceImageUrl: uploadedUrl,
-          notes: recipientNote || (isPickup
-            ? 'Pickup evidence captured.'
-            : isReturn
-              ? 'Return-to-pickup evidence captured.'
-              : 'Delivery evidence captured.'),
-        },
+      const record = await useOutboxStore.getState().enqueuePod(
+        stop,
+        imageUri,
+        recipientNote || (isPickup
+          ? 'Pickup evidence captured.'
+          : isReturn
+            ? 'Return-to-pickup evidence captured.'
+            : 'Delivery evidence captured.'),
       );
+      await useOutboxStore.getState().sync();
+      const current = useOutboxStore.getState().records.find((item) => item.id === record.id);
+      if (current?.state !== 'SYNCED') {
+        submitInFlight.current = false;
+        const needsReview = current?.state === 'FAILED' || current?.state === 'NEEDS_USER_ACTION';
+        Alert.alert(
+          needsReview ? 'Cần kiểm tra trước khi hoàn tất' : 'Đang chờ đồng bộ',
+          needsReview
+            ? current?.lastError || 'Máy chủ không nhận thao tác. Vui lòng xem lại tuyến và ảnh bằng chứng.'
+            : 'Ảnh và trạng thái đã được lưu trên máy. Hệ thống sẽ thử lại khi có mạng; chỉ xem là hoàn tất sau khi máy chủ xác nhận.',
+          [{ text: 'Về trang chủ', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }] }) }],
+        );
+        return;
+      }
 
-      discardPickedPhoto(imageUri);
-
-      // 3. Việc tất toán tiền hàng/escrow diễn ra tự động ở payment-service khi
+      // Việc tất toán tiền hàng/escrow diễn ra tự động ở payment-service khi
       // order.delivered tới (xem WalletService.settleOrderDelivery) — không cần
       // tài xế tự gọi API nào thêm ở đây, kể cả khi chọn thu tiền mặt.
 

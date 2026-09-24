@@ -4,6 +4,7 @@ import { manifestApi } from '../api/manifestApi';
 import { useAuthStore } from './useAuthStore';
 import { useWalletStore } from './useWalletStore';
 import { computeRouteChange } from '../utils/routeDiff';
+import * as Network from 'expo-network';
 
 /**
  * Nhận đơn / kết thúc một chặng đều kéo theo bút toán ví ở phía backend
@@ -211,6 +212,23 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   },
 
   updateStopStatus: async (stopId, status, details) => {
+    if (status === 'ARRIVED') {
+      const network = await Network.getNetworkStateAsync();
+      if (network.isConnected === false || network.isInternetReachable === false) {
+        throw new Error('Cần kết nối mạng và GPS hiện tại để xác nhận đã đến nơi. ARRIVED không được lưu chờ.');
+      }
+    } else {
+      if (status === 'COMPLETED') {
+        throw new Error('POD must be submitted with a durable evidence photo.');
+      }
+      const stop = get().activeManifest?.stops?.find((item) => item.id === stopId);
+      if (!stop) throw new Error('The stop is no longer on the active manifest.');
+      // Late import avoids an initialization cycle: outbox refreshes this store
+      // only after server confirmation.
+      const { useOutboxStore } = require('../outbox/outboxStore');
+      await useOutboxStore.getState().enqueueStatus(stop, status, details?.notes);
+      return;
+    }
     await manifestApi.updateStopStatus(stopId, status, details);
     watchWalletAfterOrderChange();
 

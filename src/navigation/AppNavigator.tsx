@@ -30,6 +30,8 @@ import { CollateralDepositScreen } from '../screens/finance/CollateralDepositScr
 import { WithdrawScreen } from '../screens/finance/WithdrawScreen';
 import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
 import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
+import { OutboxCoordinator } from '../outbox/OutboxCoordinator';
+import { OutboxSyncLabScreen } from '../screens/dev/OutboxSyncLabScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -104,6 +106,7 @@ export function AppNavigator() {
 
   return (
     <>
+    <OutboxCoordinator />
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       {!token ? (
         <>
@@ -126,6 +129,7 @@ export function AppNavigator() {
           <Stack.Screen name="Withdraw" component={WithdrawScreen} />
           <Stack.Screen name="BankAccounts" component={BankAccountsScreen} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
+          {__DEV__ && <Stack.Screen name="OutboxSyncLab" component={OutboxSyncLabScreen} />}
         </>
       )}
     </Stack.Navigator>

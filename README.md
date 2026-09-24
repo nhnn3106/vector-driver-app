@@ -99,3 +99,10 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+# Offline Outbox QA
+
+In a development build, open **Profile → Developer · Outbox Sync Lab**. The lab shows the real network state, current IAM user/driver, queue records, retry times, upload progress, and last HTTP error. Use **Retry now** after restoring connectivity. ARRIVED stays online-only and requires the server's fresh GPS decision. POD photos are copied into durable app storage and retained until the status request receives server confirmation.
+
+To inspect the backend contract in a development stack, set `SWAGGER_ENABLED=true` and open Gateway `/swagger`; Storage's OpenAPI document is at Gateway `/dev/storage/v3/api-docs`. Reuse the same `Idempotency-Key` UUID for duplicate status PATCH requests. Adding `expo-network`, `expo-crypto`, or `expo-clipboard` requires rebuilding the native development client.
+
+The lab is compiled behind `__DEV__`; production drivers see only concise pending/sync attention states. Use device airplane mode or emulator network controls to test disconnect and reconnect. Do not infer server success from a local pending record.

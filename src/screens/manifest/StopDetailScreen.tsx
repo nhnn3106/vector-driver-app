@@ -138,10 +138,6 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
         );
         return;
       }
-      if (!isNearStop) {
-        Alert.alert('Chưa đến điểm dừng', 'Hãy đến trong phạm vi 20m trước khi xác nhận đã đến nơi.');
-        return;
-      }
       if (insufficientForPickup) {
         Alert.alert(
           'Ví không đủ tiền',
@@ -302,8 +298,8 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleConfirmArrival}
-              disabled={!isNearStop || isLoading || insufficientForPickup || isStale}
-              style={[styles.primaryActionButton, (!isNearStop || isLoading || insufficientForPickup || isStale) && styles.actionButtonDisabled]}
+              disabled={isLoading || insufficientForPickup || isStale}
+              style={[styles.primaryActionButton, (isLoading || insufficientForPickup || isStale) && styles.actionButtonDisabled]}
             >
               <Ionicons name="location-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>

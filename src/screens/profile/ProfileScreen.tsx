@@ -124,6 +124,15 @@ export const ProfileScreen = ({ navigation }: any) => {
         </View>
 
         {/* Logout Button */}
+        {__DEV__ && (
+          <TouchableOpacity
+            onPress={() => navigation.navigate('OutboxSyncLab')}
+            style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, padding: 14 }}
+          >
+            <Text style={{ color: '#0F172A', fontSize: 14, fontWeight: '700' }}>Developer · Outbox Sync Lab</Text>
+            <Text style={{ color: '#64748B', fontSize: 12, marginTop: 3 }}>Xem queue thật, lỗi và thử đồng bộ lại</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity activeOpacity={0.85} onPress={handleLogout} style={styles.logoutButton}>
           <Ionicons name="log-out-outline" size={20} color="#DC2626" />
           <Text style={styles.logoutButtonText}>KẾT THÚC CA & ĐĂNG XUẤT</Text>

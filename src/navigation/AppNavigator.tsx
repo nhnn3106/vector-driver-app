@@ -33,6 +33,8 @@ import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
 import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { PhoneVerificationScreen } from '../screens/profile/PhoneVerificationScreen';
+import { OutboxCoordinator } from '../outbox/OutboxCoordinator';
+import { OutboxSyncLabScreen } from '../screens/dev/OutboxSyncLabScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -112,6 +114,7 @@ export function AppNavigator() {
 
   return (
     <>
+    <OutboxCoordinator />
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       {!token ? (
         <>
@@ -136,6 +139,7 @@ export function AppNavigator() {
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen name="PhoneVerification" component={PhoneVerificationScreen} />
+          {__DEV__ && <Stack.Screen name="OutboxSyncLab" component={OutboxSyncLabScreen} />}
         </>
       )}
     </Stack.Navigator>

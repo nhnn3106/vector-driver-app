@@ -1,0 +1,278 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Crypto from 'expo-crypto';
+import * as Network from 'expo-network';
+import { create } from 'zustand';
+import { ManifestStop } from '../types';
+import { useAuthStore } from '../store/useAuthStore';
+import { useTaskStore } from '../store/useTaskStore';
+import { manifestApi } from '../api/manifestApi';
+import { storageApi } from '../api/storageApi';
+import { assertPhotoAvailable, discardPickedPhoto, isDurablePickedPhoto } from '../utils/pickedPhoto';
+import { classifyFailure, mayReplayStatus, retryDelayMs } from './retryPolicy';
+import { belongsToIdentity, reconcileSnapshot, restoreInterrupted } from './outboxRules';
+import { createOutboxPersistence } from './persistence';
+
+const STORAGE_KEY = 'vector:driver:outbox:v1';
+const ACTIVE = new Set(['PENDING', 'PROCESSING', 'RETRY_WAIT']);
+
+export type OutboxState = 'PENDING' | 'PROCESSING' | 'RETRY_WAIT' | 'FAILED' | 'NEEDS_USER_ACTION' | 'SYNCED';
+export type OutboxOperation = 'STATUS' | 'POD';
+
+export interface OutboxRecord {
+  id: string;
+  idempotencyKey: string;
+  userId: string;
+  driverId: string;
+  manifestId: string;
+  stopId: string;
+  operationType: OutboxOperation;
+  targetStatus: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
+  stopType: ManifestStop['stopType'];
+  notes?: string;
+  evidenceLocalUri?: string;
+  uploadedEvidenceUrl?: string;
+  state: OutboxState;
+  attemptCount: number;
+  lastAttemptAt?: number;
+  nextRetryAt?: number;
+  lastHttpStatus?: number;
+  lastError?: string;
+  lastServerResponse?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface OutboxStore {
+  records: OutboxRecord[];
+  hydrated: boolean;
+  online: boolean | null;
+  processing: boolean;
+  paused: boolean;
+  hydrate: () => Promise<void>;
+  refreshNetwork: () => Promise<void>;
+  setOnline: (online: boolean) => void;
+  enqueueStatus: (stop: ManifestStop, status: OutboxRecord['targetStatus'], notes?: string) => Promise<OutboxRecord>;
+  enqueuePod: (stop: ManifestStop, uri: string, notes: string) => Promise<OutboxRecord>;
+  sync: (forceId?: string) => Promise<void>;
+  pause: (value: boolean) => void;
+}
+
+let hydratePromise: Promise<void> | null = null;
+const outboxPersistence = createOutboxPersistence<OutboxRecord>(AsyncStorage, STORAGE_KEY);
+let workerPromise: Promise<void> | null = null;
+
+function currentIdentity(): { userId: string; driverId: string } | null {
+  const auth = useAuthStore.getState();
+  return auth.token && auth.driver?.userId && auth.driver?.id
+    ? { userId: auth.driver.userId, driverId: auth.driver.id }
+    : null;
+}
+
+function forCurrentDriver(record: OutboxRecord): boolean {
+  return belongsToIdentity(record, currentIdentity());
+}
+
+function persist(records: OutboxRecord[]): Promise<void> {
+  return outboxPersistence.save(records);
+}
+
+function patchRecord(id: string, change: Partial<OutboxRecord>): Promise<void> {
+  const records = useOutboxStore.getState().records.map((record) =>
+    record.id === id ? { ...record, ...change, updatedAt: Date.now() } : record,
+  );
+  useOutboxStore.setState({ records });
+  return persist(records);
+}
+
+function responseText(value: unknown): string | undefined {
+  if (value == null) return undefined;
+  try { return JSON.stringify(value).slice(0, 500); } catch { return String(value).slice(0, 500); }
+}
+
+function httpStatus(error: unknown): number | undefined {
+  const candidate = error as { httpStatus?: number; response?: { status?: number } };
+  return candidate?.httpStatus ?? candidate?.response?.status;
+}
+
+function serverResponse(error: unknown): unknown {
+  const candidate = error as { serverResponse?: unknown; response?: { data?: unknown } };
+  return candidate?.serverResponse ?? candidate?.response?.data;
+}
+
+async function reconcile(record: OutboxRecord): Promise<'READY' | 'SYNCED' | 'CONFLICT'> {
+  const manifest = await manifestApi.getManifestById(record.manifestId);
+  return reconcileSnapshot(record, manifest);
+}
+
+async function markSynced(record: OutboxRecord): Promise<void> {
+  await patchRecord(record.id, {
+    state: 'SYNCED', nextRetryAt: undefined, lastError: undefined, lastHttpStatus: 200,
+  });
+  if (record.evidenceLocalUri) discardPickedPhoto(record.evidenceLocalUri);
+  if (forCurrentDriver(record)) {
+    await useTaskStore.getState().fetchDriverManifests(record.driverId, true);
+  }
+}
+
+async function processRecord(record: OutboxRecord): Promise<void> {
+  if (!forCurrentDriver(record)) return;
+  await patchRecord(record.id, {
+    state: 'PROCESSING', attemptCount: record.attemptCount + 1,
+    lastAttemptAt: Date.now(), lastError: undefined,
+  });
+  try {
+    const before = await reconcile(record);
+    if (before === 'SYNCED') return markSynced(record);
+    if (before === 'CONFLICT') {
+      await patchRecord(record.id, { state: 'NEEDS_USER_ACTION', lastError: 'Server state changed. Review the current route before retrying.' });
+      return;
+    }
+    let evidenceUrl = record.uploadedEvidenceUrl;
+    if (record.operationType === 'POD' && !evidenceUrl) {
+      if (!record.evidenceLocalUri) throw new Error('Evidence photo is missing. Select another photo.');
+      assertPhotoAvailable(record.evidenceLocalUri);
+      evidenceUrl = await storageApi.uploadImage(
+        record.evidenceLocalUri, `evidence_${record.id}.jpg`, record.stopType, record.idempotencyKey,
+      );
+      // Persist this before PATCH. A restart after upload resumes at status.
+      await patchRecord(record.id, { uploadedEvidenceUrl: evidenceUrl });
+    }
+    if (!forCurrentDriver(record)) return;
+      const result = await manifestApi.updateStopStatus(record.stopId, record.targetStatus, {
+        notes: record.notes, evidenceImageUrl: evidenceUrl,
+      }, record.idempotencyKey);
+    const confirmed = result?.data;
+    if (confirmed?.status !== record.targetStatus && !(record.targetStatus === 'COMPLETED' && confirmed?.status === 'SUCCESS')) {
+      throw new Error('The server did not confirm the requested stop status.');
+    }
+    await markSynced({ ...record, uploadedEvidenceUrl: evidenceUrl });
+  } catch (error) {
+    const status = httpStatus(error);
+    const classification = classifyFailure(status);
+    const latest = useOutboxStore.getState().records.find((item) => item.id === record.id);
+    if (!latest) return;
+    if (classification === 'RECONCILE') {
+      try {
+        const result = await reconcile(latest);
+        if (result === 'SYNCED') return markSynced(latest);
+        if (result === 'CONFLICT') {
+          await patchRecord(record.id, { state: 'NEEDS_USER_ACTION', lastHttpStatus: status, lastError: 'The server has a newer or conflicting state.', lastServerResponse: responseText(serverResponse(error)) });
+          return;
+        }
+      } catch { /* A failed reconciliation is retried below. */ }
+    }
+    const missingPhoto = record.operationType === 'POD' && !latest.uploadedEvidenceUrl &&
+      !!record.evidenceLocalUri && !fileStillAvailable(record.evidenceLocalUri);
+    const action = classification === 'ACTION' || missingPhoto;
+    await patchRecord(record.id, {
+      state: missingPhoto ? 'NEEDS_USER_ACTION' : action ? 'FAILED' : 'RETRY_WAIT',
+      nextRetryAt: action ? undefined : Date.now() + retryDelayMs(latest.attemptCount),
+      lastHttpStatus: status,
+      lastError: missingPhoto ? 'Evidence photo is no longer on this device. Select a new photo.' : error instanceof Error ? error.message : String(error),
+      lastServerResponse: responseText(serverResponse(error)),
+    });
+  }
+}
+
+function fileStillAvailable(uri: string): boolean {
+  try { assertPhotoAvailable(uri); return true; } catch { return false; }
+}
+
+export const useOutboxStore = create<OutboxStore>((set, get) => ({
+  records: [], hydrated: false, online: null, processing: false, paused: false,
+  hydrate: async () => {
+    if (get().hydrated) return;
+    if (!hydratePromise) hydratePromise = (async () => {
+      const records = await outboxPersistence.read();
+      const restored = restoreInterrupted(records) as OutboxRecord[];
+      set({ records: restored, hydrated: true });
+      if (records.some((record) => record.state === 'PROCESSING')) await persist(restored);
+    })().finally(() => { hydratePromise = null; });
+    return hydratePromise;
+  },
+  refreshNetwork: async () => {
+    const state = await Network.getNetworkStateAsync();
+    set({ online: state.isConnected !== false && state.isInternetReachable !== false });
+  },
+  setOnline: (online) => set({ online }),
+  enqueueStatus: async (stop, status, notes) => {
+    if (!mayReplayStatus(status)) throw new Error('ARRIVED must be confirmed online with fresh GPS.');
+    await get().hydrate();
+    const identity = currentIdentity();
+    if (!identity) throw new Error('Sign in as a driver before updating a stop.');
+    const existing = get().records.find((record) => record.stopId === stop.id &&
+      record.userId === identity.userId && record.driverId === identity.driverId &&
+      record.targetStatus === status && record.operationType === 'STATUS' && ACTIVE.has(record.state));
+    if (existing) return existing;
+    const now = Date.now();
+    const id = Crypto.randomUUID();
+    const record: OutboxRecord = {
+      id, idempotencyKey: id, ...identity, manifestId: stop.manifestId, stopId: stop.id,
+      operationType: 'STATUS', targetStatus: status, stopType: stop.stopType, notes,
+      state: 'PENDING', attemptCount: 0, createdAt: now, updatedAt: now,
+    };
+    const records = [...get().records, record];
+    set({ records });
+    await persist(records);
+    void get().sync();
+    return record;
+  },
+  enqueuePod: async (stop, uri, notes) => {
+    await get().hydrate();
+    if (stop.status !== 'ARRIVED') throw new Error('Confirm ARRIVED online before recording POD.');
+    const identity = currentIdentity();
+    if (!identity) throw new Error('Sign in as a driver before submitting evidence.');
+    if (!isDurablePickedPhoto(uri)) throw new Error('A durable local evidence photo is required.');
+    assertPhotoAvailable(uri);
+    const existing = get().records.find((record) => record.stopId === stop.id &&
+      record.userId === identity.userId && record.driverId === identity.driverId &&
+      record.operationType === 'POD' && ACTIVE.has(record.state));
+    if (existing) return existing;
+    const missingEvidence = get().records.find((record) => record.stopId === stop.id &&
+      record.userId === identity.userId && record.driverId === identity.driverId &&
+      record.operationType === 'POD' && record.state === 'NEEDS_USER_ACTION' &&
+      !record.uploadedEvidenceUrl && record.lastError?.includes('Evidence photo'));
+    if (missingEvidence) {
+      await patchRecord(missingEvidence.id, {
+        evidenceLocalUri: uri, state: 'PENDING', nextRetryAt: undefined,
+        lastError: undefined, lastHttpStatus: undefined,
+      });
+      void get().sync();
+      return get().records.find((record) => record.id === missingEvidence.id)!;
+    }
+    const now = Date.now();
+    const id = Crypto.randomUUID();
+    const record: OutboxRecord = {
+      id, idempotencyKey: id, ...identity, manifestId: stop.manifestId, stopId: stop.id,
+      operationType: 'POD', targetStatus: 'COMPLETED', stopType: stop.stopType,
+      notes, evidenceLocalUri: uri, state: 'PENDING', attemptCount: 0, createdAt: now, updatedAt: now,
+    };
+    const records = [...get().records, record];
+    set({ records });
+    await persist(records);
+    void get().sync();
+    return record;
+  },
+  sync: async (forceId) => {
+    await get().hydrate();
+    if (workerPromise) return workerPromise;
+    workerPromise = (async () => {
+      if (get().paused) return;
+      await get().refreshNetwork();
+      if (get().online === false || !currentIdentity()) return;
+      set({ processing: true });
+      try {
+        const due = get().records.filter((record) => forCurrentDriver(record) &&
+          (record.id === forceId || (ACTIVE.has(record.state) && (record.nextRetryAt ?? 0) <= Date.now())))
+          .sort((a, b) => a.createdAt - b.createdAt);
+        for (const record of due) {
+          if (!currentIdentity() || get().online === false || get().paused) break;
+          if (record.state === 'SYNCED' || record.state === 'NEEDS_USER_ACTION') continue;
+          await processRecord(record);
+        }
+      } finally { set({ processing: false }); }
+    })().finally(() => { workerPromise = null; });
+    return workerPromise;
+  },
+  pause: (paused) => { set({ paused }); if (!paused) void get().sync(); },
+}));

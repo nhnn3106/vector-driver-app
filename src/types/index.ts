@@ -16,7 +16,7 @@ export interface Task {
   lng?: number;
 }
 export type ManifestStopType = 'PICKUP' | 'DELIVERY' | 'RETURN';
-export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'ARRIVED' | 'COMPLETED' | 'FAILED' | 'CANCELED';
+export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'ARRIVED' | 'SUCCESS' | 'COMPLETED' | 'FAILED' | 'CANCELED';
 export type ManifestStatus = 'DRAFT' | 'OFFERED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELED' | 'REJECTED';
 export type IncidentType = 'BREAKDOWN' | 'ACCIDENT' | 'WEATHER' | 'TRAFFIC_JAM';
 export type IncidentSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
@@ -55,6 +55,7 @@ export interface ManifestStop {
   lat: number | null;
   lng: number | null;
   status: ManifestStopStatus;
+  evidenceImageUrl?: string | null;
   customerName?: string;
   customerPhone?: string;
   notes?: string;

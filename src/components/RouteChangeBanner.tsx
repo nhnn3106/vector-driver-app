@@ -3,6 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, Vibration, View } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../store/useTaskStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 
 const AUTO_DISMISS_MS = 10_000;
 
@@ -17,7 +18,9 @@ export function RouteChangeBanner() {
 
   useEffect(() => {
     if (!notice) return undefined;
-    Vibration.vibrate([0, 250, 120, 250]);
+    if (useSettingsStore.getState().vibrateOnRouteChange) {
+      Vibration.vibrate([0, 250, 120, 250]);
+    }
     const timer = setTimeout(dismiss, AUTO_DISMISS_MS);
     return () => clearTimeout(timer);
   }, [notice?.at]);

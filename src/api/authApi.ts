@@ -43,6 +43,11 @@ export interface ResetPasswordRequest {
   newPassword: string;
 }
 
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
 export interface CheckExistsRequest {
   phoneNumber?: string;
   email?: string;
@@ -78,6 +83,12 @@ export const authApi = {
 
   resetPassword: async (request: ResetPasswordRequest): Promise<void> => {
     await apiClient.post('/v1/auth/reset-password', request);
+  },
+
+  // iam-service thu hồi mọi session của tài khoản sau khi đổi thành công, nên
+  // phía gọi phải tự đăng xuất ngay (xem SettingsScreen).
+  changePassword: async (request: ChangePasswordRequest): Promise<void> => {
+    await apiClient.post('/v1/auth/change-password', request);
   },
 
   getDriverProfile: async (userId: string, accessToken: string): Promise<Driver> => {

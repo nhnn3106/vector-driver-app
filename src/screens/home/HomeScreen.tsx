@@ -14,6 +14,8 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { StatusToggle } from '../../components/StatusToggle';
+import { PhoneVerificationBanner } from '../../components/PhoneVerificationBanner';
+import { usePhoneVerificationStatus } from '../../hooks/usePhoneVerificationStatus';
 import { StopCard } from '../../components/StopCard';
 import { WalletWidget } from '../../components/WalletWidget';
 import { NotificationBell } from '../../components/NotificationBell';
@@ -22,6 +24,7 @@ import { useOutboxStore } from '../../outbox/outboxStore';
 
 export const HomeScreen = ({ navigation }: any) => {
   const { driver, vehicle, driverStatus, setDriverStatus, refreshDriverStatus, backgroundLocationDenied } = useAuthStore();
+  const { phoneVerified } = usePhoneVerificationStatus();
   const {
     activeManifest,
     currentStop,
@@ -131,6 +134,10 @@ export const HomeScreen = ({ navigation }: any) => {
 
         {/* Online / Offline Status Toggle */}
         <StatusToggle status={driverStatus} onStatusChange={setDriverStatus} />
+
+        {phoneVerified === false && (
+          <PhoneVerificationBanner onPress={() => navigation.navigate('PhoneVerification')} />
+        )}
 
         {(waitingSync > 0 || needsAttention > 0) && (
           <View style={{ backgroundColor: '#FFFFFF', borderColor: '#E2E8F0', borderWidth: 1, borderRadius: 12, padding: 12 }}>

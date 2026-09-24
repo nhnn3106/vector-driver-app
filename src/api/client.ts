@@ -18,6 +18,7 @@ const AUTH_PATHS = [
   '/v1/auth/login',
   '/v1/auth/refresh',
   '/v1/auth/register-driver',
+  '/v1/auth/register/phone-otp',
   '/v1/auth/forgot-password',
   '/v1/auth/reset-password',
 ];

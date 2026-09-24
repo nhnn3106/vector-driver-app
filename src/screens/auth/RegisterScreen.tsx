@@ -42,10 +42,23 @@ interface Step {
 
 const STEPS: Step[] = [
   { key: 'personal', title: 'Cá nhân', fullTitle: 'Thông tin cá nhân', icon: 'person-outline' },
+  { key: 'security', title: 'Bảo mật', fullTitle: 'Bảo mật tài khoản', icon: 'lock-closed-outline' },
   { key: 'license', title: 'Giấy tờ', fullTitle: 'Thông tin giấy tờ', icon: 'card-outline' },
   { key: 'vehicle', title: 'Phương tiện', fullTitle: 'Thông tin phương tiện', icon: 'car-outline' },
-  { key: 'security', title: 'Bảo mật', fullTitle: 'Bảo mật tài khoản', icon: 'lock-closed-outline' },
 ];
+
+// Chỉ số bước theo đúng thứ tự STEPS ở trên.
+const STEP = { personal: 0, security: 1, license: 2, vehicle: 3 } as const;
+
+// Khớp regex của iam-service (RegisterPhoneOtpRequest).
+const PHONE_REGEX = /^(0|\+84)[35789][0-9]{8}$/;
+// Khớp khoảng chờ gửi lại mã phía iam-service (PHONE_VERIFY_RESEND_COOLDOWN_SECONDS).
+const OTP_RESEND_COOLDOWN_SECONDS = 60;
+
+const normalizePhone = (value: string) => value.replace(/[\s.-]/g, '');
+
+const getApiErrorMessage = (error: unknown, fallback: string) =>
+  (axios.isAxiosError(error) && error.response?.data?.message) || fallback;
 
 const getRegistrationErrorMessage = (error: unknown) => {
   if (!axios.isAxiosError(error)) {
@@ -95,9 +108,81 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const [vehicleBoxHeightCm, setVehicleBoxHeightCm] = useState('');
   const [vehicleInspectionExpiryDate, setVehicleInspectionExpiryDate] = useState('');
 
+  // Xác minh SĐT bằng OTP ở bước Cá nhân. Token chỉ hợp lệ cho đúng số đã xác
+  // minh (verifiedPhone) và trong thời hạn server cấp (phoneTokenExpiresAt).
+  const [otp, setOtp] = useState('');
+  const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
+  const [resendIn, setResendIn] = useState(0);
+  const [verifiedPhone, setVerifiedPhone] = useState<string | null>(null);
+  const [phoneVerificationToken, setPhoneVerificationToken] = useState<string | null>(null);
+  const [phoneTokenExpiresAt, setPhoneTokenExpiresAt] = useState(0);
+
+  const normalizedPhone = normalizePhone(phoneNumber);
+  const isPhoneVerified = !!phoneVerificationToken && verifiedPhone === normalizedPhone;
+  const isOtpPending = !isPhoneVerified && otpSentTo === normalizedPhone;
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   }, [currentStep]);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = setTimeout(() => setResendIn((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendIn]);
+
+  const resetPhoneVerification = () => {
+    setOtp('');
+    setOtpSentTo(null);
+    setVerifiedPhone(null);
+    setPhoneVerificationToken(null);
+    setPhoneTokenExpiresAt(0);
+  };
+
+  // Đổi số thì mã đã gửi / kết quả xác minh của số cũ không còn giá trị.
+  const handlePhoneChange = (value: string) => {
+    setPhoneNumber(value);
+    if (normalizePhone(value) !== otpSentTo) {
+      setOtp('');
+      setOtpSentTo(null);
+    }
+  };
+
+  const sendRegistrationOtp = async () => {
+    setIsSubmitting(true);
+    try {
+      await authApi.requestRegistrationOtp(normalizedPhone);
+      setOtp('');
+      setOtpSentTo(normalizedPhone);
+      setResendIn(OTP_RESEND_COOLDOWN_SECONDS);
+      Alert.alert('Đã gửi mã', `Mã xác thực đã được gửi tới ${normalizedPhone}.`);
+    } catch (error: unknown) {
+      Alert.alert('Không gửi được mã', getApiErrorMessage(error, 'Vui lòng kiểm tra số điện thoại và thử lại.'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const confirmRegistrationOtp = async () => {
+    if (!/^\d{6}$/.test(otp.trim())) {
+      Alert.alert('Mã chưa đúng', 'Mã xác thực gồm 6 chữ số.');
+      return false;
+    }
+    setIsSubmitting(true);
+    try {
+      const result = await authApi.verifyRegistrationOtp(normalizedPhone, otp.trim());
+      setPhoneVerificationToken(result.phoneVerificationToken);
+      setVerifiedPhone(normalizedPhone);
+      setPhoneTokenExpiresAt(Date.now() + result.expiresInSeconds * 1000);
+      setOtp('');
+      return true;
+    } catch (error: unknown) {
+      Alert.alert('Xác minh thất bại', getApiErrorMessage(error, 'Mã xác thực không đúng hoặc đã hết hạn.'));
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const scanDocumentPhoto = async (
     source: 'camera' | 'library',
@@ -192,23 +277,29 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       if (vehicle.inspectionExpiryDate) setVehicleInspectionExpiryDate(vehicle.inspectionExpiryDate);
     });
 
-  const validatePersonalStep = async (checkDuplicate = true) => {
-    if (!fullName.trim() || !phoneNumber.trim()) {
+  // Kiểm tra dữ liệu nhập ở bước Cá nhân (chưa xét OTP). Trùng SĐT do chính
+  // API gửi OTP chặn, nên không gọi check-exists riêng nữa.
+  const validatePersonalFields = () => {
+    if (!fullName.trim() || !normalizedPhone) {
       Alert.alert('Thiếu thông tin', 'Vui lòng điền họ tên và số điện thoại.');
       return false;
     }
-    if (checkDuplicate) {
-      try {
-        const { exists, message } = await authApi.checkExists({ phoneNumber: phoneNumber.trim() });
-        if (exists) {
-          Alert.alert('Số điện thoại đã tồn tại', message || 'Số điện thoại này đã được đăng ký, vui lòng dùng số khác.');
-          return false;
-        }
-      } catch (error) {
-        // Không chặn đăng ký nếu chỉ là lỗi mạng lúc kiểm tra — server vẫn
-        // tự chặn trùng số điện thoại ở bước tạo tài khoản cuối cùng.
-        console.warn('[RegisterScreen] Could not check phone number uniqueness:', error);
-      }
+    if (!PHONE_REGEX.test(normalizedPhone)) {
+      Alert.alert('Số điện thoại không hợp lệ', 'Vui lòng nhập số di động Việt Nam, ví dụ 0912345678.');
+      return false;
+    }
+    return true;
+  };
+
+  const validatePhoneVerified = () => {
+    if (!isPhoneVerified) {
+      Alert.alert('Chưa xác minh số điện thoại', 'Vui lòng xác minh số điện thoại bằng mã OTP.');
+      return false;
+    }
+    if (Date.now() >= phoneTokenExpiresAt) {
+      resetPhoneVerification();
+      Alert.alert('Phiên xác minh đã hết hạn', 'Vui lòng xác minh lại số điện thoại.');
+      return false;
     }
     return true;
   };
@@ -284,27 +375,35 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const handleNext = async () => {
     if (isSubmitting) return;
 
-    if (currentStep === 0) {
-      setIsSubmitting(true);
-      const ok = await validatePersonalStep();
-      setIsSubmitting(false);
-      if (!ok) return;
-      setCurrentStep(1);
+    if (currentStep === STEP.personal) {
+      if (!validatePersonalFields()) return;
+      if (isPhoneVerified) {
+        setCurrentStep(STEP.security);
+        return;
+      }
+      // Chưa gửi mã cho số này → gửi; đã gửi → xác nhận mã rồi sang bước tiếp.
+      if (!isOtpPending) {
+        await sendRegistrationOtp();
+        return;
+      }
+      if (await confirmRegistrationOtp()) {
+        setCurrentStep(STEP.security);
+      }
       return;
     }
 
-    if (currentStep === 1) {
+    if (currentStep === STEP.security) {
+      if (!validateSecurityStep()) return;
+      setCurrentStep(STEP.license);
+      return;
+    }
+
+    if (currentStep === STEP.license) {
       setIsSubmitting(true);
       const ok = await validateLicenseStep();
       setIsSubmitting(false);
       if (!ok) return;
-      setCurrentStep(2);
-      return;
-    }
-
-    if (currentStep === 2) {
-      if (!validateVehicleStep()) return;
-      setCurrentStep(3);
+      setCurrentStep(STEP.vehicle);
       return;
     }
 
@@ -320,11 +419,14 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       return;
     }
 
+    if (!validatePersonalFields() || !validatePhoneVerified()) {
+      setCurrentStep(STEP.personal);
+      return;
+    }
     if (
-      !(await validatePersonalStep(false)) ||
+      !validateSecurityStep() ||
       !(await validateLicenseStep(false)) ||
-      !validateVehicleStep() ||
-      !validateSecurityStep()
+      !validateVehicleStep()
     ) {
       return;
     }
@@ -333,12 +435,13 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     try {
       const auth = await authApi.registerDriver({
         fullName: fullName.trim(),
-        phoneNumber: phoneNumber.trim(),
+        phoneNumber: normalizedPhone,
         email: email.trim() || undefined,
         password,
         nationalId: nationalId.trim(),
         licenseNumber: licenseNumber.trim(),
         licenseClass: licenseClass.trim() || undefined,
+        phoneVerificationToken: phoneVerificationToken!,
       });
 
       // The Fleet driver projection is created asynchronously off the back
@@ -456,7 +559,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
         </View>
 
         <View style={styles.form}>
-          {currentStep === 0 && (
+          {currentStep === STEP.personal && (
             <>
               <Field
                 icon="person-outline"
@@ -470,9 +573,36 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
                 label="Số điện thoại"
                 placeholder="09xxxxxxxx"
                 value={phoneNumber}
-                onChangeText={setPhoneNumber}
+                onChangeText={handlePhoneChange}
                 keyboardType="phone-pad"
               />
+              {isPhoneVerified ? (
+                <View style={styles.verifiedRow}>
+                  <Ionicons name="checkmark-circle" size={18} color="#059669" />
+                  <Text style={styles.verifiedText}>Đã xác minh số điện thoại</Text>
+                </View>
+              ) : isOtpPending ? (
+                <>
+                  <Field
+                    icon="keypad-outline"
+                    label="Mã xác thực (OTP)"
+                    placeholder="Nhập mã 6 chữ số"
+                    value={otp}
+                    onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))}
+                    keyboardType="numeric"
+                  />
+                  <View style={styles.otpMetaRow}>
+                    <Text style={styles.otpMetaText}>Mã đã gửi tới {otpSentTo}</Text>
+                    <TouchableOpacity onPress={sendRegistrationOtp} disabled={isSubmitting || resendIn > 0}>
+                      <Text style={[styles.resendText, (isSubmitting || resendIn > 0) && styles.resendTextDisabled]}>
+                        {resendIn > 0 ? `Gửi lại mã (${resendIn}s)` : 'Gửi lại mã'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : (
+                <Text style={styles.otpHint}>Chúng tôi sẽ gửi mã xác thực qua SMS để xác minh số điện thoại này.</Text>
+              )}
               <Field
                 icon="mail-outline"
                 label="Email (không bắt buộc)"
@@ -485,7 +615,28 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
             </>
           )}
 
-          {currentStep === 1 && (
+          {currentStep === STEP.security && (
+            <>
+              <Field
+                icon="lock-closed-outline"
+                label="Mật khẩu"
+                placeholder="Ít nhất 8 ký tự"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
+              <Field
+                icon="shield-checkmark-outline"
+                label="Xác nhận mật khẩu"
+                placeholder="Nhập lại mật khẩu"
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                secureTextEntry
+              />
+            </>
+          )}
+
+          {currentStep === STEP.license && (
             <>
               <ScanCard
                 title="Quét Giấy phép lái xe bằng AI"
@@ -521,7 +672,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
             </>
           )}
 
-          {currentStep === 2 && (
+          {currentStep === STEP.vehicle && (
             <>
               <ScanCard
                 title="Quét Giấy đăng kiểm xe bằng AI"
@@ -600,32 +751,6 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
             </>
           )}
 
-          {currentStep === 3 && (
-            <>
-              <Field
-                icon="lock-closed-outline"
-                label="Mật khẩu"
-                placeholder="Ít nhất 8 ký tự"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-              />
-              <Field
-                icon="shield-checkmark-outline"
-                label="Xác nhận mật khẩu"
-                placeholder="Nhập lại mật khẩu"
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                secureTextEntry
-              />
-              <View style={styles.notice}>
-                <Ionicons name="information-circle-outline" size={18} color="#0056D2" />
-                <Text style={styles.noticeText}>
-                  Bạn sẽ cần bổ sung ảnh giấy tờ trong bước xác minh hồ sơ nếu chưa chụp ở các bước trước.
-                </Text>
-              </View>
-            </>
-          )}
 
           <View style={styles.footerRow}>
             {currentStep > 0 && (
@@ -643,7 +768,13 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               {isSubmitting ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.submitText}>{isLastStep ? 'TẠO HỒ SƠ TÀI XẾ' : 'TIẾP TỤC'}</Text>
+                <Text style={styles.submitText}>
+                  {isLastStep
+                    ? 'TẠO HỒ SƠ TÀI XẾ'
+                    : currentStep === STEP.personal && !isPhoneVerified
+                      ? isOtpPending ? 'XÁC NHẬN MÃ' : 'GỬI MÃ XÁC THỰC'
+                      : 'TIẾP TỤC'}
+                </Text>
               )}
             </TouchableOpacity>
           </View>
@@ -927,6 +1058,46 @@ const styles = StyleSheet.create({
     color: '#475569',
     fontSize: 12,
     lineHeight: 18,
+  },
+  verifiedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: -6,
+    marginBottom: 14,
+  },
+  verifiedText: {
+    color: '#059669',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  otpMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: -6,
+    marginBottom: 14,
+  },
+  otpHint: {
+    flexShrink: 1,
+    marginTop: -6,
+    marginBottom: 14,
+    color: '#64748B',
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  otpMetaText: {
+    flexShrink: 1,
+    color: '#64748B',
+    fontSize: 12,
+  },
+  resendText: {
+    color: '#0056D2',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  resendTextDisabled: {
+    color: '#94A3B8',
   },
   footerRow: {
     flexDirection: 'row',

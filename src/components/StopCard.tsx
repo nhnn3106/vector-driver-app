@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { DriverRatingReceived, ManifestStop } from '../types';
 import { StarRow } from './StarRow';
+import { summarizePackageNames } from '../utils/packageNames';
 
 interface StopCardProps {
   stop: ManifestStop;
@@ -18,6 +19,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, changeBadge
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
   const isCompleted = stop.status === 'COMPLETED';
+  const packageSummary = summarizePackageNames(stop.packageNames);
   const isFailed = stop.status === 'FAILED';
   const isCanceled = stop.status === 'CANCELED';
 
@@ -74,6 +76,9 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, changeBadge
             </View>
             {stop.orderCode && (
               <Text style={styles.orderCode}>Mã đơn: {stop.orderCode}</Text>
+            )}
+            {packageSummary && (
+              <Text style={styles.packageNames} numberOfLines={2}>Kiện: {packageSummary}</Text>
             )}
             {rating && (
               <View style={styles.ratingRow}>
@@ -275,6 +280,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#6B7280',
     marginTop: 1,
+  },
+  packageNames: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1E3A8A',
+    marginTop: 2,
   },
   statusBadge: {
     paddingHorizontal: 8,

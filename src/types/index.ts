@@ -49,6 +49,8 @@ export interface ManifestStop {
   orderId: string;
   orderCode: string | null;
   shipmentUnitIds?: string[] | null;
+  /** Tên kiện hàng doanh nghiệp đặt, mỗi phần tử ứng với một kiện lấy/giao ở điểm này. */
+  packageNames?: string[] | null;
   sequenceOrder: number;
   stopType: ManifestStopType;
   address: string | null;

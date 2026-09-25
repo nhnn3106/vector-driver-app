@@ -15,6 +15,7 @@ import { useWalletStore } from '../../store/useWalletStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { ManifestStop } from '../../types';
 import { openNavigation } from '../../utils/openNavigation';
+import { summarizePackageNames } from '../../utils/packageNames';
 
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
@@ -37,6 +38,7 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const wallet = useWalletStore((state) => state.wallet);
   const fetchWallet = useWalletStore((state) => state.fetchWallet);
 
+  const packageSummary = summarizePackageNames(stop.packageNames);
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
   const isCompleted = stop.status === 'COMPLETED';
@@ -231,6 +233,20 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <TouchableOpacity onPress={handleGoTopUp} style={styles.warningButton}>
                 <Text style={styles.warningButtonText}>Nạp tiền ngay</Text>
               </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {packageSummary && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>
+              {isPickup ? 'KIỆN CẦN LẤY' : isReturn ? 'KIỆN CẦN HOÀN' : 'KIỆN CẦN GIAO'}
+            </Text>
+            <View style={styles.contactRow}>
+              <View style={styles.avatar}>
+                <Ionicons name="cube" size={20} color="#64748B" />
+              </View>
+              <Text style={[styles.contactName, { flex: 1 }]}>{packageSummary}</Text>
             </View>
           </View>
         )}

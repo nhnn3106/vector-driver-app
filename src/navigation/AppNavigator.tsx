@@ -28,6 +28,7 @@ import RouteScreen from '../screens/manifest/RouteScreen';
 import { WalletScreen } from '../screens/finance/WalletScreen';
 import { AdvanceScreen } from '../screens/finance/AdvanceScreen';
 import { CollateralDepositScreen } from '../screens/finance/CollateralDepositScreen';
+import { WalletDepositScreen } from '../screens/finance/WalletDepositScreen';
 import { WithdrawScreen } from '../screens/finance/WithdrawScreen';
 import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
 import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
@@ -135,6 +136,7 @@ export function AppNavigator() {
           <Stack.Screen name="Route" component={RouteScreen} />
           <Stack.Screen name="Advance" component={AdvanceScreen} />
           <Stack.Screen name="CollateralDeposit" component={CollateralDepositScreen} />
+          <Stack.Screen name="WalletDeposit" component={WalletDepositScreen} />
           <Stack.Screen name="Withdraw" component={WithdrawScreen} />
           <Stack.Screen name="BankAccounts" component={BankAccountsScreen} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} />

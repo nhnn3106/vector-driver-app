@@ -301,6 +301,15 @@ export default function RouteScreen({ navigation }: any) {
                 {distance > 0 ? `${distance.toFixed(1)} km` : '--'}
               </Text>
             </View>
+            <TouchableOpacity
+              style={styles.chatButton}
+              onPress={() =>
+                navigation.navigate('Chat', { orderId: currentStop.orderId, orderCode: currentStop.orderCode })
+              }
+            >
+              <Ionicons name="chatbubble-ellipses-outline" size={16} color={DriverColors.primary} />
+              <Text style={styles.chatButtonText}>Nhắn tin</Text>
+            </TouchableOpacity>
           </View>
           
           {/* Action Button */}
@@ -430,6 +439,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#334155',
+  },
+  chatButton: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: DriverColors.primary,
+  },
+  chatButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: DriverColors.primary,
   },
   backButtonContainer: {
     position: 'absolute',

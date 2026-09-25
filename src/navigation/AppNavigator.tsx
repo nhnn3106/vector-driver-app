@@ -33,6 +33,7 @@ import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
 import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { PhoneVerificationScreen } from '../screens/profile/PhoneVerificationScreen';
+import { ChatScreen } from '../screens/chat/ChatScreen';
 import { OutboxCoordinator } from '../outbox/OutboxCoordinator';
 import { OutboxSyncLabScreen } from '../screens/dev/OutboxSyncLabScreen';
 
@@ -139,6 +140,7 @@ export function AppNavigator() {
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen name="PhoneVerification" component={PhoneVerificationScreen} />
+          <Stack.Screen name="Chat" component={ChatScreen} />
           {__DEV__ && <Stack.Screen name="OutboxSyncLab" component={OutboxSyncLabScreen} />}
         </>
       )}

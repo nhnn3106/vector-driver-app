@@ -286,6 +286,8 @@ export interface DemandCell {
 
 export interface DemandHeatmap {
   generatedAt: string;
+  /** Cạnh ô lưới (độ); lat/lng của mỗi ô là tâm ô. */
+  cellSizeDeg?: number;
   cells: DemandCell[];
 }
 

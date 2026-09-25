@@ -56,40 +56,29 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
     function ensureLayers() {
       if (map.getSource('demand')) return;
       map.addSource('demand', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({
-        id: 'demand-heat',
-        type: 'heatmap',
-        source: 'demand',
-        paint: {
-          // Each cell is a single point, so density stays low unless boosted.
-          'heatmap-weight': ['interpolate', ['linear'], ['get', 'score'], 0, 0.15, 1, 1],
-          'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 10, 3, 15, 6],
-          'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 10, 24, 13, 55, 16, 120],
-          'heatmap-opacity': 0.8,
-          'heatmap-color': [
-            'interpolate', ['linear'], ['heatmap-density'],
-            0, 'rgba(34,197,94,0)',
-            0.1, 'rgba(34,197,94,0.5)',
-            0.3, 'rgba(250,204,21,0.75)',
-            0.55, 'rgba(249,115,22,0.85)',
-            0.8, 'rgba(239,68,68,0.95)'
-          ],
-        },
-      });
-      // Tappable cell markers, only at close zoom where the heat blobs separate.
+      // Checkerboard: each grid cell is drawn as its real square, coloured by level,
+      // below the first label layer so street names stay readable.
+      var labelLayer = (map.getStyle().layers || []).find(function (layer) { return layer.type === 'symbol'; });
+      var beforeId = labelLayer ? labelLayer.id : undefined;
       map.addLayer({
         id: 'demand-cells',
-        type: 'circle',
+        type: 'fill',
         source: 'demand',
-        minzoom: 12,
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 8, 16, 22],
-          'circle-color': ['match', ['get', 'level'], 'HIGH', '#EF4444', 'MEDIUM', '#F59E0B', '#22C55E'],
-          'circle-opacity': 0.55,
-          'circle-stroke-color': '#FFFFFF',
-          'circle-stroke-width': 2,
+          'fill-color': ['match', ['get', 'level'], 'HIGH', '#EF4444', 'MEDIUM', '#F59E0B', '#22C55E'],
+          'fill-opacity': ['interpolate', ['linear'], ['get', 'score'], 0, 0.3, 1, 0.6],
         },
-      });
+      }, beforeId);
+      map.addLayer({
+        id: 'demand-cells-outline',
+        type: 'line',
+        source: 'demand',
+        paint: {
+          'line-color': ['match', ['get', 'level'], 'HIGH', '#B91C1C', 'MEDIUM', '#B45309', '#15803D'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 15, 1.5],
+          'line-opacity': 0.8,
+        },
+      }, beforeId);
       map.on('click', 'demand-cells', function (event) {
         var feature = event.features && event.features[0];
         if (!feature) return;
@@ -101,16 +90,24 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
       });
     }
 
+    var cellSizeDeg = 0.01;
+
     function applyCells(cells) {
       if (!styleReady) { pendingCells = cells; return; }
       ensureLayers();
+      var half = cellSizeDeg / 2;
       map.getSource('demand').setData({
         type: 'FeatureCollection',
         features: cells.map(function (cell) {
+          var west = cell.lng - half, east = cell.lng + half;
+          var south = cell.lat - half, north = cell.lat + half;
           return {
             type: 'Feature',
             properties: cell,
-            geometry: { type: 'Point', coordinates: [cell.lng, cell.lat] },
+            geometry: {
+              type: 'Polygon',
+              coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+            },
           };
         }),
       });
@@ -132,6 +129,7 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
           map.easeTo({ center: [state.driver.lng, state.driver.lat], duration: 800 });
         }
       }
+      if (state.cellSizeDeg) cellSizeDeg = state.cellSizeDeg;
       applyCells(state.cells || []);
     }
 
@@ -152,6 +150,7 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
 export default function DemandHeatmapMap({
   location,
   cells,
+  cellSizeDeg,
   recenterKey,
   onSelectCell,
 }: DemandHeatmapMapProps) {
@@ -167,6 +166,7 @@ export default function DemandHeatmapMap({
     const raw = JSON.stringify({
       driver: location ? { lat: location.latitude, lng: location.longitude } : null,
       cells,
+      cellSizeDeg,
       recenterKey,
     });
     if (!isMapReady.current) {
@@ -174,7 +174,7 @@ export default function DemandHeatmapMap({
       return;
     }
     webViewRef.current?.postMessage(raw);
-  }, [location?.latitude, location?.longitude, cells, recenterKey]);
+  }, [location?.latitude, location?.longitude, cells, cellSizeDeg, recenterKey]);
 
   const handleMessage = (event: WebViewMessageEvent) => {
     let message: { type?: string; cell?: DemandCell | null };

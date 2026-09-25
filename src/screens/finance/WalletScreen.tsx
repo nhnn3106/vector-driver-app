@@ -63,7 +63,10 @@ export function WalletScreen() {
             <Ionicons name="arrow-up" size={18} color={DriverColors.primary} />
             <Text style={styles.withdrawBtnText}>Rút tiền</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionBtn, styles.depositBtn]}>
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.depositBtn]}
+            onPress={() => navigation.navigate('WalletDeposit')}
+          >
             <Ionicons name="arrow-down" size={18} color="#FFF" />
             <Text style={styles.depositBtnText}>Nạp tiền</Text>
           </TouchableOpacity>
@@ -87,7 +90,7 @@ export function WalletScreen() {
           <Text style={styles.serviceLabel}>Lịch sử giao dịch</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.serviceItem}>
+        <TouchableOpacity style={styles.serviceItem} onPress={() => navigation.navigate('BankAccounts')}>
           <View style={[styles.serviceIconWrap, { backgroundColor: '#F0FFF4' }]}>
             <Ionicons name="card-outline" size={24} color={DriverColors.success} />
           </View>

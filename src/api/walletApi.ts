@@ -10,6 +10,14 @@ export const walletApi = {
     return res.data?.data || res.data;
   },
 
+  // Tạo mã VietQR động để nạp tiền vào số dư khả dụng ("VEC NAP ...")
+  getDepositQr: async (userId: string | number, suggestedAmount?: number): Promise<WalletDepositQrDto> => {
+    const res = await apiClient.get(`/api/v1/wallets/deposit/qr/${userId}`, {
+      params: suggestedAmount ? { amount: suggestedAmount } : undefined,
+    });
+    return res.data?.data || res.data;
+  },
+
   // Tạo mã VietQR động để nạp tiền ký quỹ (điều kiện để được nhận đơn)
   getCollateralDepositQr: async (userId: string | number, suggestedAmount?: number): Promise<WalletDepositQrDto> => {
     const res = await apiClient.get(`/api/v1/wallets/collateral/qr/${userId}`, {

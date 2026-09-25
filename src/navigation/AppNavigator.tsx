@@ -28,11 +28,13 @@ import RouteScreen from '../screens/manifest/RouteScreen';
 import { WalletScreen } from '../screens/finance/WalletScreen';
 import { AdvanceScreen } from '../screens/finance/AdvanceScreen';
 import { CollateralDepositScreen } from '../screens/finance/CollateralDepositScreen';
+import { WalletDepositScreen } from '../screens/finance/WalletDepositScreen';
 import { WithdrawScreen } from '../screens/finance/WithdrawScreen';
 import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
 import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { PhoneVerificationScreen } from '../screens/profile/PhoneVerificationScreen';
+import { ChatScreen } from '../screens/chat/ChatScreen';
 import { OutboxCoordinator } from '../outbox/OutboxCoordinator';
 import { OutboxSyncLabScreen } from '../screens/dev/OutboxSyncLabScreen';
 
@@ -134,11 +136,13 @@ export function AppNavigator() {
           <Stack.Screen name="Route" component={RouteScreen} />
           <Stack.Screen name="Advance" component={AdvanceScreen} />
           <Stack.Screen name="CollateralDeposit" component={CollateralDepositScreen} />
+          <Stack.Screen name="WalletDeposit" component={WalletDepositScreen} />
           <Stack.Screen name="Withdraw" component={WithdrawScreen} />
           <Stack.Screen name="BankAccounts" component={BankAccountsScreen} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen name="PhoneVerification" component={PhoneVerificationScreen} />
+          <Stack.Screen name="Chat" component={ChatScreen} />
           {__DEV__ && <Stack.Screen name="OutboxSyncLab" component={OutboxSyncLabScreen} />}
         </>
       )}

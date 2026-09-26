@@ -54,6 +54,15 @@ export function CollateralDepositScreen() {
 
         <Text style={styles.label}>Số dư ký quỹ hiện tại</Text>
         <Text style={styles.amount}>{depositBalance.toLocaleString('vi-VN')} <Text style={styles.currency}>đ</Text></Text>
+        {depositBalance > 0 && (
+          <TouchableOpacity
+            style={styles.refundBtn}
+            onPress={() => navigation.navigate('Withdraw', { mode: 'COLLATERAL' })}
+          >
+            <Ionicons name="arrow-undo-outline" size={16} color={DriverColors.primary} />
+            <Text style={styles.refundBtnText}>Rút ký quỹ về ngân hàng</Text>
+          </TouchableOpacity>
+        )}
 
         <View style={styles.qrContainer}>
           {collateralQrData?.qrImageUrl ? (
@@ -136,6 +145,24 @@ export function CollateralDepositScreen() {
 }
 
 const styles = StyleSheet.create({
+  refundBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: DriverColors.primary,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  refundBtnText: {
+    color: DriverColors.primary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
   container: {
     flex: 1,
     backgroundColor: DriverColors.background,

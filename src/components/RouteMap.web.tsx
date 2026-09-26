@@ -41,7 +41,7 @@ export default function RouteMap({ location, currentStop, routeCoords, isPickup 
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,

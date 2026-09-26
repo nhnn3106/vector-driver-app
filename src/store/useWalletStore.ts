@@ -51,7 +51,7 @@ interface WalletState {
   fetchWithdrawals: (walletUserId: string | number) => Promise<void>;
   requestWithdrawal: (
     walletUserId: string | number,
-    data: { amount: number; bankAccountId?: number },
+    data: { amount: number; bankAccountId?: number; source?: 'BALANCE' | 'COLLATERAL' },
   ) => Promise<WithdrawalRequest>;
 }
 

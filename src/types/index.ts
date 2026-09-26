@@ -244,6 +244,8 @@ export interface WithdrawalRequest {
   /** Số tiền trừ khỏi ví, đã bao gồm phí. */
   amount: number;
   feeAmount: number;
+  /** BALANCE = rút tiền thường; COLLATERAL = hoàn ký quỹ. */
+  source?: 'BALANCE' | 'COLLATERAL';
   /** Số thực nhận về ngân hàng. */
   netAmount: number;
   status: WithdrawalStatus;

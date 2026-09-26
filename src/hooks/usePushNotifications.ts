@@ -29,6 +29,10 @@ function handleIncomingNotification(
   fetchWallet: (userId: string | number, silent?: boolean) => Promise<void>,
 ) {
   void fetchUnreadCount();
+  // Admin vừa duyệt/từ chối hồ sơ: nạp lại trạng thái để màn chờ duyệt tự chuyển.
+  if (data?.subject === 'DRIVER' && data?.verifyStatus) {
+    void useAuthStore.getState().refreshVerifyStatus();
+  }
   if (isDispatchOffer(data)) {
     recoverOffers();
   }

@@ -65,7 +65,8 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
       name: 'Đơn mới cần nhận',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 400, 200, 400],
-      sound: 'default',
+      // Không đặt `sound`: bỏ trống là dùng chuông mặc định của hệ thống. Giá trị
+      // 'default' bị expo-notifications hiểu là tên file âm thanh riêng (không tồn tại).
     });
   }
 

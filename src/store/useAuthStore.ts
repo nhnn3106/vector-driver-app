@@ -52,6 +52,8 @@ interface AuthState {
   driverStatus: DriverStatus;
   /** null = chưa biết (chưa tải xong); PENDING/REJECTED chặn vào HomeTabs, xem AppNavigator. */
   verifyStatus: DriverVerifyStatus | null;
+  /** Lý do admin từ chối KYC (chỉ có khi verifyStatus = REJECTED). */
+  rejectReason: string | null;
   isLoading: boolean;
   /** True once expo-location reports background permission is not granted -
    *  location then only updates while the app is in the foreground. Read by
@@ -97,6 +99,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   vehicle: null,
   driverStatus: 'OFFLINE',
   verifyStatus: null,
+  rejectReason: null,
   isLoading: false,
   backgroundLocationDenied: false,
   forcedLogoutMessage: null,
@@ -301,7 +304,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const currentUser = await authApi.getCurrentUser(token);
       const verifyStatus = currentUser.driverProfile?.verifyStatus ?? null;
-      set({ verifyStatus });
+      set({ verifyStatus, rejectReason: currentUser.driverProfile?.rejectReason ?? null });
       await AsyncStorage.setItem('driver_verify_status', verifyStatus || '');
       return verifyStatus;
     } catch (e) {

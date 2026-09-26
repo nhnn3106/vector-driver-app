@@ -24,7 +24,7 @@ export interface DriverRegistrationRequest {
   nationalId: string;
   licenseNumber: string;
   licenseClass?: string;
-  /** Lấy từ verifyRegistrationOtp — bắt buộc, chứng minh SĐT đã qua OTP. */
+  /** Lấy từ verifyRegistrationPhone — bắt buộc, chứng minh SĐT đã xác minh qua SMS. */
   phoneVerificationToken: string;
 }
 
@@ -39,7 +39,7 @@ interface CurrentUserResponse {
   phoneNumber?: string | null;
   phoneVerified?: boolean;
   /** null nếu tài khoản chưa có hồ sơ tài xế (vd. vừa đăng ký, Fleet chưa kịp đồng bộ). */
-  driverProfile?: { verifyStatus: DriverVerifyStatus } | null;
+  driverProfile?: { verifyStatus: DriverVerifyStatus; rejectReason?: string | null } | null;
 }
 
 export interface ForgotPasswordRequest {
@@ -48,7 +48,10 @@ export interface ForgotPasswordRequest {
 
 export interface ResetPasswordRequest {
   username: string;
-  otp: string;
+  /** Mã gửi qua email (username là email). */
+  otp?: string;
+  /** Firebase ID token (username là số điện thoại). */
+  firebaseIdToken?: string;
   newPassword: string;
 }
 
@@ -79,13 +82,15 @@ export const authApi = {
     return res.data?.data || res.data;
   },
 
-  // Đăng ký tài xế — bước 1: gửi OTP tới SĐT (chưa đăng nhập, API public).
-  requestRegistrationOtp: async (phoneNumber: string): Promise<void> => {
-    await apiClient.post('/v1/auth/register/phone-otp', { phoneNumber });
+  // Đăng ký tài xế — bước 1: kiểm SĐT chưa được đăng ký, TRƯỚC khi Firebase gửi SMS
+  // (chưa đăng nhập, API public).
+  checkRegistrationPhone: async (phoneNumber: string): Promise<void> => {
+    await apiClient.post('/v1/auth/register/phone-check', { phoneNumber });
   },
 
-  verifyRegistrationOtp: async (phoneNumber: string, otp: string): Promise<PhoneVerificationTokenResponse> => {
-    const res = await apiClient.post('/v1/auth/register/phone-otp/verify', { phoneNumber, otp });
+  // Bước 2: đổi Firebase ID token (đã nhập đúng mã SMS) lấy phoneVerificationToken.
+  verifyRegistrationPhone: async (firebaseIdToken: string): Promise<PhoneVerificationTokenResponse> => {
+    const res = await apiClient.post('/v1/auth/register/phone-verify', { firebaseIdToken });
     return res.data?.data || res.data;
   },
 
@@ -97,14 +102,9 @@ export const authApi = {
   },
 
   // Xác minh SĐT HIỆN TẠI của tài khoản đã đăng nhập (tài xế tạo trước khi
-  // đăng ký bắt buộc OTP). Server tự lấy số từ tài khoản, không nhận số từ app.
-  requestPhoneVerification: async (): Promise<string | undefined> => {
-    const res = await apiClient.post('/v1/auth/phone/request-verify');
-    return res.data?.message;
-  },
-
-  confirmPhoneVerification: async (otp: string): Promise<CurrentUserResponse> => {
-    const res = await apiClient.post('/v1/auth/phone/confirm-verify', { otp });
+  // đăng ký bắt buộc OTP). Server so SĐT trong Firebase ID token với số của tài khoản.
+  confirmPhoneVerification: async (firebaseIdToken: string): Promise<CurrentUserResponse> => {
+    const res = await apiClient.post('/v1/auth/phone/confirm-verify', { firebaseIdToken });
     return res.data?.data || res.data;
   },
 

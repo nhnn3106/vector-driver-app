@@ -25,7 +25,8 @@
         "android.permission.FOREGROUND_SERVICE_LOCATION",
         "android.permission.RECORD_AUDIO"
       ],
-      "package": "com.thebao657.vectordriverapp"
+      "package": "com.thebao657.vectordriverapp",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -54,7 +55,9 @@
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#0056D2"
         }
-      ]
+      ],
+      "@react-native-firebase/app",
+      "@react-native-firebase/auth"
     ],
     "extra": {
       "eas": {

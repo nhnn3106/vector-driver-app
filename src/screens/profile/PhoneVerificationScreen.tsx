@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import {
   ActivityIndicator,
@@ -17,12 +17,15 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { authApi } from '../../api/authApi';
 import { usePhoneVerificationStatus } from '../../hooks/usePhoneVerificationStatus';
+import { confirmPhoneCode, PhoneAuthError, sendPhoneCode, type PhoneConfirmation } from '../../services/firebasePhoneAuth';
 
-// Khớp khoảng chờ gửi lại mã phía iam-service (PHONE_VERIFY_RESEND_COOLDOWN_SECONDS).
+// Chờ giữa 2 lần gửi lại mã SMS (Firebase cũng tự chặn khi gửi dồn dập).
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
 
 const getApiErrorMessage = (error: unknown, fallback: string) =>
-  (axios.isAxiosError(error) && error.response?.data?.message) || fallback;
+  (axios.isAxiosError(error) && error.response?.data?.message)
+  || (error instanceof PhoneAuthError && error.message)
+  || fallback;
 
 /**
  * Xác minh SĐT cho tài xế đã có tài khoản nhưng is_phone_verified = false
@@ -34,6 +37,7 @@ export const PhoneVerificationScreen = ({ navigation }: any) => {
   const [codeSent, setCodeSent] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const confirmationRef = useRef<PhoneConfirmation | null>(null);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -44,7 +48,10 @@ export const PhoneVerificationScreen = ({ navigation }: any) => {
   const sendCode = async () => {
     setIsSubmitting(true);
     try {
-      await authApi.requestPhoneVerification();
+      if (!phoneNumber) {
+        throw new PhoneAuthError('Tài khoản chưa có số điện thoại.');
+      }
+      confirmationRef.current = await sendPhoneCode(phoneNumber);
       setOtp('');
       setCodeSent(true);
       setResendIn(OTP_RESEND_COOLDOWN_SECONDS);
@@ -62,7 +69,8 @@ export const PhoneVerificationScreen = ({ navigation }: any) => {
     }
     setIsSubmitting(true);
     try {
-      await authApi.confirmPhoneVerification(otp);
+      const firebaseIdToken = await confirmPhoneCode(confirmationRef.current, otp);
+      await authApi.confirmPhoneVerification(firebaseIdToken);
       // Quay lại ngay (không đợi bấm OK) để màn trước tải lại trạng thái khi focus.
       navigation.goBack();
       Alert.alert('Đã xác minh', 'Số điện thoại của bạn đã được xác minh.');

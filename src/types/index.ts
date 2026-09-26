@@ -27,6 +27,7 @@ export interface Driver {
   fullName?: string;
   phoneNumber?: string;
   licenseNumber: string;
+  licenseClass?: string | null;
   currentVehicleId: string | null;
   status: DriverStatus;
 }

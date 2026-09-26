@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { authApi } from '../../api/authApi';
+import { confirmPhoneCode, sendPhoneCode, type PhoneConfirmation } from '../../services/firebasePhoneAuth';
 
 type Step = 'request' | 'reset' | 'complete';
 const passwordRule = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
 const errorMessage = (error: any, fallback: string) => error?.response?.data?.message || error?.message || fallback;
+// Số điện thoại: Firebase gửi SMS và kiểm mã. Email: iam-service gửi mã qua email như cũ.
+const isPhoneNumber = (value: string) => /^(0|\+84)[35789]\d{8}$/.test(value.replace(/[\s.-]/g, ''));
 
 export const ForgotPasswordScreen = ({ navigation }: any) => {
   const [step, setStep] = useState<Step>('request');
@@ -14,6 +17,8 @@ export const ForgotPasswordScreen = ({ navigation }: any) => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const confirmationRef = useRef<PhoneConfirmation | null>(null);
+  const isPhone = isPhoneNumber(username);
 
   const requestCode = async () => {
     if (!username.trim()) {
@@ -22,9 +27,15 @@ export const ForgotPasswordScreen = ({ navigation }: any) => {
     }
     setIsLoading(true);
     try {
-      await authApi.forgotPassword({ username: username.trim() });
-      setStep('reset');
-      Alert.alert('Đã gửi mã', 'Nếu tài khoản tồn tại, mã xác thực đã được gửi đến phương thức liên hệ của bạn.');
+      if (isPhone) {
+        confirmationRef.current = await sendPhoneCode(username.trim());
+        setStep('reset');
+        Alert.alert('Đã gửi mã', 'Mã xác thực đã được gửi tới số điện thoại của bạn qua SMS.');
+      } else {
+        await authApi.forgotPassword({ username: username.trim() });
+        setStep('reset');
+        Alert.alert('Đã gửi mã', 'Nếu tài khoản tồn tại, mã xác thực đã được gửi đến email của bạn.');
+      }
     } catch (error) {
       Alert.alert('Không thể gửi mã', errorMessage(error, 'Vui lòng thử lại sau.'));
     } finally {
@@ -47,7 +58,12 @@ export const ForgotPasswordScreen = ({ navigation }: any) => {
     }
     setIsLoading(true);
     try {
-      await authApi.resetPassword({ username: username.trim(), otp, newPassword });
+      if (isPhone) {
+        const firebaseIdToken = await confirmPhoneCode(confirmationRef.current, otp);
+        await authApi.resetPassword({ username: username.trim(), firebaseIdToken, newPassword });
+      } else {
+        await authApi.resetPassword({ username: username.trim(), otp, newPassword });
+      }
       setStep('complete');
     } catch (error) {
       Alert.alert('Không thể đổi mật khẩu', errorMessage(error, 'Mã xác thực không đúng hoặc đã hết hạn.'));

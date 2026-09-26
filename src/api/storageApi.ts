@@ -122,9 +122,13 @@ export const storageApi = {
    */
   uploadDriverDocument: async (
     uri: string,
-    documentType: 'license' | 'vehicle-registration',
+    documentType: 'portrait' | 'license' | 'vehicle-registration',
     driverId?: string,
+    /** Token vừa nhận khi đăng ký — lúc này chưa login() nên AsyncStorage chưa có token. */
+    accessToken?: string,
   ): Promise<string> => {
+    // Báo lỗi rõ ràng nếu ảnh đã bị hệ thống dọn khỏi bộ nhớ tạm.
+    assertPhotoAvailable(uri);
     const fileType = uri.endsWith('.png') ? 'image/png' : 'image/jpeg';
     const name = `${documentType}_${Date.now()}.jpg`;
 
@@ -133,12 +137,13 @@ export const storageApi = {
       endpointUrl += `&driverId=${encodeURIComponent(driverId)}`;
     }
 
-    const token = await AsyncStorage.getItem('driver_token');
+    const token = accessToken ?? await AsyncStorage.getItem('driver_token');
     const presignedRes = await fetch(endpointUrl, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!presignedRes.ok) {
-      throw new Error('Failed to get presigned URL');
+      const body = await presignedRes.text().catch(() => '');
+      throw new Error(`Không xin được đường dẫn tải ảnh ${documentType} (HTTP ${presignedRes.status}) ${body.slice(0, 200)}`);
     }
     const { uploadUrl, fileUrl } = await presignedRes.json();
 
@@ -149,10 +154,12 @@ export const storageApi = {
           if (xhr.status === 200 || xhr.status === 204) {
             resolve();
           } else {
-            reject(new Error('Failed to upload document to storage, status: ' + xhr.status));
+            const detail = typeof xhr.responseText === 'string' ? xhr.responseText.slice(0, 200) : '';
+            reject(new Error(`Không tải được ảnh ${documentType} lên S3 (HTTP ${xhr.status}) ${detail}`));
           }
         }
       };
+      xhr.onerror = () => reject(new Error(`Lỗi mạng khi tải ảnh ${documentType} lên S3`));
       xhr.open('PUT', uploadUrl);
       xhr.setRequestHeader('Content-Type', fileType);
 

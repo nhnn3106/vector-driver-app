@@ -16,6 +16,7 @@ import { LoginScreen } from '../screens/auth/LoginScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { VerificationPendingScreen } from '../screens/auth/VerificationPendingScreen';
+import { ResubmitDocumentsScreen } from '../screens/auth/ResubmitDocumentsScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { DemandScreen } from '../screens/demand/DemandScreen';
 import { ManifestDetailScreen } from '../screens/manifest/ManifestDetailScreen';
@@ -125,7 +126,10 @@ export function AppNavigator() {
           <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
         </>
       ) : needsVerification ? (
-        <Stack.Screen name="VerificationPending" component={VerificationPendingScreen} />
+        <>
+          <Stack.Screen name="VerificationPending" component={VerificationPendingScreen} />
+          <Stack.Screen name="ResubmitDocuments" component={ResubmitDocumentsScreen} />
+        </>
       ) : (
         <>
           <Stack.Screen name="HomeTabs" component={HomeTabs} />

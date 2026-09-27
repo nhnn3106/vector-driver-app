@@ -11,8 +11,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
-import { useWalletStore } from '../../store/useWalletStore';
-import { useAuthStore } from '../../store/useAuthStore';
 import { ManifestStop } from '../../types';
 import { openNavigation } from '../../utils/openNavigation';
 import { summarizePackageNames } from '../../utils/packageNames';
@@ -34,10 +32,6 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const location = useTaskStore((state) => state.location);
   const [isLoading, setIsLoading] = useState(false);
 
-  const driver = useAuthStore((state) => state.driver);
-  const wallet = useWalletStore((state) => state.wallet);
-  const fetchWallet = useWalletStore((state) => state.fetchWallet);
-
   const packageSummary = summarizePackageNames(stop.packageNames);
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
@@ -55,20 +49,10 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const shippingFee = isCod ? Number(stop.shippingFee) || 0 : 0;
   const totalToCollect = codAmount + shippingFee;
 
-  // Escrow trừ ví lúc xác nhận đã lấy hàng — kiểm trước ở đây để không cho tài
-  // xế cầm hàng lên rồi mới biết ví không đủ (lúc đó không "trả lại" được nữa).
-  useEffect(() => {
-    if (isPickup && declaredValue > 0 && driver?.id) {
-      void fetchWallet(driver.id, true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPickup, declaredValue, driver?.id]);
-
-  const insufficientForPickup = isPickup && declaredValue > 0 && (wallet?.balance ?? 0) < declaredValue;
-
-  const handleGoTopUp = () => {
-    navigation.navigate('HomeTabs', { screen: 'Wallet' });
-  };
+  // Không kiểm số dư ví ở đây: ký quỹ tiền hàng đã bị giữ (balance -> holdBalance)
+  // ngay lúc nhận chuyến (order-service holdForAssignment khi đơn ASSIGNED), và
+  // dispatcher đã chặn nhận chuyến nếu không đủ. So balance còn lại với
+  // declaredValue lần nữa sẽ tính trùng và khoá nhầm tài xế ở điểm lấy hàng.
 
   // Khoảng cách tới điểm đến (mét)
   const distanceToStop = React.useMemo(() => {
@@ -119,13 +103,6 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
         Alert.alert(
           'Điểm này không còn là điểm tiếp theo',
           `Lộ trình vừa thay đổi. Hãy đi tới Trạm #${latestTarget.sequenceOrder}${latestTarget.address ? ` — ${latestTarget.address}` : ''}.`,
-        );
-        return;
-      }
-      if (insufficientForPickup) {
-        Alert.alert(
-          'Ví không đủ tiền',
-          `Kiện hàng này có giá trị khai báo ${VND_FORMATTER.format(declaredValue)}đ, ví của bạn cần đủ số này để lấy hàng. Vui lòng nạp thêm trước khi tiếp tục.`,
         );
         return;
       }
@@ -220,23 +197,6 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
           </View>
         )}
 
-        {/* Cảnh báo escrow không đủ trước khi lấy hàng */}
-        {isPickup && insufficientForPickup && (
-          <View style={styles.warningCard}>
-            <Ionicons name="alert-circle" size={22} color="#B45309" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.warningTitle}>Ví không đủ để lấy hàng</Text>
-              <Text style={styles.warningText}>
-                Kiện hàng trị giá {VND_FORMATTER.format(declaredValue)}đ, ví của bạn hiện có{' '}
-                {VND_FORMATTER.format(wallet?.balance ?? 0)}đ. Nạp thêm trước khi xác nhận đã đến điểm lấy.
-              </Text>
-              <TouchableOpacity onPress={handleGoTopUp} style={styles.warningButton}>
-                <Text style={styles.warningButtonText}>Nạp tiền ngay</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
         {packageSummary && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>
@@ -296,8 +256,8 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleConfirmArrival}
-              disabled={isLoading || insufficientForPickup || isStale}
-              style={[styles.primaryActionButton, (isLoading || insufficientForPickup || isStale) && styles.actionButtonDisabled]}
+              disabled={isLoading || isStale}
+              style={[styles.primaryActionButton, (isLoading || isStale) && styles.actionButtonDisabled]}
             >
               <Ionicons name="location-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
@@ -573,16 +533,6 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: '#FCD34D',
-  },
-  warningCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    backgroundColor: '#FFFBEB',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
   },
   warningTitle: {
     fontSize: 13,

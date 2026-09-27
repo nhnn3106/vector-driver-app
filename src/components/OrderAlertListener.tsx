@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import axios from 'axios';
 import { dispatchApi } from '../api/dispatchApi';
+import { ratingApi } from '../api/ratingApi';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTaskStore } from '../store/useTaskStore';
 import { useWalletStore } from '../store/useWalletStore';
@@ -23,6 +24,9 @@ export function OrderAlertListener() {
   } = useTaskStore();
   const [isProcessing, setIsProcessing] = useState(false);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
+  // Phí nền tảng theo hạng thành viên (order-service TierService.platformFeeRateFor),
+  // null = chưa tải được -> dùng mức mặc định của backend.
+  const [platformFeeRate, setPlatformFeeRate] = useState<number | null>(null);
 
   useEffect(() => {
     if (!driver?.id || driverStatus === 'OFFLINE') {
@@ -83,7 +87,11 @@ export function OrderAlertListener() {
     // Backend auto-expires an unanswered offer after MANIFEST_OFFER_TIMEOUT_SECONDS
     // (offerExpiresAt on the manifest itself). Without a client-side countdown the
     // modal stayed open forever and accept/reject kept hitting 409 after expiry.
-    const expiresAt = addonOffer?.expiresAt ?? offeredManifest?.offerExpiresAt;
+    // Đếm đúng offer đang HIỂN THỊ: hộp thoại ưu tiên chuyến mới hơn đơn ghép
+    // (xem isAddon), và recoverPendingOffers có thể nạp cả hai cùng lúc. Hết giờ
+    // chỉ đóng offer đó; offer còn lại hiện tiếp với đồng hồ của chính nó.
+    const showingManifest = !!offeredManifest;
+    const expiresAt = showingManifest ? offeredManifest?.offerExpiresAt : addonOffer?.expiresAt;
     if (!expiresAt) {
       setSecondsRemaining(0);
       return undefined;
@@ -93,8 +101,8 @@ export function OrderAlertListener() {
       const remaining = Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000));
       setSecondsRemaining(remaining);
       if (remaining === 0) {
-        setAddonOffer(null);
-        setOfferedManifest(null);
+        if (showingManifest) setOfferedManifest(null);
+        else setAddonOffer(null);
       }
     };
 
@@ -102,6 +110,23 @@ export function OrderAlertListener() {
     const timer = setInterval(updateRemaining, 1000);
     return () => clearInterval(timer);
   }, [addonOffer?.id, addonOffer?.expiresAt, offeredManifest?.id, offeredManifest?.offerExpiresAt]);
+
+  // Tải lại mỗi khi có offer mới: hạng được xét lại định kỳ nên không cache lâu.
+  const offerKey = offeredManifest?.id ?? addonOffer?.id ?? null;
+  useEffect(() => {
+    if (!offerKey) return undefined;
+    let cancelled = false;
+    ratingApi
+      .getMyTier()
+      .then((tier) => {
+        const rate = Number(tier?.platformFeeRate);
+        if (!cancelled && Number.isFinite(rate) && rate >= 0 && rate < 1) setPlatformFeeRate(rate);
+      })
+      .catch((error) => console.warn('Cannot load driver tier fee rate:', error?.message));
+    return () => {
+      cancelled = true;
+    };
+  }, [offerKey]);
 
   // 409 gộp chung nhiều lý do khác nhau ở backend (đơn đã hết hạn/bị nhận mất
   // LẪN không đủ số dư ký quỹ — xem assertDriverEscrowAffordable ở
@@ -248,8 +273,11 @@ export function OrderAlertListener() {
     (sum: number, stop: any) => sum + (Number(stop.shippingFee) || 0),
     0,
   );
-  const PLATFORM_FEE_RATE = 0.1; // matches CashflowAllocationService.DEFAULT_PLATFORM_FEE_RATE
-  const estimatedDriverEarning = Math.round(totalShippingFee * (1 - PLATFORM_FEE_RATE));
+  // Mức mặc định khi chưa có hạng = TierProperties.defaultPlatformFeeRate (order-service).
+  const DEFAULT_PLATFORM_FEE_RATE = 0.1;
+  const effectiveFeeRate = platformFeeRate ?? DEFAULT_PLATFORM_FEE_RATE;
+  const estimatedDriverEarning = Math.round(totalShippingFee * (1 - effectiveFeeRate));
+  const feeRateLabel = `${Math.round(effectiveFeeRate * 100)}%`;
   const formatVnd = (value: number) => `${value.toLocaleString('vi-VN')}đ`;
 
   return (
@@ -285,7 +313,7 @@ export function OrderAlertListener() {
               )}
               {totalShippingFee > 0 && (
                 <Text style={[styles.text, styles.earningText]}>
-                  Bạn sẽ nhận thêm: {formatVnd(estimatedDriverEarning)} (đã trừ phí nền tảng)
+                  Bạn sẽ nhận thêm: {formatVnd(estimatedDriverEarning)} (đã trừ {feeRateLabel} phí nền tảng)
                 </Text>
               )}
               <AddonRoutePreview
@@ -318,7 +346,7 @@ export function OrderAlertListener() {
               )}
               {totalShippingFee > 0 && (
                 <Text style={[styles.text, styles.earningText]}>
-                  Bạn sẽ nhận được: {formatVnd(estimatedDriverEarning)} (đã trừ phí nền tảng)
+                  Bạn sẽ nhận được: {formatVnd(estimatedDriverEarning)} (đã trừ {feeRateLabel} phí nền tảng)
                 </Text>
               )}
               <Text style={styles.countdown}>Hết hạn sau: {secondsRemaining}s</Text>

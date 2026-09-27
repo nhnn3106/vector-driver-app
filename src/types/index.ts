@@ -170,7 +170,6 @@ export interface Wallet {
   userId: number | string;
   balance: number;
   holdBalance: number;
-  depositBalance?: number;
   marginLoanBalance?: number;
   creditLimit?: number;
   currency: string;

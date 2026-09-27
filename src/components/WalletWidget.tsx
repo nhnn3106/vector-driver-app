@@ -155,7 +155,6 @@ export function WalletWidget() {
         >
           {shown.isCredit ? '+' : '-'}
           {fmtVnd(shown.amount)}
-          {shown.scope === 'DEPOSIT' ? ' ký quỹ' : ''}
         </Animated.Text>
       )}
     </View>

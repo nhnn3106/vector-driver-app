@@ -256,11 +256,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return refreshedSession.accessToken;
       } catch (error) {
         console.warn('Không thể làm mới phiên đăng nhập tài xế:', error);
-        // 401 ở đây nghĩa là refresh token không còn hợp lệ nữa - hoặc đã hết
-        // hạn, hoặc bị thu hồi vì tài khoản vừa đăng nhập ở thiết bị khác
-        // (xem revokeAllSessions bên iam-service). Phân biệt với lỗi mạng để
-        // không báo nhầm nguyên nhân khi chỉ là mất kết nối tạm thời.
-        const sessionRevoked = axios.isAxiosError(error) && error.response?.status === 401;
+        // Chỉ đăng xuất khi IAM thực sự từ chối refresh token (401/403: hết hạn,
+        // hoặc bị thu hồi vì đăng nhập ở thiết bị khác - xem revokeAllSessions
+        // bên iam-service). Lỗi mạng/timeout/5xx chỉ là tạm thời: giữ nguyên phiên
+        // để tài xế đang chạy qua vùng sóng yếu không bị văng ra màn đăng nhập
+        // (và outbox POD không bị dừng), lần gọi sau sẽ thử refresh lại.
+        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        if (status !== 401 && status !== 403) {
+          return null;
+        }
+        const sessionRevoked = status === 401;
         await clearPersistedSession();
         set({
           token: null,
@@ -340,7 +345,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           // Do not expose a soon-to-expire session to sockets while a fresh pair is issued.
           set({ refreshToken, tokenExpiresAt, refreshTokenExpiresAt, verifyStatus });
           const refreshedToken = await get().ensureValidAccessToken(true);
-          if (!refreshedToken) return;
+          if (!refreshedToken) {
+            // IAM từ chối refresh token -> ensureValidAccessToken đã xoá phiên.
+            if (!get().refreshToken) return;
+            // Chỉ là mất mạng lúc mở app: vẫn vào app bằng phiên đã lưu (xem
+            // lịch trình, outbox giữ POD chờ gửi); request sau sẽ refresh lại.
+            set({ token });
+          }
         } else {
           set({ token, refreshToken, tokenExpiresAt, refreshTokenExpiresAt, verifyStatus });
         }

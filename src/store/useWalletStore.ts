@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { BankAccount, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
+import { BankAccount, DriverAdvanceT0, PaymentTransaction, Wallet, WithdrawalRequest } from '../types';
 import { walletApi, withdrawalApi } from '../api/walletApi';
 
 /**
@@ -15,15 +15,12 @@ export interface WalletPulse {
   /** Luôn dương; dấu nằm ở isCredit. */
   amount: number;
   isCredit: boolean;
-  /** BALANCE = số dư khả dụng, DEPOSIT = ký quỹ (thế chấp). */
-  scope: 'BALANCE' | 'DEPOSIT';
   at: number;
 }
 
 interface WalletState {
   wallet: Wallet | null;
   pulse: WalletPulse | null;
-  collateralQrData: WalletDepositQrDto | null;
   transactions: PaymentTransaction[];
   advances: DriverAdvanceT0[];
   bankAccounts: BankAccount[];
@@ -34,7 +31,6 @@ interface WalletState {
   fetchWallet: (userId: string | number, silent?: boolean) => Promise<void>;
   watchWalletChange: (userId: string | number) => void;
   clearPulse: (id: number) => void;
-  fetchCollateralQr: (userId: string | number, suggestedAmount?: number) => Promise<void>;
   requestAdvanceT0: (data: {
     driverId: number | string;
     manifestId: string;
@@ -51,7 +47,7 @@ interface WalletState {
   fetchWithdrawals: (walletUserId: string | number) => Promise<void>;
   requestWithdrawal: (
     walletUserId: string | number,
-    data: { amount: number; bankAccountId?: number; source?: 'BALANCE' | 'COLLATERAL' },
+    data: { amount: number; bankAccountId?: number },
   ) => Promise<WithdrawalRequest>;
 }
 
@@ -110,46 +106,29 @@ function num(value: unknown): number {
  * lúc dữ liệu về: WalletWidget và WalletScreen cùng poll, hai request chồng
  * nhau sẽ cùng đọc `state.wallet` cũ và cùng báo một biến động hai lần.
  */
-let lastSnapshot: { userId: string; balance: number; deposit: number } | null = null;
+let lastSnapshot: { userId: string; balance: number } | null = null;
 
-/**
- * So ví vừa đọc với mốc gần nhất để tìm biến động đáng báo.
- *
- * Ký quỹ (`depositBalance`) phải so riêng chứ không gộp vào `balance`:
- * nạp thế chấp chỉ cộng `depositBalance`, còn giữ/hoàn ký quỹ tiền hàng thì
- * chuyển qua lại giữa `balance` và `holdBalance`. Chỉ nhìn `balance` như
- * trước thì hoạt ảnh không bao giờ chạy cho luồng nạp thế chấp.
- */
+/** So số dư khả dụng vừa đọc với mốc gần nhất để tìm biến động đáng báo. */
 function diffPulse(next: Wallet): WalletPulse | null {
-  const snapshot = {
-    userId: String(next.userId),
-    balance: num(next.balance),
-    deposit: num(next.depositBalance),
-  };
+  const snapshot = { userId: String(next.userId), balance: num(next.balance) };
   const prev = lastSnapshot;
   lastSnapshot = snapshot;
 
   // Lần đọc đầu tiên chỉ để lấy mốc; đổi tài xế không phải biến động số dư.
   if (!prev || prev.userId !== snapshot.userId) return null;
 
-  const balanceDelta = snapshot.balance - prev.balance;
-  const depositDelta = snapshot.deposit - prev.deposit;
-  const [delta, scope]: [number, WalletPulse['scope']] =
-    Math.abs(balanceDelta) >= Math.abs(depositDelta)
-      ? [balanceDelta, 'BALANCE']
-      : [depositDelta, 'DEPOSIT'];
+  const delta = snapshot.balance - prev.balance;
 
   // Dưới 1đ chỉ là sai số làm tròn của BigDecimal, không đáng báo.
   if (Math.abs(delta) < 1) return null;
 
   lastPulseAt = Date.now();
-  return { id: ++pulseSeq, amount: Math.abs(delta), isCredit: delta > 0, scope, at: lastPulseAt };
+  return { id: ++pulseSeq, amount: Math.abs(delta), isCredit: delta > 0, at: lastPulseAt };
 }
 
 export const useWalletStore = create<WalletState>((set, get) => ({
   wallet: null,
   pulse: null,
-  collateralQrData: null,
   transactions: [],
   advances: [],
   bankAccounts: [],
@@ -185,19 +164,6 @@ export const useWalletStore = create<WalletState>((set, get) => ({
 
   clearPulse: (id: number) => {
     if (get().pulse?.id === id) set({ pulse: null });
-  },
-
-  fetchCollateralQr: async (userId: string | number, suggestedAmount?: number) => {
-    set({ isLoading: true, error: null });
-    try {
-      const data = await walletApi.getCollateralDepositQr(userId, suggestedAmount);
-      set({ collateralQrData: data });
-    } catch (e: any) {
-      console.warn('Lỗi tạo mã QR nạp ký quỹ:', e);
-      set({ error: e.message || 'Không thể tạo mã VietQR nạp ký quỹ' });
-    } finally {
-      set({ isLoading: false });
-    }
   },
 
   requestAdvanceT0: async (data) => {

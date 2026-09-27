@@ -32,8 +32,9 @@ export function WalletScreen() {
   };
 
   const balance = wallet?.balance ?? 0;
+  // Ký quỹ đã ngừng (không còn là điều kiện nhận đơn); chỉ hiện để tài xế
+  // còn tiền ký quỹ cũ rút về ngân hàng.
   const depositBalance = wallet?.depositBalance ?? 0;
-  const isDepositInsufficient = depositBalance <= 0;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -98,38 +99,29 @@ export function WalletScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Collateral / Ký quỹ */}
-      <Text style={styles.sectionTitle}>Ký quỹ nhận đơn</Text>
-      <View style={[styles.codCard, styles.collateralCard, isDepositInsufficient && styles.codCardLocked]}>
-        <View style={styles.codHeader}>
-          <View>
-            <Text style={styles.codLabel}>Số dư ký quỹ</Text>
-            <Text style={[styles.codAmount, isDepositInsufficient && styles.codAmountLocked]}>
-              {depositBalance.toLocaleString('vi-VN')} đ
-            </Text>
-          </View>
-          {isDepositInsufficient && (
-            <View style={styles.lockedBadge}>
-              <Ionicons name="warning" size={14} color="#DC2626" />
-              <Text style={styles.lockedBadgeText}>CHƯA KÝ QUỸ</Text>
+      {depositBalance > 0 && (
+        <>
+          <Text style={styles.sectionTitle}>Ký quỹ đã nạp</Text>
+          <View style={[styles.codCard, styles.collateralCard]}>
+            <View style={styles.codHeader}>
+              <View>
+                <Text style={styles.codLabel}>Số dư ký quỹ</Text>
+                <Text style={styles.codAmount}>{depositBalance.toLocaleString('vi-VN')} đ</Text>
+              </View>
             </View>
-          )}
-        </View>
-
-        {isDepositInsufficient && (
-          <Text style={styles.lockedWarningText}>
-            Chưa ký quỹ. Tài khoản sẽ không được giao đơn mới cho đến khi nạp ký quỹ.
-          </Text>
-        )}
-
-        <TouchableOpacity
-          style={[styles.codBtn, isDepositInsufficient ? styles.codBtnLocked : styles.codBtnNormal]}
-          onPress={() => navigation.navigate('CollateralDeposit')}
-        >
-          <Ionicons name="qr-code-outline" size={20} color="#FFF" />
-          <Text style={styles.codBtnText}>{isDepositInsufficient ? 'Ký quỹ ngay' : 'Xem chi tiết ký quỹ'}</Text>
-        </TouchableOpacity>
-      </View>
+            <Text style={styles.collateralNote}>
+              Ký quỹ không còn là điều kiện nhận đơn. Bạn có thể rút số ký quỹ đã nạp về tài khoản ngân hàng.
+            </Text>
+            <TouchableOpacity
+              style={[styles.codBtn, styles.codBtnNormal]}
+              onPress={() => navigation.navigate('Withdraw', { mode: 'COLLATERAL' })}
+            >
+              <Ionicons name="arrow-undo-outline" size={20} color="#FFF" />
+              <Text style={styles.codBtnText}>Rút ký quỹ về ngân hàng</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
 
     </ScrollView>
     </SafeAreaView>
@@ -258,10 +250,6 @@ const styles = StyleSheet.create({
   collateralCard: {
     marginBottom: 24,
   },
-  codCardLocked: {
-    borderColor: '#FECACA',
-    backgroundColor: '#FEF2F2',
-  },
   codHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -279,28 +267,11 @@ const styles = StyleSheet.create({
     color: DriverColors.heading,
     marginTop: 2,
   },
-  codAmountLocked: {
-    color: '#DC2626',
-  },
-  lockedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FEE2E2',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    gap: 4,
-  },
-  lockedBadgeText: {
-    color: '#DC2626',
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
-  lockedWarningText: {
-    fontSize: 11,
-    color: '#EF4444',
-    marginTop: 8,
-    fontWeight: '500',
+  collateralNote: {
+    fontSize: 12,
+    color: DriverColors.body,
+    marginBottom: 14,
+    lineHeight: 18,
   },
   codBtn: {
     flexDirection: 'row',
@@ -312,9 +283,6 @@ const styles = StyleSheet.create({
   },
   codBtnNormal: {
     backgroundColor: DriverColors.heading,
-  },
-  codBtnLocked: {
-    backgroundColor: '#EF4444',
   },
   codBtnText: {
     color: '#FFF',

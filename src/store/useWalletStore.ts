@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { BankAccount, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
+import { BankAccount, DriverAdvanceT0, PaymentTransaction, Wallet, WithdrawalRequest } from '../types';
 import { walletApi, withdrawalApi } from '../api/walletApi';
 
 /**
@@ -23,7 +23,6 @@ export interface WalletPulse {
 interface WalletState {
   wallet: Wallet | null;
   pulse: WalletPulse | null;
-  collateralQrData: WalletDepositQrDto | null;
   transactions: PaymentTransaction[];
   advances: DriverAdvanceT0[];
   bankAccounts: BankAccount[];
@@ -34,7 +33,6 @@ interface WalletState {
   fetchWallet: (userId: string | number, silent?: boolean) => Promise<void>;
   watchWalletChange: (userId: string | number) => void;
   clearPulse: (id: number) => void;
-  fetchCollateralQr: (userId: string | number, suggestedAmount?: number) => Promise<void>;
   requestAdvanceT0: (data: {
     driverId: number | string;
     manifestId: string;
@@ -149,7 +147,6 @@ function diffPulse(next: Wallet): WalletPulse | null {
 export const useWalletStore = create<WalletState>((set, get) => ({
   wallet: null,
   pulse: null,
-  collateralQrData: null,
   transactions: [],
   advances: [],
   bankAccounts: [],
@@ -185,19 +182,6 @@ export const useWalletStore = create<WalletState>((set, get) => ({
 
   clearPulse: (id: number) => {
     if (get().pulse?.id === id) set({ pulse: null });
-  },
-
-  fetchCollateralQr: async (userId: string | number, suggestedAmount?: number) => {
-    set({ isLoading: true, error: null });
-    try {
-      const data = await walletApi.getCollateralDepositQr(userId, suggestedAmount);
-      set({ collateralQrData: data });
-    } catch (e: any) {
-      console.warn('Lỗi tạo mã QR nạp ký quỹ:', e);
-      set({ error: e.message || 'Không thể tạo mã VietQR nạp ký quỹ' });
-    } finally {
-      set({ isLoading: false });
-    }
   },
 
   requestAdvanceT0: async (data) => {

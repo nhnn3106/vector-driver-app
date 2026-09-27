@@ -18,14 +18,6 @@ export const walletApi = {
     return res.data?.data || res.data;
   },
 
-  // Tạo mã VietQR động để nạp tiền ký quỹ (điều kiện để được nhận đơn)
-  getCollateralDepositQr: async (userId: string | number, suggestedAmount?: number): Promise<WalletDepositQrDto> => {
-    const res = await apiClient.get(`/api/v1/wallets/collateral/qr/${userId}`, {
-      params: suggestedAmount ? { amount: suggestedAmount } : undefined,
-    });
-    return res.data?.data || res.data;
-  },
-
   // Yêu cầu ứng tiền cước nhanh T+0 cho chuyến đi vừa hoàn thành
   requestAdvanceT0: async (data: {
     driverId: number | string;

@@ -62,7 +62,12 @@ export function WithdrawScreen() {
     fetchWithdrawals(walletUserId);
   }, [walletUserId]);
 
-  const available = (isCollateral ? wallet?.depositBalance : wallet?.balance) ?? 0;
+  // Ký quỹ: phần đang là tiền vay ký quỹ chưa trả không rút được (server chặn
+  // cùng luật), nên chỉ phần vượt quá nợ vay mới là "rút được".
+  const available = isCollateral
+    ? Math.max(0, (wallet?.depositBalance ?? 0) - (wallet?.marginLoanBalance ?? 0))
+    : wallet?.balance ?? 0;
+  const collateralLoan = isCollateral ? wallet?.marginLoanBalance ?? 0 : 0;
   const defaultAccount = useMemo(
     () => bankAccounts.find((account) => account.isDefault) ?? bankAccounts[0],
     [bankAccounts],
@@ -106,10 +111,7 @@ export function WithdrawScreen() {
       setRawAmount('');
       Alert.alert(
         'Đã gửi lệnh rút',
-        `Lệnh ${request.requestCode} đang chờ duyệt.\nSố thực nhận: ${formatVnd(request.netAmount)} đ.`
-          + (isCollateral && amount >= available
-            ? '\n\nKhi rút hết ký quỹ, bạn sẽ không được giao đơn mới cho tới khi nạp lại.'
-            : ''),
+        `Lệnh ${request.requestCode} đang chờ duyệt.\nSố thực nhận: ${formatVnd(request.netAmount)} đ.`,
       );
     } catch (error: any) {
       Alert.alert('Không rút được', error.message);
@@ -166,7 +168,10 @@ export function WithdrawScreen() {
             <View style={styles.noticeBox}>
               <Ionicons name="information-circle-outline" size={16} color="#B45309" />
               <Text style={styles.noticeText}>
-                Chỉ rút được khi không có chuyến đang chạy. Còn dưới mức ký quỹ bạn sẽ không được giao đơn mới.
+                Chỉ rút được khi không có chuyến đang chạy. Ký quỹ không còn là điều kiện nhận đơn nên rút hết cũng không ảnh hưởng.
+                {collateralLoan > 0
+                  ? ` Còn nợ vay ký quỹ ${formatVnd(collateralLoan)} đ: phần này chưa rút được, sẽ trừ dần từ cước.`
+                  : ''}
               </Text>
             </View>
           )}
@@ -185,7 +190,7 @@ export function WithdrawScreen() {
 
           <View style={styles.balanceRow}>
             <Text style={styles.balanceText}>
-              {isCollateral ? 'Ký quỹ hiện có' : 'Khả dụng'}:{' '}
+              {isCollateral ? 'Ký quỹ rút được' : 'Khả dụng'}:{' '}
               <Text style={styles.balanceHighlight}>
                 {isLoading && !wallet ? '…' : `${formatVnd(available)} đ`}
               </Text>

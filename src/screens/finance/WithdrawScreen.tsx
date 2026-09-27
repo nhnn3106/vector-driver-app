@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DriverColors, DriverRadii } from '../../constants/driver-theme';
@@ -35,10 +35,7 @@ function formatVnd(value: number): string {
 
 export function WithdrawScreen() {
   const navigation = useNavigation<any>();
-  // mode = 'COLLATERAL': hoàn ký quỹ - lấy từ tiền ký quỹ, không thu phí.
-  const route = useRoute<any>();
-  const isCollateral = route.params?.mode === 'COLLATERAL';
-  const fee = isCollateral ? 0 : FEE;
+  const fee = FEE;
   const driver = useAuthStore((state) => state.driver);
   const {
     wallet,
@@ -62,12 +59,7 @@ export function WithdrawScreen() {
     fetchWithdrawals(walletUserId);
   }, [walletUserId]);
 
-  // Ký quỹ: phần đang là tiền vay ký quỹ chưa trả không rút được (server chặn
-  // cùng luật), nên chỉ phần vượt quá nợ vay mới là "rút được".
-  const available = isCollateral
-    ? Math.max(0, (wallet?.depositBalance ?? 0) - (wallet?.marginLoanBalance ?? 0))
-    : wallet?.balance ?? 0;
-  const collateralLoan = isCollateral ? wallet?.marginLoanBalance ?? 0 : 0;
+  const available = wallet?.balance ?? 0;
   const defaultAccount = useMemo(
     () => bankAccounts.find((account) => account.isDefault) ?? bankAccounts[0],
     [bankAccounts],
@@ -83,7 +75,7 @@ export function WithdrawScreen() {
     if (!defaultAccount) return 'Bạn chưa thêm tài khoản ngân hàng nhận tiền.';
     if (pending) return `Lệnh ${pending.requestCode} đang chờ duyệt. Vui lòng đợi xử lý xong.`;
     if (amount > 0 && amount < MIN_AMOUNT) return `Số tiền rút tối thiểu là ${formatVnd(MIN_AMOUNT)} đ.`;
-    if (amount > available) return isCollateral ? 'Tiền ký quỹ không đủ.' : 'Số dư khả dụng không đủ.';
+    if (amount > available) return 'Số dư khả dụng không đủ.';
     return null;
   })();
 
@@ -106,7 +98,6 @@ export function WithdrawScreen() {
       const request = await requestWithdrawal(walletUserId, {
         amount,
         bankAccountId: defaultAccount?.id,
-        source: isCollateral ? 'COLLATERAL' : 'BALANCE',
       });
       setRawAmount('');
       Alert.alert(
@@ -126,7 +117,7 @@ export function WithdrawScreen() {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={DriverColors.heading} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>{isCollateral ? 'Rút ký quỹ' : 'Rút tiền về ngân hàng'}</Text>
+        <Text style={styles.headerTitle}>Rút tiền về ngân hàng</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -164,17 +155,6 @@ export function WithdrawScreen() {
             )}
           </View>
 
-          {isCollateral && (
-            <View style={styles.noticeBox}>
-              <Ionicons name="information-circle-outline" size={16} color="#B45309" />
-              <Text style={styles.noticeText}>
-                Chỉ rút được khi không có chuyến đang chạy. Ký quỹ không còn là điều kiện nhận đơn nên rút hết cũng không ảnh hưởng.
-                {collateralLoan > 0
-                  ? ` Còn nợ vay ký quỹ ${formatVnd(collateralLoan)} đ: phần này chưa rút được, sẽ trừ dần từ cước.`
-                  : ''}
-              </Text>
-            </View>
-          )}
           <Text style={styles.amountLabel}>Số tiền muốn rút</Text>
           <View style={styles.inputContainer}>
             <Text style={styles.currencySymbol}>đ</Text>
@@ -190,7 +170,7 @@ export function WithdrawScreen() {
 
           <View style={styles.balanceRow}>
             <Text style={styles.balanceText}>
-              {isCollateral ? 'Ký quỹ rút được' : 'Khả dụng'}:{' '}
+              Khả dụng:{' '}
               <Text style={styles.balanceHighlight}>
                 {isLoading && !wallet ? '…' : `${formatVnd(available)} đ`}
               </Text>

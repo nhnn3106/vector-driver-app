@@ -102,7 +102,7 @@ export const withdrawalApi = {
 
   requestWithdrawal: async (
     walletUserId: string | number,
-    data: { amount: number; bankAccountId?: number; source?: 'BALANCE' | 'COLLATERAL' },
+    data: { amount: number; bankAccountId?: number },
   ): Promise<WithdrawalRequest> => {
     const res = await apiClient.post('/api/v1/wallets/withdrawals', data, { params: { walletUserId } });
     return res.data;

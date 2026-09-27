@@ -32,9 +32,6 @@ export function WalletScreen() {
   };
 
   const balance = wallet?.balance ?? 0;
-  // Ký quỹ đã ngừng (không còn là điều kiện nhận đơn); chỉ hiện để tài xế
-  // còn tiền ký quỹ cũ rút về ngân hàng.
-  const depositBalance = wallet?.depositBalance ?? 0;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -98,30 +95,6 @@ export function WalletScreen() {
           <Text style={styles.serviceLabel}>Ngân hàng</Text>
         </TouchableOpacity>
       </View>
-
-      {depositBalance > 0 && (
-        <>
-          <Text style={styles.sectionTitle}>Ký quỹ đã nạp</Text>
-          <View style={[styles.codCard, styles.collateralCard]}>
-            <View style={styles.codHeader}>
-              <View>
-                <Text style={styles.codLabel}>Số dư ký quỹ</Text>
-                <Text style={styles.codAmount}>{depositBalance.toLocaleString('vi-VN')} đ</Text>
-              </View>
-            </View>
-            <Text style={styles.collateralNote}>
-              Ký quỹ không còn là điều kiện nhận đơn. Bạn có thể rút số ký quỹ đã nạp về tài khoản ngân hàng.
-            </Text>
-            <TouchableOpacity
-              style={[styles.codBtn, styles.codBtnNormal]}
-              onPress={() => navigation.navigate('Withdraw', { mode: 'COLLATERAL' })}
-            >
-              <Ionicons name="arrow-undo-outline" size={20} color="#FFF" />
-              <Text style={styles.codBtnText}>Rút ký quỹ về ngân hàng</Text>
-            </TouchableOpacity>
-          </View>
-        </>
-      )}
 
     </ScrollView>
     </SafeAreaView>
@@ -238,55 +211,5 @@ const styles = StyleSheet.create({
     color: DriverColors.body,
     fontWeight: '600',
     textAlign: 'center',
-  },
-  codCard: {
-    backgroundColor: '#FFF',
-    borderRadius: DriverRadii.large,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: DriverColors.border,
-    ...DriverShadow,
-  },
-  collateralCard: {
-    marginBottom: 24,
-  },
-  codHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 16,
-  },
-  codLabel: {
-    fontSize: 13,
-    color: DriverColors.body,
-    fontWeight: '600',
-  },
-  codAmount: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: DriverColors.heading,
-    marginTop: 2,
-  },
-  collateralNote: {
-    fontSize: 12,
-    color: DriverColors.body,
-    marginBottom: 14,
-    lineHeight: 18,
-  },
-  codBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: DriverRadii.medium,
-    gap: 8,
-  },
-  codBtnNormal: {
-    backgroundColor: DriverColors.heading,
-  },
-  codBtnText: {
-    color: '#FFF',
-    fontSize: 15,
-    fontWeight: 'bold',
   },
 });

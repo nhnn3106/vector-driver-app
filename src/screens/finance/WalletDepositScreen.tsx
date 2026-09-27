@@ -254,8 +254,8 @@ export function WalletDepositScreen() {
               </TouchableOpacity>
 
               <Text style={styles.footerText}>
-                Quét mã bằng ứng dụng ngân hàng, giữ nguyên nội dung chuyển khoản. Tiền nạp vào số dư khả dụng, khác
-                với tiền ký quỹ nhận đơn.
+                Quét mã bằng ứng dụng ngân hàng, giữ nguyên nội dung chuyển khoản. Tiền nạp vào số dư khả dụng, dùng
+                để giữ tiền hàng khi nhận chuyến.
               </Text>
             </>
           )}

@@ -65,7 +65,7 @@ export const confirmPhoneCode = async (confirmation: PhoneConfirmation | null, c
   const auth = getAuth();
   try {
     // Android có thể tự đọc SMS và đăng nhập sẵn (auto-verify) trước khi người dùng nhập mã.
-    const credential = await confirmation.confirm(code).catch((error) => {
+    const credential = await confirmation.confirm(code).catch((error: unknown) => {
       if (auth.currentUser?.phoneNumber) return null;
       throw error;
     });

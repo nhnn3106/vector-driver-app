@@ -22,6 +22,7 @@ import { walletApi } from '../../api/walletApi';
 import { ManifestStop, DeliveryCollectionQrDto, DeliveryCollectionStatusDto } from '../../types';
 import { useCountdown, formatCountdown } from '../../hooks/useCountdown';
 import { dispatchSocketService } from '../../services/DispatchSocketService';
+import { SaveQrButton } from '../../components/SaveQrButton';
 
 const QR_POLL_INTERVAL_MS = 4000;
 
@@ -97,9 +98,12 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   // xong mới cho tài xế đi tiếp — khớp tinh thần "không cần kiểm tra" của cả 2 nhánh.
   // Việc chờ TIỀN VỀ THẬT trước khi cho hoàn tất nằm ở vòng poll bên dưới, không
   // phải ở đây.
-  const handleChooseQr = async () => {
+  // regenerate: mã đã hết hạn -> xin mã mới ngay tại chỗ, không bắt tài xế rời
+  // màn hình (mất ảnh POD vừa chụp). payment-service sinh mã mới mỗi lần gọi và
+  // giữ nguyên bản ghi PENDING, mã cũ nếu khách lỡ quét vẫn khớp được.
+  const handleChooseQr = async (regenerate = false) => {
     setCollectionMethod('QR');
-    if (qrData || !driver?.id) return;
+    if ((qrData && !regenerate) || !driver?.id) return;
     setIsLoadingQr(true);
     try {
       const data = await walletApi.getDeliveryCollectionQr({
@@ -112,7 +116,8 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       setQrData(data);
     } catch (e: any) {
       Alert.alert('Lỗi', e.message || 'Không tạo được mã QR thu tiền.');
-      setCollectionMethod(null);
+      // Tạo lại thất bại thì vẫn giữ màn QR để tài xế bấm thử lại.
+      if (!regenerate) setCollectionMethod(null);
     } finally {
       setIsLoadingQr(false);
     }
@@ -330,7 +335,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
               </TouchableOpacity>
               <TouchableOpacity
                 activeOpacity={0.85}
-                onPress={handleChooseQr}
+                onPress={() => handleChooseQr()}
                 style={[styles.collectionButton, collectionMethod === 'QR' && styles.collectionButtonActive]}
               >
                 <Ionicons name="qr-code" size={20} color={collectionMethod === 'QR' ? '#FFFFFF' : '#334155'} />
@@ -347,13 +352,25 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
                 ) : qrData ? (
                   <>
                     <Image source={{ uri: qrData.qrImageUrl }} style={styles.qrImage} />
+                    <SaveQrButton qrImageUrl={qrData.qrImageUrl} name={stop.orderCode || stop.orderId} />
                     <Text style={styles.qrHint}>Đưa mã này cho khách quét chuyển khoản {VND_FORMATTER.format(qrData.amount)}đ.</Text>
 
                     {qrRemainingMs !== null && (
                       isQrExpired ? (
-                        <Text style={styles.qrExpiredText}>
-                          Mã đã hết hạn. Rời màn hình rồi quay lại để lấy mã mới trước khi khách chuyển khoản.
-                        </Text>
+                        <>
+                          <Text style={styles.qrExpiredText}>
+                            Mã đã hết hạn. Tạo mã mới trước khi khách chuyển khoản.
+                          </Text>
+                          <TouchableOpacity
+                            activeOpacity={0.85}
+                            onPress={() => handleChooseQr(true)}
+                            disabled={isLoadingQr}
+                            style={styles.qrRegenerateButton}
+                          >
+                            <Ionicons name="refresh" size={16} color="#FFFFFF" />
+                            <Text style={styles.qrRegenerateText}>Tạo mã mới</Text>
+                          </TouchableOpacity>
+                        </>
                       ) : (
                         <Text style={styles.qrExpiryText}>
                           Mã hết hạn sau <Text style={styles.qrExpiryTime}>{formatCountdown(qrRemainingMs)}</Text>
@@ -634,6 +651,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#DC2626',
     textAlign: 'center',
+  },
+  qrRegenerateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#2563EB',
+  },
+  qrRegenerateText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   qrStatusRowPending: {
     flexDirection: 'row',

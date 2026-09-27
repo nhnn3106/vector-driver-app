@@ -21,6 +21,7 @@ import { useWalletStore } from '../../store/useWalletStore';
 import { walletApi } from '../../api/walletApi';
 import { useCountdown, formatCountdown } from '../../hooks/useCountdown';
 import { WalletDepositQrDto } from '../../types';
+import { SaveQrButton } from '../../components/SaveQrButton';
 
 const MIN_AMOUNT = 10000;
 const PRESETS = [100000, 200000, 500000, 1000000];
@@ -45,7 +46,7 @@ export function WalletDepositScreen() {
   const driver = useAuthStore((state) => state.driver);
   const { wallet, fetchWallet } = useWalletStore();
 
-  // Cùng cách lấy id với WalletScreen/CollateralDepositScreen — không có id
+  // Cùng cách lấy id với WalletScreen — không có id
   // thật thì không gọi API, tránh hiện QR của ví người khác.
   const userId = driver?.userId || driver?.id;
   const balance = wallet?.balance ?? 0;
@@ -167,6 +168,7 @@ export function WalletDepositScreen() {
               <View style={styles.qrContainer}>
                 <Image source={{ uri: qrData.qrImageUrl }} style={styles.qrImage} />
               </View>
+              <SaveQrButton qrImageUrl={qrData.qrImageUrl} name={qrData.transferContent} />
 
               {/* Chỉ hiện thông tin chuyển khoản lấy từ server, không bao giờ dùng giá trị mặc định. */}
               <View style={styles.infoCard}>

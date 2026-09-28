@@ -352,6 +352,35 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
                 ) : qrData ? (
                   <>
                     <Image source={{ uri: qrData.qrImageUrl }} style={styles.qrImage} />
+
+                    {/* Thông tin chuyển khoản để khách đối chiếu với màn xác nhận trong app ngân hàng sau khi quét. */}
+                    <View style={styles.qrInfo}>
+                      {[
+                        ['Số tiền', `${VND_FORMATTER.format(qrData.amount)}đ`],
+                        ['Ngân hàng', qrData.bankName],
+                        ['Chủ tài khoản', qrData.accountHolder],
+                        ['Số tài khoản', qrData.accountNumber],
+                        ['Nội dung CK', qrData.transferContent],
+                        ['Mã đơn', qrData.orderCode],
+                      ]
+                        .filter(([, value]) => !!value)
+                        .map(([label, value], index) => (
+                          <View key={label} style={[styles.qrInfoRow, index > 0 && styles.qrInfoRowDivider]}>
+                            <Text style={styles.qrInfoLabel}>{label}</Text>
+                            <Text
+                              style={[
+                                styles.qrInfoValue,
+                                label === 'Số tiền' && styles.qrInfoValueStrong,
+                                (label === 'Số tài khoản' || label === 'Nội dung CK') && styles.qrInfoValueMono,
+                              ]}
+                              selectable
+                            >
+                              {value}
+                            </Text>
+                          </View>
+                        ))}
+                    </View>
+
                     <SaveQrButton qrImageUrl={qrData.qrImageUrl} name={stop.orderCode || stop.orderId} />
                     <Text style={styles.qrHint}>Đưa mã này cho khách quét chuyển khoản {VND_FORMATTER.format(qrData.amount)}đ.</Text>
 
@@ -630,6 +659,42 @@ const styles = StyleSheet.create({
     width: 180,
     height: 180,
     resizeMode: 'contain',
+  },
+  qrInfo: {
+    alignSelf: 'stretch',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  qrInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  qrInfoRowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  qrInfoLabel: {
+    fontSize: 12,
+    color: '#64748B',
+  },
+  qrInfoValue: {
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#0F172A',
+    textAlign: 'right',
+  },
+  qrInfoValueStrong: {
+    fontSize: 15,
+    color: '#2563EB',
+  },
+  qrInfoValueMono: {
+    fontFamily: 'monospace',
   },
   qrHint: {
     fontSize: 12,

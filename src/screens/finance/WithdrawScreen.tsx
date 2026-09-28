@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,13 +12,13 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DriverColors, DriverRadii } from '../../constants/driver-theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
-import { WithdrawalRequest } from '../../types';
+import { BankAccount, WithdrawalRequest } from '../../types';
 
 const MIN_AMOUNT = 50000;
 const FEE = 5500;
@@ -52,17 +52,31 @@ export function WithdrawScreen() {
   const [rawAmount, setRawAmount] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
+  const [isPickingAccount, setIsPickingAccount] = useState(false);
+
   useEffect(() => {
     if (!walletUserId) return;
     fetchWallet(walletUserId, true);
-    fetchBankAccounts(walletUserId);
     fetchWithdrawals(walletUserId);
   }, [walletUserId]);
 
+  // Tải lại mỗi lần quay về màn này: tài xế hay bấm "Thêm tài khoản" sang màn
+  // Ngân hàng rồi quay lại, tải một lần lúc mount thì không thấy tài khoản mới.
+  useFocusEffect(
+    useCallback(() => {
+      if (walletUserId) fetchBankAccounts(walletUserId);
+    }, [walletUserId]),
+  );
+
   const available = wallet?.balance ?? 0;
-  const defaultAccount = useMemo(
-    () => bankAccounts.find((account) => account.isDefault) ?? bankAccounts[0],
-    [bankAccounts],
+  // Mặc định là tài khoản mặc định; tài xế có thể chọn tài khoản khác cho riêng lệnh này.
+  const selectedAccount = useMemo(
+    () =>
+      bankAccounts.find((account) => account.id === selectedAccountId) ??
+      bankAccounts.find((account) => account.isDefault) ??
+      bankAccounts[0],
+    [bankAccounts, selectedAccountId],
   );
   const pending = withdrawals.find((item) => item.status === 'PENDING');
 
@@ -72,7 +86,7 @@ export function WithdrawScreen() {
   // Chặn ngay trên máy để tài xế biết lý do trước khi bấm, nhưng luật thật vẫn
   // do server quyết định — đây chỉ là lớp giải thích.
   const blockReason = (() => {
-    if (!defaultAccount) return 'Bạn chưa thêm tài khoản ngân hàng nhận tiền.';
+    if (!selectedAccount) return 'Bạn chưa thêm tài khoản ngân hàng nhận tiền.';
     if (pending) return `Lệnh ${pending.requestCode} đang chờ duyệt. Vui lòng đợi xử lý xong.`;
     if (amount > 0 && amount < MIN_AMOUNT) return `Số tiền rút tối thiểu là ${formatVnd(MIN_AMOUNT)} đ.`;
     if (amount > available) return 'Số dư khả dụng không đủ.';
@@ -97,7 +111,7 @@ export function WithdrawScreen() {
     try {
       const request = await requestWithdrawal(walletUserId, {
         amount,
-        bankAccountId: defaultAccount?.id,
+        bankAccountId: selectedAccount?.id,
       });
       setRawAmount('');
       Alert.alert(
@@ -128,22 +142,49 @@ export function WithdrawScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.bankCard}>
             <Text style={styles.bankCardLabel}>Tài khoản nhận</Text>
-            {defaultAccount ? (
-              <View style={styles.bankCardInner}>
-                <View style={styles.bankInfo}>
-                  <View style={styles.bankLogo}>
-                    <Text style={styles.bankLogoText}>{defaultAccount.bankCode}</Text>
+            {selectedAccount ? (
+              <>
+                <TouchableOpacity
+                  style={styles.bankCardInner}
+                  onPress={() => setIsPickingAccount((open) => !open)}
+                >
+                  <BankAccountInfo account={selectedAccount} />
+                  <Text style={styles.changeAccountText}>{isPickingAccount ? 'Đóng' : 'Đổi'}</Text>
+                </TouchableOpacity>
+
+                {isPickingAccount && (
+                  <View style={styles.accountList}>
+                    {bankAccounts.map((account) => {
+                      const isSelected = account.id === selectedAccount.id;
+                      return (
+                        <TouchableOpacity
+                          key={account.id}
+                          style={[styles.accountOption, isSelected && styles.accountOptionSelected]}
+                          onPress={() => {
+                            setSelectedAccountId(account.id);
+                            setIsPickingAccount(false);
+                          }}
+                        >
+                          <BankAccountInfo account={account} />
+                          {isSelected && (
+                            <Ionicons name="checkmark-circle" size={20} color={DriverColors.primary} />
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                    <TouchableOpacity
+                      style={styles.addAccountBtn}
+                      onPress={() => {
+                        setIsPickingAccount(false);
+                        navigation.navigate('BankAccounts');
+                      }}
+                    >
+                      <Ionicons name="add-circle-outline" size={18} color={DriverColors.primary} />
+                      <Text style={styles.addAccountText}>Thêm tài khoản khác</Text>
+                    </TouchableOpacity>
                   </View>
-                  <View style={styles.flexShrink}>
-                    <Text style={styles.bankName} numberOfLines={1}>
-                      {defaultAccount.bankName}
-                    </Text>
-                    <Text style={styles.bankNumber}>
-                      {defaultAccount.accountNumber} · {defaultAccount.accountHolder}
-                    </Text>
-                  </View>
-                </View>
-              </View>
+                )}
+              </>
             ) : (
               <TouchableOpacity
                 style={styles.addAccountBtn}
@@ -224,6 +265,24 @@ export function WithdrawScreen() {
   );
 }
 
+function BankAccountInfo({ account }: { account: BankAccount }) {
+  return (
+    <View style={styles.bankInfo}>
+      <View style={styles.bankLogo}>
+        <Text style={styles.bankLogoText}>{account.bankCode}</Text>
+      </View>
+      <View style={styles.flexShrink}>
+        <Text style={styles.bankName} numberOfLines={1}>
+          {account.bankName}
+        </Text>
+        <Text style={styles.bankNumber}>
+          {account.accountNumber} · {account.accountHolder}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 function WithdrawalRow({ item }: { item: WithdrawalRequest }) {
   const status = STATUS_LABEL[item.status] ?? STATUS_LABEL.PENDING;
   return (
@@ -286,6 +345,24 @@ const styles = StyleSheet.create({
   bankLogoText: { fontSize: 12, fontWeight: '800', color: DriverColors.primary },
   bankName: { fontSize: 14, fontWeight: '700', color: DriverColors.heading },
   bankNumber: { fontSize: 12, color: DriverColors.muted, marginTop: 2 },
+  changeAccountText: { fontSize: 13, fontWeight: '700', color: DriverColors.primary, marginLeft: 12 },
+  accountList: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: DriverColors.border,
+    gap: 8,
+  },
+  accountOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 10,
+    borderRadius: DriverRadii.small,
+    borderWidth: 1,
+    borderColor: DriverColors.border,
+  },
+  accountOptionSelected: { borderColor: DriverColors.primary, backgroundColor: '#EFF6FF' },
   addAccountBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   addAccountText: { fontSize: 14, fontWeight: '600', color: DriverColors.primary },
   amountLabel: { fontSize: 13, fontWeight: '600', color: DriverColors.heading, marginTop: 24, marginBottom: 8 },

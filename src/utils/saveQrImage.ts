@@ -1,6 +1,21 @@
 import { Alert, Linking } from 'react-native';
 import { File, Paths } from 'expo-file-system';
-import * as MediaLibrary from 'expo-media-library';
+
+type MediaLibraryModule = typeof import('expo-media-library');
+
+/**
+ * Chỉ nạp expo-media-library lúc bấm lưu: module native của nó ném lỗi ngay khi
+ * import nếu bản app đang cài được build trước khi thêm thư viện, và import ở
+ * đầu file thì cả app sập lúc khởi động chỉ vì một nút lưu ảnh.
+ */
+function loadMediaLibrary(): MediaLibraryModule | null {
+  try {
+    return require('expo-media-library') as MediaLibraryModule;
+  } catch (error) {
+    console.warn('expo-media-library native module unavailable:', error);
+    return null;
+  }
+}
 
 /**
  * Tải ảnh QR (URL VietQR từ payment-service) về thư viện ảnh của máy, để tài
@@ -8,6 +23,15 @@ import * as MediaLibrary from 'expo-media-library';
  * chụp màn hình. Trả về true khi đã lưu xong; mọi lỗi đều được báo bằng Alert.
  */
 export const saveQrImageToLibrary = async (qrImageUrl: string, name: string): Promise<boolean> => {
+  const MediaLibrary = loadMediaLibrary();
+  if (!MediaLibrary) {
+    Alert.alert(
+      'Chưa lưu được mã QR',
+      'Phiên bản ứng dụng đang cài chưa hỗ trợ lưu ảnh. Vui lòng cập nhật ứng dụng lên bản mới nhất.',
+    );
+    return false;
+  }
+
   // Chỉ cần quyền ghi (không đọc thư viện ảnh của tài xế).
   const permission = await MediaLibrary.requestPermissionsAsync(true, ['photo']);
   if (!permission.granted) {

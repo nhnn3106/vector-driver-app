@@ -13,6 +13,22 @@ export const StatusToggle: React.FC<StatusToggleProps> = ({ status, onStatusChan
   // resolving the incident can clear it) — the toggle must not invite a tap
   // that will just fail, right after a driver has had an accident.
   const isLockedByIncident = status === 'INCIDENT';
+  // fleet-service đặt BUSY khi tài xế nhận chuyến. App mở lại lấy đúng trạng
+  // thái này từ server; trước đây BUSY rơi vào nhánh "không phải AVAILABLE" nên
+  // hiện "ĐANG NGHỈ" giữa chuyến, và chạm vào còn gửi AVAILABLE lên server.
+  // Trạng thái tự về AVAILABLE khi chuyến kết thúc, tài xế không tự đổi được.
+  const isOnTrip = status === 'BUSY';
+
+  if (isOnTrip) {
+    return (
+      <View style={styles.container}>
+        <View style={[styles.button, styles.buttonBusy]}>
+          <View style={[styles.dot, styles.dotBusy]} />
+          <Text style={[styles.text, styles.textBusy]}>ĐANG CHẠY CHUYẾN (TẠM NGƯNG NHẬN ĐƠN MỚI)</Text>
+        </View>
+      </View>
+    );
+  }
 
   if (isLockedByIncident) {
     return (
@@ -64,6 +80,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F6',
     borderColor: '#D1D5DB',
   },
+  buttonBusy: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#3B82F6',
+  },
   buttonIncident: {
     backgroundColor: '#FEF2F2',
     borderColor: '#EF4444',
@@ -80,6 +100,9 @@ const styles = StyleSheet.create({
   dotOffline: {
     backgroundColor: '#9CA3AF',
   },
+  dotBusy: {
+    backgroundColor: '#3B82F6',
+  },
   dotIncident: {
     backgroundColor: '#EF4444',
   },
@@ -93,6 +116,9 @@ const styles = StyleSheet.create({
   },
   textOffline: {
     color: '#4B5563',
+  },
+  textBusy: {
+    color: '#1E40AF',
   },
   textIncident: {
     color: '#B91C1C',

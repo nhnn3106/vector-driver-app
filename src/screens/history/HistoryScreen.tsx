@@ -16,6 +16,14 @@ import { DriverRatingReceived, Manifest, PaymentTransaction } from '../../types'
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { StarRow } from '../../components/StarRow';
 import { ratingApi } from '../../api/ratingApi';
+import {
+  CREDIT_TYPES,
+  LedgerLineTone,
+  STATUS_LABELS,
+  TRANSACTION_LABELS,
+  formatVnd,
+  summarizeOrderLedger,
+} from '../../utils/walletLedger';
 
 /** Backend giới hạn 200 đơn mỗi lần tra đánh giá. */
 const MAX_RATING_LOOKUP = 200;
@@ -73,50 +81,19 @@ export const HistoryScreen = ({ navigation, route }: any) => {
     }
   };
 
-  // Khớp đúng CREDIT_TYPES bên payment-service (PaymentTransactionNotifyListener)
-  // — trước đây liệt kê tay 'TRIP_PAYOUT'/'MARGIN_LOAN', hai giá trị không hề
-  // tồn tại trong TransactionType thật, nên nhiều khoản cộng tiền thật (hoàn
-  // ký quỹ, thực nhận cước, nạp ký quỹ...) bị hiển thị nhầm thành trừ tiền (đỏ).
-  const CREDIT_TYPES = new Set([
-    'DEPOSIT',
-    'COLLATERAL_DEPOSIT',
-    'REFUND',
-    'DRIVER_ESCROW_REFUND',
-    'GROSS_EARNING',
-    'NET_PAYOUT',
-    'MARGIN_LOAN_DISBURSEMENT',
-    'ADVANCE_T0_DISBURSEMENT',
-    'SHIPPING_FEE_PAYOUT',
-  ]);
-
-  // Các bước cấn trừ dòng tiền của CashflowAllocationService (cước gộp → phí
-  // nền tảng → nợ vay ký quỹ → thực nhận) chỉ NET_PAYOUT (và MARGIN_LOAN_REPAYMENT
-  // khi ăn hết cước) mới thực sự đổi số dư ví — các dòng còn lại chỉ để đọc sổ.
-  // Gộp chung 1 đơn thành 1 "biên lai" để tài xế không tưởng nhầm 3 dòng SUCCESS
-  // là 3 lần cộng/trừ tiền độc lập rồi tự cộng dồn ra số sai.
-  const WATERFALL_TYPES = new Set([
-    'GROSS_EARNING',
-    'PLATFORM_FEE_DEDUCTION',
-    'MARGIN_LOAN_REPAYMENT',
-    'NET_PAYOUT',
-  ]);
-  const WATERFALL_STEP_ORDER: Record<string, number> = {
-    GROSS_EARNING: 0,
-    PLATFORM_FEE_DEDUCTION: 1,
-    MARGIN_LOAN_REPAYMENT: 2,
-    NET_PAYOUT: 3,
-  };
-
   type WalletListItem =
     | { kind: 'single'; key: string; tx: PaymentTransaction }
     | { kind: 'order'; key: string; orderId: string; items: PaymentTransaction[] };
 
+  // Mọi bút toán cùng đơn (giữ/hoàn/nộp ký quỹ, phí nền tảng, cước) gộp thành
+  // 1 thẻ: từng dòng riêng lẻ là sổ kế toán, tài xế không tự suy ra được mình
+  // được bao nhiêu và ví đổi bao nhiêu (xem utils/walletLedger).
   const walletListItems = useMemo<WalletListItem[]>(() => {
     const result: WalletListItem[] = [];
     const orderGroupIndex = new Map<string, number>();
 
     transactions.forEach((tx) => {
-      if (WATERFALL_TYPES.has(tx.transactionType) && tx.orderId) {
+      if (tx.orderId) {
         const existingIndex = orderGroupIndex.get(tx.orderId);
         const existingGroup = existingIndex !== undefined ? result[existingIndex] : undefined;
         if (existingGroup?.kind === 'order') {
@@ -133,55 +110,79 @@ export const HistoryScreen = ({ navigation, route }: any) => {
     return result;
   }, [transactions]);
 
+  const toneColor = (tone: LedgerLineTone) =>
+    tone === 'credit' ? '#059669' : tone === 'debit' ? '#DC2626' : '#64748B';
+  const tonePrefix = (tone: LedgerLineTone) => (tone === 'credit' ? '+' : tone === 'debit' ? '-' : '');
+
   const renderOrderReceipt = (group: Extract<WalletListItem, { kind: 'order' }>) => {
-    const items = [...group.items].sort(
-      (a, b) => (WATERFALL_STEP_ORDER[a.transactionType] ?? 99) - (WATERFALL_STEP_ORDER[b.transactionType] ?? 99),
-    );
-    const totalItem = items[items.length - 1];
-    const latest = items.reduce((a, b) => (new Date(a.createdAt) > new Date(b.createdAt) ? a : b));
-    const allSuccess = items.every((tx) => tx.status === 'SUCCESS');
+    const summary = summarizeOrderLedger(group.items);
+    const title = summary.orderCode ? `Đơn ${summary.orderCode}` : 'Đơn hàng';
 
     return (
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.codeText}>Đơn {group.orderId}</Text>
+            <Text style={styles.codeText}>
+              {title}
+              {summary.paymentLabel ? <Text style={styles.paymentTag}>  · {summary.paymentLabel}</Text> : null}
+            </Text>
             <Text style={styles.dateText}>
-              {latest.createdAt ? new Date(latest.createdAt).toLocaleString('vi-VN') : 'Vừa xong'}
+              {summary.latestAt ? new Date(summary.latestAt).toLocaleString('vi-VN') : 'Vừa xong'}
             </Text>
           </View>
-          <View style={[styles.badge, allSuccess ? styles.badgeDone : styles.badgeProgress]}>
-            <Text style={[styles.badgeText, allSuccess ? styles.badgeTextDone : styles.badgeTextProgress]}>
-              {allSuccess ? 'SUCCESS' : 'ĐANG XỬ LÝ'}
+          <View style={[styles.badge, summary.settled ? styles.badgeDone : styles.badgeProgress]}>
+            <Text style={[styles.badgeText, summary.settled ? styles.badgeTextDone : styles.badgeTextProgress]}>
+              {summary.settled ? 'Đã tất toán' : 'Đang giao'}
             </Text>
           </View>
         </View>
 
+        {summary.earning !== null && (
+          <View style={styles.earningBox}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.earningLabel}>Thu nhập của bạn</Text>
+              {summary.earningInCash && (
+                <Text style={styles.earningNote}>Đã nằm trong tiền mặt bạn thu</Text>
+              )}
+            </View>
+            <Text style={styles.earningAmount}>+{formatVnd(summary.earning)}</Text>
+          </View>
+        )}
+
+        {summary.cashCollected !== null && (
+          <View style={styles.cashRow}>
+            <Ionicons name="cash-outline" size={14} color="#475569" />
+            <Text style={styles.cashText}>
+              Tiền mặt đã thu từ khách: <Text style={styles.cashAmount}>{formatVnd(summary.cashCollected)}</Text>
+            </Text>
+          </View>
+        )}
+
         <View style={styles.receiptBody}>
-          {items.map((tx) => {
-            const isTotal = tx.id === totalItem.id;
-            const isPositive = CREDIT_TYPES.has(tx.transactionType);
-            return (
-              <View key={tx.id} style={[styles.receiptRow, isTotal && styles.receiptTotalRow]}>
-                <Text
-                  style={[styles.receiptLabel, isTotal && styles.receiptTotalLabel]}
-                  numberOfLines={1}
-                >
-                  {tx.description || tx.transactionType}
-                </Text>
-                <Text
-                  style={[
-                    styles.receiptAmount,
-                    isTotal && styles.receiptTotalAmount,
-                    { color: isPositive ? '#059669' : '#DC2626' },
-                  ]}
-                >
-                  {isPositive ? '+' : '-'}{tx.amount.toLocaleString('vi-VN')} đ
-                </Text>
+          {summary.lines.map((line) => (
+            <View key={line.key} style={styles.receiptRow}>
+              <View style={{ flex: 1, marginRight: 8 }}>
+                <Text style={styles.receiptLabel}>{line.label}</Text>
+                {line.note ? <Text style={styles.receiptNote}>{line.note}</Text> : null}
               </View>
-            );
-          })}
-          <Text style={styles.receiptRef}>Mã GD: {totalItem.referenceCode || `#TX-${totalItem.id}`}</Text>
+              <Text style={[styles.receiptAmount, { color: toneColor(line.tone) }]}>
+                {tonePrefix(line.tone)}{formatVnd(line.amount)}
+              </Text>
+            </View>
+          ))}
+          <View style={[styles.receiptRow, styles.receiptTotalRow]}>
+            <Text style={[styles.receiptLabel, styles.receiptTotalLabel]}>Số dư ví thay đổi</Text>
+            <Text
+              style={[
+                styles.receiptAmount,
+                styles.receiptTotalAmount,
+                { color: summary.walletDelta > 0 ? '#059669' : summary.walletDelta < 0 ? '#DC2626' : '#64748B' },
+              ]}
+            >
+              {summary.walletDelta > 0 ? '+' : summary.walletDelta < 0 ? '-' : ''}
+              {formatVnd(Math.abs(summary.walletDelta))}
+            </Text>
+          </View>
         </View>
       </View>
     );
@@ -189,46 +190,35 @@ export const HistoryScreen = ({ navigation, route }: any) => {
 
   const renderTransactionItem = ({ item }: { item: PaymentTransaction }) => {
     const isPositive = CREDIT_TYPES.has(item.transactionType);
+    const isSuccess = item.status === 'SUCCESS';
+    const label = TRANSACTION_LABELS[item.transactionType] || item.description || item.transactionType;
+    const detail = item.description && item.description !== label ? item.description : null;
+    // Mã ngân hàng (Sepay...) giúp đối chiếu sao kê; mã nội bộ #TX-id thì không.
+    const bankRef = ['DEPOSIT', 'WITHDRAWAL'].includes(item.transactionType) ? item.referenceCode : null;
 
     return (
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.codeText}>{item.description || item.transactionType}</Text>
+            <Text style={styles.codeText}>{label}</Text>
             <Text style={styles.dateText}>
               {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : 'Vừa xong'}
             </Text>
           </View>
-          <View
-            style={[
-              styles.badge,
-              item.status === 'SUCCESS'
-                ? styles.badgeDone
-                : styles.badgeProgress,
-            ]}
-          >
-            <Text
-              style={[
-                styles.badgeText,
-                item.status === 'SUCCESS' ? styles.badgeTextDone : styles.badgeTextProgress,
-              ]}
-            >
-              {item.status || 'THÀNH CÔNG'}
+          <View style={[styles.badge, isSuccess ? styles.badgeDone : styles.badgeProgress]}>
+            <Text style={[styles.badgeText, isSuccess ? styles.badgeTextDone : styles.badgeTextProgress]}>
+              {STATUS_LABELS[item.status] || item.status || 'Thành công'}
             </Text>
           </View>
         </View>
 
         <View style={styles.txRow}>
-          <Text style={styles.txRef}>Mã GD: {item.referenceCode || `#TX-${item.id}`}</Text>
-          <Text
-            style={[
-              styles.txAmount,
-              isPositive
-                ? { color: '#059669' }
-                : { color: '#DC2626' },
-            ]}
-          >
-            {isPositive ? '+' : '-'}{item.amount.toLocaleString('vi-VN')} đ
+          <View style={{ flex: 1, marginRight: 8 }}>
+            {detail ? <Text style={styles.receiptNote}>{detail}</Text> : null}
+            {bankRef ? <Text style={styles.txRef}>Mã ngân hàng: {bankRef}</Text> : null}
+          </View>
+          <Text style={[styles.txAmount, { color: isPositive ? '#059669' : '#DC2626' }]}>
+            {isPositive ? '+' : '-'}{formatVnd(item.amount)}
           </Text>
         </View>
       </View>
@@ -545,10 +535,57 @@ const styles = StyleSheet.create({
     paddingTop: 10,
   },
   receiptLabel: {
-    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  receiptNote: {
+    fontSize: 11,
+    color: '#94A3B8',
+    marginTop: 1,
+  },
+  paymentTag: {
     fontSize: 12,
+    fontWeight: '700',
     color: '#64748B',
-    marginRight: 8,
+  },
+  earningBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ECFDF5',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 10,
+  },
+  earningLabel: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  earningNote: {
+    fontSize: 11,
+    color: '#047857',
+    marginTop: 1,
+  },
+  earningAmount: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#059669',
+  },
+  cashRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  cashText: {
+    fontSize: 12,
+    color: '#475569',
+  },
+  cashAmount: {
+    fontWeight: '800',
+    color: '#0F172A',
   },
   receiptTotalLabel: {
     fontSize: 13,
@@ -562,11 +599,5 @@ const styles = StyleSheet.create({
   receiptTotalAmount: {
     fontSize: 16,
     fontWeight: '900',
-  },
-  receiptRef: {
-    fontSize: 11,
-    color: '#94A3B8',
-    fontFamily: 'monospace',
-    marginTop: 6,
   },
 });

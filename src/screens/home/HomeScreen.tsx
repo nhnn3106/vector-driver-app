@@ -1,5 +1,5 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
@@ -66,6 +66,12 @@ export const HomeScreen = ({ navigation }: any) => {
 
   // An accident report puts the driver in INCIDENT on the server; the app has to
   // notice it (and later the operator re-opening the account) without a restart.
+  // Nhận chuyến / kết thúc chuyến đổi BUSY <-> AVAILABLE phía fleet-service:
+  // đọc lại ngay để nút trạng thái không kẹt ở giá trị cũ.
+  useEffect(() => {
+    void refreshDriverStatus();
+  }, [activeManifest?.id, activeManifest?.status, refreshDriverStatus]);
+
   useFocusEffect(
     useCallback(() => {
       void refreshDriverStatus();
@@ -92,6 +98,10 @@ export const HomeScreen = ({ navigation }: any) => {
     .filter((s) => ['PENDING', 'IN_PROGRESS', 'ARRIVED'].includes(s.status))
     .sort((a, b) => a.sequenceOrder - b.sequenceOrder);
   const upcomingStops = openStops.filter((s) => s.id !== currentStop?.id);
+  // Có chuyến đang chạy thì nút trạng thái hiện "ĐANG CHẠY CHUYẾN" ngay, không
+  // chờ lần đọc lại trạng thái BUSY từ fleet-service (INCIDENT vẫn ưu tiên).
+  const hasActiveTrip = activeManifest?.status === 'ASSIGNED' || activeManifest?.status === 'IN_PROGRESS';
+  const displayedStatus = hasActiveTrip && driverStatus !== 'INCIDENT' ? 'BUSY' : driverStatus;
   const manifestStatusLabel =
     activeManifest?.status === 'IN_PROGRESS' ? 'ĐANG CHẠY' : activeManifest?.status === 'ASSIGNED' ? 'ĐÃ NHẬN' : activeManifest?.status;
 
@@ -133,7 +143,7 @@ export const HomeScreen = ({ navigation }: any) => {
         </View>
 
         {/* Online / Offline Status Toggle */}
-        <StatusToggle status={driverStatus} onStatusChange={setDriverStatus} />
+        <StatusToggle status={displayedStatus} onStatusChange={setDriverStatus} />
 
         {phoneVerified === false && (
           <PhoneVerificationBanner onPress={() => navigation.navigate('PhoneVerification')} />

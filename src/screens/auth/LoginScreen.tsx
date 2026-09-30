@@ -8,6 +8,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -112,9 +113,13 @@ export const LoginScreen = ({ navigation }: any) => {
     >
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
-          <View style={styles.logoContainer}>
-            <Ionicons name="cube-sharp" size={40} color="#FFFFFF" />
-          </View>
+          {/* Cùng logo với web doanh nghiệp (vector-admin-web/public/images/logo.svg). */}
+          <Image
+            source={require('../../../assets/images/vector-logo.png')}
+            style={styles.logo}
+            resizeMode="contain"
+            accessibilityLabel="Vector"
+          />
           <Text style={styles.title}>Vector Driver</Text>
           <Text style={styles.subtitle}>Ứng dụng dành riêng cho Tài Xế & Điều Vận</Text>
         </View>
@@ -213,19 +218,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 32,
   },
-  logoContainer: {
-    width: 72,
-    height: 72,
-    borderRadius: 20,
-    backgroundColor: '#2563EB',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#2563EB',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
-    marginBottom: 16,
+  logo: {
+    // Tỉ lệ của assets/images/vector-logo.png (480 × 333).
+    width: 132,
+    height: 92,
+    marginBottom: 12,
   },
   title: {
     fontSize: 26,

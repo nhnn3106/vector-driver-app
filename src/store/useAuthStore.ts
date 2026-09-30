@@ -68,7 +68,7 @@ interface AuthState {
   setDriver: (driver: Driver | null) => void;
   setVehicle: (vehicle: Vehicle | null) => void;
   setDriverStatus: (status: DriverStatus) => Promise<void>;
-  /** Re-reads the driver's status from fleet-service and adopts it when an incident was opened or closed elsewhere. */
+  /** Re-reads the driver's status from fleet-service and adopts server-driven changes (INCIDENT, BUSY from a trip). */
   refreshDriverStatus: () => Promise<void>;
   setBackgroundLocationDenied: (denied: boolean) => void;
   clearForcedLogoutMessage: () => void;
@@ -167,15 +167,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!driver?.id) return;
     try {
       const fresh = await fleetApi.getDriverById(driver.id);
-      // Only the INCIDENT transition is adopted here: it is opened by the backend
-      // after an accident report and closed by the operator, so the app can't
-      // know about it otherwise. Ordinary AVAILABLE/BUSY/OFFLINE changes stay
-      // driven by the driver's own toggle and the manifest flow.
-      const incidentChanged =
+      // Only server-driven transitions are adopted here: INCIDENT (opened by the
+      // backend after an accident, closed by the operator) and BUSY (set when a
+      // trip is accepted, cleared back to AVAILABLE when it ends). The
+      // driver's own AVAILABLE/OFFLINE toggle stays local so a refresh never
+      // fights an optimistic flip that is still being saved.
+      const current = get().driverStatus;
+      const serverDriven = (status?: string) => status === 'INCIDENT' || status === 'BUSY';
+      const statusChanged =
         fresh?.status &&
-        fresh.status !== get().driverStatus &&
-        (fresh.status === 'INCIDENT' || get().driverStatus === 'INCIDENT');
-      if (incidentChanged) {
+        fresh.status !== current &&
+        (serverDriven(fresh.status) || serverDriven(current));
+      if (statusChanged) {
         set({ driver: fresh, driverStatus: fresh.status });
         await AsyncStorage.setItem('driver_profile', JSON.stringify(fresh));
       }

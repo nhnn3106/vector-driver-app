@@ -10,6 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { useTaskStore } from '../../store/useTaskStore';
 import { ManifestStop } from '../../types';
 import { openNavigation } from '../../utils/openNavigation';
@@ -82,12 +83,22 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
     openNavigation({ lat: stop.lat, lng: stop.lng, address: stop.address });
   };
 
-  const handleCall = () => {
-    if (!stop.customerPhone) {
+  // Chỉ điền sẵn số vào ứng dụng Điện thoại, tài xế tự bấm gọi. Số lưu trong đơn
+  // có thể chứa khoảng trắng/dấu chấm/gạch ngang, làm URI tel: hỏng hoặc bị cắt
+  // nên chỉ giữ lại chữ số và dấu + ở đầu.
+  const handleCall = async () => {
+    const dialNumber = (stop.customerPhone ?? '').trim().replace(/(?!^\+)[^\d]/g, '');
+    if (!dialNumber) {
       Alert.alert('Thông báo', 'Đơn này chưa có số điện thoại liên hệ.');
       return;
     }
-    Linking.openURL(`tel:${stop.customerPhone}`);
+    try {
+      await Linking.openURL(`tel:${dialNumber}`);
+    } catch {
+      // Máy không có ứng dụng gọi điện (máy tính bảng chỉ Wi-Fi...): chép số để tài xế tự dán.
+      await Clipboard.setStringAsync(dialNumber);
+      Alert.alert('Không mở được ứng dụng gọi điện', `Đã sao chép số ${dialNumber}, bạn có thể dán vào ứng dụng gọi điện.`);
+    }
   };
 
   const handleGoToCurrentTarget = () => {

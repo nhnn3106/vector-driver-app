@@ -22,6 +22,7 @@ import { DemandScreen } from '../screens/demand/DemandScreen';
 import { ManifestDetailScreen } from '../screens/manifest/ManifestDetailScreen';
 import { StopDetailScreen } from '../screens/manifest/StopDetailScreen';
 import { ProofOfDeliveryScreen } from '../screens/manifest/ProofOfDeliveryScreen';
+import { FailedDeliveryScreen } from '../screens/manifest/FailedDeliveryScreen';
 import { ReportIncidentScreen } from '../screens/incident/ReportIncidentScreen';
 import { HistoryScreen } from '../screens/history/HistoryScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
@@ -135,6 +136,7 @@ export function AppNavigator() {
           <Stack.Screen name="ManifestDetail" component={ManifestDetailScreen} />
           <Stack.Screen name="StopDetail" component={StopDetailScreen} />
           <Stack.Screen name="ProofOfDelivery" component={ProofOfDeliveryScreen} />
+          <Stack.Screen name="FailedDelivery" component={FailedDeliveryScreen} />
           <Stack.Screen name="ReportIncident" component={ReportIncidentScreen} />
           <Stack.Screen name="Route" component={RouteScreen} />
           <Stack.Screen name="Advance" component={AdvanceScreen} />

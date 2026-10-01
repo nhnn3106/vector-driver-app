@@ -57,3 +57,12 @@ test('retry policy distinguishes transient, conflict, and permanent errors', () 
   assert.equal(retryDelayMs(2), 4_000);
   assert.equal(retryDelayMs(20), 300_000);
 });
+
+test('a failed-delivery report replays like POD: synced only with the same scene photo', () => {
+  const failure = { ...pod, targetStatus: 'FAILED', uploadedEvidenceUrl: 'https://evidence.test/door' };
+  assert.equal(reconcileSnapshot(failure, manifest('ARRIVED')), 'READY');
+  assert.equal(reconcileSnapshot(failure, manifest('FAILED', 'https://evidence.test/door')), 'SYNCED');
+  assert.equal(reconcileSnapshot(failure, manifest('FAILED', 'https://evidence.test/other')), 'CONFLICT');
+  assert.equal(reconcileSnapshot(failure, manifest('IN_PROGRESS')), 'CONFLICT');
+  assert.equal(reconcileSnapshot(failure, manifest('COMPLETED')), 'CONFLICT');
+});

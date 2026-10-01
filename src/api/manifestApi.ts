@@ -5,6 +5,8 @@ import axios from 'axios';
 type StopCompletionDetails = {
   notes?: string;
   evidenceImageUrl?: string;
+  /** Bắt buộc khi status = FAILED ở điểm giao (xem DeliveryFailureReason). */
+  failureReason?: string;
 };
 
 const ARRIVAL_ERROR_MESSAGES: Record<string, string> = {

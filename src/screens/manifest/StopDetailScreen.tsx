@@ -36,7 +36,9 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const packageSummary = summarizePackageNames(stop.packageNames);
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
+  const isDelivery = !isPickup && !isReturn;
   const isCompleted = stop.status === 'COMPLETED';
+  const isFailed = stop.status === 'FAILED';
   const hasArrived = stop.status === 'ARRIVED';
 
   const declaredValue = Number(stop.declaredValue) || 0;
@@ -252,6 +254,11 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Ionicons name="checkmark-circle" size={24} color="#10B981" />
               <Text style={styles.completedBannerText}>Chặng này đã được hoàn thành!</Text>
             </View>
+          ) : isFailed ? (
+            <View style={styles.failedBanner}>
+              <Ionicons name="return-down-back" size={22} color="#B91C1C" />
+              <Text style={styles.failedBannerText}>Giao không thành công — hàng đang được hoàn về điểm lấy.</Text>
+            </View>
           ) : hasArrived ? (
             <TouchableOpacity
               activeOpacity={0.85}
@@ -274,6 +281,17 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Text style={styles.primaryActionText}>
                 {isPickup ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM LẤY' : 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM GIAO'}
               </Text>
+            </TouchableOpacity>
+          )}
+
+          {isDelivery && hasArrived && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('FailedDelivery', { stop })}
+              style={styles.failedActionButton}
+            >
+              <Ionicons name="close-circle-outline" size={18} color="#B91C1C" />
+              <Text style={styles.failedActionText}>KHÔNG GIAO ĐƯỢC (KHÔNG CÓ NGƯỜI NHẬN...)</Text>
             </TouchableOpacity>
           )}
 
@@ -489,6 +507,41 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#065F46',
+  },
+  failedActionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#FCA5A5',
+    backgroundColor: '#FFFFFF',
+  },
+  failedActionText: {
+    color: '#B91C1C',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  failedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#FEF2F2',
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  failedBannerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#991B1B',
   },
   incidentLinkButton: {
     flexDirection: 'row',

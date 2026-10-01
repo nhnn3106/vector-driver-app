@@ -213,11 +213,17 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       if (current?.state !== 'SYNCED') {
         submitInFlight.current = false;
         const needsReview = current?.state === 'FAILED' || current?.state === 'NEEDS_USER_ACTION';
+        // 409 mà stop vẫn chờ xử lý = máy chủ từ chối có lý do (vd. chưa đủ số
+        // dư để ký quỹ tiền hàng lúc lấy hàng): hiện đúng lý do thay cho câu
+        // "đang chờ đồng bộ"; outbox vẫn tự thử lại sau khi tài xế nạp tiền.
+        const rejected = !needsReview && current?.lastHttpStatus === 409 && !!current?.lastError;
         Alert.alert(
-          needsReview ? 'Cần kiểm tra trước khi hoàn tất' : 'Đang chờ đồng bộ',
+          needsReview ? 'Cần kiểm tra trước khi hoàn tất' : rejected ? 'Chưa xác nhận được' : 'Đang chờ đồng bộ',
           needsReview
             ? current?.lastError || 'Máy chủ không nhận thao tác. Vui lòng xem lại tuyến và ảnh bằng chứng.'
-            : 'Ảnh và trạng thái đã được lưu trên máy. Hệ thống sẽ thử lại khi có mạng; chỉ xem là hoàn tất sau khi máy chủ xác nhận.',
+            : rejected
+              ? `${current?.lastError} Ảnh đã được lưu, hệ thống sẽ tự gửi lại.`
+              : 'Ảnh và trạng thái đã được lưu trên máy. Hệ thống sẽ thử lại khi có mạng; chỉ xem là hoàn tất sau khi máy chủ xác nhận.',
           [{ text: 'Về trang chủ', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }] }) }],
         );
         return;
@@ -470,12 +476,41 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
             Đang chờ khách chuyển khoản xong mới bấm hoàn tất được. Nếu khách trả tiền mặt, hãy chọn lại "Khách trả tiền mặt" ở trên.
           </Text>
         )}
+
+        {/* Khách đã chuyển khoản tiền hàng thì không thể là "không có người nhận". */}
+        {isCodEligible && !isQrPaid && (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => navigation.navigate('FailedDelivery', { stop })}
+            disabled={isSubmitting}
+            style={styles.failedLinkButton}
+          >
+            <Ionicons name="close-circle-outline" size={18} color="#B91C1C" />
+            <Text style={styles.failedLinkText}>Không giao được (không có người nhận...)</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  failedLinkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: '#FFFFFF',
+  },
+  failedLinkText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#B91C1C',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: '#F8FAFC',

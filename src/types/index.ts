@@ -59,6 +59,8 @@ export interface ManifestStop {
   lng: number | null;
   status: ManifestStopStatus;
   evidenceImageUrl?: string | null;
+  /** Lý do giao không thành công khi status = FAILED. */
+  failureReason?: string | null;
   customerName?: string;
   customerPhone?: string;
   notes?: string;

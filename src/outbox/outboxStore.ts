@@ -29,6 +29,8 @@ export interface OutboxRecord {
   targetStatus: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
   stopType: ManifestStop['stopType'];
   notes?: string;
+  /** Chỉ có với bản ghi báo giao không thành công (targetStatus FAILED). */
+  failureReason?: string;
   evidenceLocalUri?: string;
   uploadedEvidenceUrl?: string;
   state: OutboxState;
@@ -53,6 +55,7 @@ interface OutboxStore {
   setOnline: (online: boolean) => void;
   enqueueStatus: (stop: ManifestStop, status: OutboxRecord['targetStatus'], notes?: string) => Promise<OutboxRecord>;
   enqueuePod: (stop: ManifestStop, uri: string, notes: string) => Promise<OutboxRecord>;
+  enqueueFailure: (stop: ManifestStop, uri: string, failureReason: string, notes?: string) => Promise<OutboxRecord>;
   sync: (forceId?: string) => Promise<void>;
   pause: (value: boolean) => void;
 }
@@ -139,7 +142,7 @@ async function processRecord(record: OutboxRecord): Promise<void> {
     }
     if (!forCurrentDriver(record)) return;
       const result = await manifestApi.updateStopStatus(record.stopId, record.targetStatus, {
-        notes: record.notes, evidenceImageUrl: evidenceUrl,
+        notes: record.notes, evidenceImageUrl: evidenceUrl, failureReason: record.failureReason,
       }, record.idempotencyKey);
     const confirmed = result?.data;
     if (confirmed?.status !== record.targetStatus && !(record.targetStatus === 'COMPLETED' && confirmed?.status === 'SUCCESS')) {
@@ -246,6 +249,33 @@ export const useOutboxStore = create<OutboxStore>((set, get) => ({
       id, idempotencyKey: id, ...identity, manifestId: stop.manifestId, stopId: stop.id,
       operationType: 'POD', targetStatus: 'COMPLETED', stopType: stop.stopType,
       notes, evidenceLocalUri: uri, state: 'PENDING', attemptCount: 0, createdAt: now, updatedAt: now,
+    };
+    const records = [...get().records, record];
+    set({ records });
+    await persist(records);
+    void get().sync();
+    return record;
+  },
+  // Giao không thành công: như POD (ảnh hiện trường upload trước, rồi mới PATCH)
+  // nhưng đích là FAILED kèm lý do. Server tự chèn điểm hoàn hàng về chỗ lấy.
+  enqueueFailure: async (stop, uri, failureReason, notes) => {
+    await get().hydrate();
+    if (stop.stopType !== 'DELIVERY') throw new Error('Chỉ báo giao không thành công ở điểm giao hàng.');
+    if (stop.status !== 'ARRIVED') throw new Error('Xác nhận đã đến điểm giao trước khi báo không giao được.');
+    const identity = currentIdentity();
+    if (!identity) throw new Error('Sign in as a driver before submitting evidence.');
+    if (!isDurablePickedPhoto(uri)) throw new Error('A durable local evidence photo is required.');
+    assertPhotoAvailable(uri);
+    const existing = get().records.find((record) => record.stopId === stop.id &&
+      record.userId === identity.userId && record.driverId === identity.driverId &&
+      record.operationType === 'POD' && ACTIVE.has(record.state));
+    if (existing) return existing;
+    const now = Date.now();
+    const id = Crypto.randomUUID();
+    const record: OutboxRecord = {
+      id, idempotencyKey: id, ...identity, manifestId: stop.manifestId, stopId: stop.id,
+      operationType: 'POD', targetStatus: 'FAILED', stopType: stop.stopType,
+      notes, failureReason, evidenceLocalUri: uri, state: 'PENDING', attemptCount: 0, createdAt: now, updatedAt: now,
     };
     const records = [...get().records, record];
     set({ records });

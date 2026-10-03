@@ -15,6 +15,9 @@ import { useTaskStore } from '../../store/useTaskStore';
 import { ManifestStop } from '../../types';
 import { openNavigation } from '../../utils/openNavigation';
 import { summarizePackageNames } from '../../utils/packageNames';
+import { dispatchApi } from '../../api/dispatchApi';
+import { ArrivalExceptionRequest } from '../../types';
+import { ArrivalExceptionModal } from './ArrivalExceptionModal';
 
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
@@ -40,6 +43,22 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const isCompleted = stop.status === 'COMPLETED';
   const isFailed = stop.status === 'FAILED';
   const hasArrived = stop.status === 'ARRIVED';
+
+  const [isOutsideGeofence, setIsOutsideGeofence] = useState(false);
+  const [activeException, setActiveException] = useState<ArrivalExceptionRequest | null>(null);
+  const [isExceptionModalVisible, setIsExceptionModalVisible] = useState(false);
+  const [isRequestingException, setIsRequestingException] = useState(false);
+
+  useEffect(() => {
+    dispatchApi.getActiveArrivalException(stop.id)
+      .then(req => {
+        setActiveException(req || null);
+        if (req && req.status !== 'REJECTED' && req.status !== 'SUPERSEDED' as any) {
+          setIsOutsideGeofence(true);
+        }
+      })
+      .catch(console.warn);
+  }, [stop.id]);
 
   const declaredValue = Number(stop.declaredValue) || 0;
   const isCod = stop.paymentMethod === 'COD';
@@ -121,7 +140,11 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
       }
       await updateStopStatus(stop.id, 'ARRIVED', { notes: 'Driver confirmed arrival at the stop.' });
       navigation.navigate('ProofOfDelivery', { stop: { ...stop, status: 'ARRIVED' } });
+      setIsOutsideGeofence(false);
     } catch (e: any) {
+      if (e.code === 'OUTSIDE_ARRIVAL_GEOFENCE') {
+        setIsOutsideGeofence(true);
+      }
       Alert.alert('Lỗi', e.message || 'Không thể cập nhật trạng thái.');
     } finally {
       setIsLoading(false);
@@ -284,6 +307,29 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             </TouchableOpacity>
           )}
 
+          {isOutsideGeofence && !hasArrived && !isCompleted && !isFailed && (
+            <View style={styles.exceptionContainer}>
+              {activeException?.status === 'PENDING' && (
+                <Text style={styles.exceptionStatusText}>Đang chờ điều phối viên xem xét</Text>
+              )}
+              {activeException?.status === 'APPROVED' && (
+                <Text style={styles.exceptionStatusText}>Đã được chấp thuận. Hãy thử xác nhận Đã đến lại.</Text>
+              )}
+              {activeException?.status === 'REJECTED' && (
+                <Text style={styles.exceptionStatusText}>Từ chối: {activeException.decisionNote || ''}</Text>
+              )}
+              {(activeException?.status as any) === 'SUPERSEDED' && (
+                <Text style={styles.exceptionStatusText}>Yêu cầu không còn hợp lệ.</Text>
+              )}
+              
+              {(!activeException || activeException.status === 'REJECTED' || (activeException.status as any) === 'SUPERSEDED') && (
+                <TouchableOpacity style={styles.exceptionButton} onPress={() => setIsExceptionModalVisible(true)}>
+                  <Text style={styles.exceptionButtonText}>Yêu cầu ngoại lệ vị trí</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
           {isDelivery && hasArrived && (
             <TouchableOpacity
               activeOpacity={0.85}
@@ -305,6 +351,25 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <ArrivalExceptionModal
+        visible={isExceptionModalVisible}
+        onClose={() => setIsExceptionModalVisible(false)}
+        isLoading={isRequestingException}
+        onSubmit={async (reason, note) => {
+          setIsRequestingException(true);
+          try {
+            const req = await dispatchApi.requestArrivalException(stop.id, reason, note);
+            setActiveException(req);
+            setIsExceptionModalVisible(false);
+            Alert.alert('Thành công', 'Yêu cầu ngoại lệ đã được gửi.');
+          } catch (error: any) {
+            Alert.alert('Lỗi', error.response?.data?.message || error.message || 'Không thể gửi yêu cầu.');
+          } finally {
+            setIsRequestingException(false);
+          }
+        }}
+      />
     </SafeAreaView>
   );
 };
@@ -621,5 +686,31 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  exceptionContainer: {
+    marginTop: 16,
+    padding: 12,
+    backgroundColor: '#FEF2F2',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+  },
+  exceptionStatusText: {
+    color: '#991B1B',
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  exceptionButton: {
+    backgroundColor: '#EF4444',
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  exceptionButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

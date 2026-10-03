@@ -40,6 +40,9 @@ export interface Vehicle {
   boxLength: number;
   boxWidth: number;
   boxHeight: number;
+  /** Năng lực lạnh theo đăng kiểm; chỉ có hiệu lực khi refrigerationVerified. */
+  refrigeration?: 'NONE' | 'CHILLED' | 'FROZEN';
+  refrigerationVerified?: boolean;
   currentDriverId: string | null;
   status: string;
 }
@@ -52,6 +55,8 @@ export interface ManifestStop {
   shipmentUnitIds?: string[] | null;
   /** Tên kiện hàng doanh nghiệp đặt, mỗi phần tử ứng với một kiện lấy/giao ở điểm này. */
   packageNames?: string[] | null;
+  /** shipmentUnitId -> cờ hàng (lạnh / dễ vỡ / giữ thẳng đứng) và kích thước của kiện. */
+  unitSpecs?: Record<string, { fragile?: boolean; keepUpright?: boolean; temperatureRequirement?: string }> | null;
   sequenceOrder: number;
   stopType: ManifestStopType;
   address: string | null;
@@ -146,6 +151,8 @@ export interface ManifestAddonOffer {
   vehicleId: string;
   baseManifestVersion: number;
   newOrderIds: string[];
+  /** Kiện của đơn ghép (OrderInputDto) — mang cờ lạnh / dễ vỡ / giữ thẳng đứng. */
+  newOrderSnapshots?: { fragile?: boolean; keepUpright?: boolean; temperatureRequirement?: string }[];
   proposedStops: ManifestAddonOfferStop[];
   proposedMetrics: ManifestAddonOfferMetrics;
   status: ManifestAddonOfferStatus;

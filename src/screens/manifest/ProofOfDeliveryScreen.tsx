@@ -41,14 +41,17 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   // Đơn COD: tài xế thu tiền mặt phí ship trực tiếp từ khách cùng lúc với tiền
   // hàng (= declaredValue; đơn PREPAID thì shop đã trả phí ship trước,
   // stop.shippingFee = 0, và không có tiền hàng phải thu).
-  // Khoản này luôn thu tiền mặt, không đi qua QR chuyển khoản "THU TIỀN HÀNG"
-  // bên dưới vì QR đó nộp thẳng vào tài khoản công ty thay cho doanh nghiệp.
+  // Đơn có tiền hàng: phí ship luôn thu tiền mặt, QR "THU TIỀN HÀNG" bên dưới
+  // chỉ thu tiền hàng (nộp thẳng vào tài khoản công ty thay cho doanh nghiệp).
+  // Đơn COD khai giá 0: không có tiền hàng, nên QR dùng để thu phí ship.
   // Chỉ đơn COD mới thu phí ship từ người nhận; đơn PREPAID (trả ví) thì shop đã trả phí
   // qua ví, dù order-service vẫn gửi kèm shippingFee trong stop.
   const shippingFee = isCod ? Number(stop.shippingFee) || 0 : 0;
   const totalToCollect = codAmount + shippingFee;
-  const needsCollection = isCodEligible && codAmount > 0;
-  const needsShippingFeeCash = isCodEligible && shippingFee > 0;
+  const collectsShippingFeeOnly = isCodEligible && codAmount <= 0 && shippingFee > 0;
+  const needsCollection = isCodEligible && (codAmount > 0 || collectsShippingFeeOnly);
+  // Phí ship bắt buộc tiền mặt chỉ khi đi kèm tiền hàng.
+  const needsShippingFeeCash = isCodEligible && shippingFee > 0 && !collectsShippingFeeOnly;
 
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [recipientNote, setRecipientNote] = useState<string>('');
@@ -313,7 +316,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         )}
 
         {/* Tổng tiền cần thu — đối chiếu nhanh trước khi chọn cách thu tiền hàng bên dưới */}
-        {(needsCollection || needsShippingFeeCash) && (
+        {(needsCollection || needsShippingFeeCash) && !collectsShippingFeeOnly && (
           <View style={styles.totalCollectCard}>
             <Text style={styles.totalCollectLabel}>Tổng tiền cần thu: {VND_FORMATTER.format(totalToCollect)}đ</Text>
             {needsShippingFeeCash && (
@@ -327,7 +330,11 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         {/* Thu tiền hàng — chỉ hiện khi đơn cần thu hộ */}
         {needsCollection && (
           <>
-            <Text style={styles.sectionLabel}>THU TIỀN HÀNG ({VND_FORMATTER.format(codAmount)}đ)</Text>
+            <Text style={styles.sectionLabel}>
+              {collectsShippingFeeOnly
+                ? `THU PHÍ SHIP (${VND_FORMATTER.format(shippingFee)}đ)`
+                : `THU TIỀN HÀNG (${VND_FORMATTER.format(codAmount)}đ)`}
+            </Text>
             <View style={styles.collectionRow}>
               <TouchableOpacity
                 activeOpacity={0.85}

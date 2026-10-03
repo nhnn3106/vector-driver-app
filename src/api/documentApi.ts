@@ -15,6 +15,10 @@ export interface DriverLicenseFields {
 export interface VehicleRegistrationFields {
   plateNumber: string;
   vehicleType: string;
+  /** Loại thùng đọc từ dòng "Loại phương tiện" trên đăng kiểm. */
+  bodyType?: 'THUONG' | 'BAO_ON' | 'DONG_LANH' | 'XE_MAY' | 'KHAC';
+  /** Năng lực lạnh suy ra từ bodyType; null khi không phải xe chở hàng được nhận. */
+  refrigeration?: 'NONE' | 'CHILLED' | 'FROZEN' | null;
   brand: string;
   maxWeightKg: number | null;
   boxLengthCm: number | null;

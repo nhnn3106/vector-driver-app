@@ -25,7 +25,6 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { Driver } from '../../types';
 import { API_CONFIG } from '../../constants/config';
 import { persistPickedPhoto } from '../../utils/pickedPhoto';
-import { REFRIGERATION_LABELS, vehicleBodyFromText } from '../../utils/vehicleBody';
 
 interface RegisterNavigation {
   goBack: () => void;
@@ -113,7 +112,6 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const [isScanningVehicle, setIsScanningVehicle] = useState(false);
   const [vehiclePlateNumber, setVehiclePlateNumber] = useState('');
   const [vehicleType, setVehicleType] = useState('');
-  const vehicleBody = vehicleBodyFromText(vehicleType);
   const [vehicleBrand, setVehicleBrand] = useState('');
   const [vehicleMaxWeightKg, setVehicleMaxWeightKg] = useState('');
   const [vehicleBoxLengthCm, setVehicleBoxLengthCm] = useState('');
@@ -772,25 +770,11 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               />
               <Field
                 icon="cube-outline"
-                label="Loại phương tiện (theo đăng kiểm)"
-                placeholder="Ô tô tải (thùng kín), Ô tô tải (đông lạnh)..."
+                label="Loại xe"
+                placeholder="Xe tải, xe van..."
                 value={vehicleType}
                 onChangeText={setVehicleType}
               />
-              {vehicleBody === 'MOTORBIKE' && (
-                <View style={[styles.notice, styles.noticeError]}>
-                  <Ionicons name="alert-circle-outline" size={18} color="#DC2626" />
-                  <Text style={styles.noticeText}>Vector chỉ nhận xe tải hoặc xe van chở hàng, không nhận xe máy.</Text>
-                </View>
-              )}
-              {(vehicleBody === 'CHILLED' || vehicleBody === 'FROZEN') && (
-                <View style={styles.notice}>
-                  <Ionicons name="snow-outline" size={18} color="#0056D2" />
-                  <Text style={styles.noticeText}>
-                    {REFRIGERATION_LABELS[vehicleBody]}. Admin sẽ đối chiếu với ảnh đăng kiểm; trong lúc chờ duyệt xe vẫn nhận hàng thường.
-                  </Text>
-                </View>
-              )}
               <Field
                 icon="pricetag-outline"
                 label="Nhãn hiệu"
@@ -1159,9 +1143,6 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
     backgroundColor: '#EFF6FF',
-  },
-  noticeError: {
-    backgroundColor: '#FEF2F2',
   },
   noticeText: {
     flex: 1,

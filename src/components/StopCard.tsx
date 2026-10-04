@@ -4,7 +4,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { DriverRatingReceived, ManifestStop } from '../types';
 import { StarRow } from './StarRow';
 import { summarizePackageNames } from '../utils/packageNames';
-import { stopCargoFlags, summarizeCargoFlags } from '../utils/cargoFlags';
 
 interface StopCardProps {
   stop: ManifestStop;
@@ -21,7 +20,6 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, changeBadge
   const isReturn = stop.stopType === 'RETURN';
   const isCompleted = stop.status === 'COMPLETED';
   const packageSummary = summarizePackageNames(stop.packageNames);
-  const cargoSummary = summarizeCargoFlags(stopCargoFlags(stop));
   const isFailed = stop.status === 'FAILED';
   const isCanceled = stop.status === 'CANCELED';
 
@@ -81,9 +79,6 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, changeBadge
             )}
             {packageSummary && (
               <Text style={styles.packageNames} numberOfLines={2}>Kiện: {packageSummary}</Text>
-            )}
-            {cargoSummary && (
-              <Text style={styles.cargoFlags} numberOfLines={2}>⚠ {cargoSummary}</Text>
             )}
             {rating && (
               <View style={styles.ratingRow}>
@@ -290,12 +285,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#1E3A8A',
-    marginTop: 2,
-  },
-  cargoFlags: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#B45309',
     marginTop: 2,
   },
   statusBadge: {

@@ -18,6 +18,7 @@ import { summarizePackageNames } from '../../utils/packageNames';
 import { dispatchApi } from '../../api/dispatchApi';
 import { ArrivalExceptionRequest } from '../../types';
 import { ArrivalExceptionModal } from './ArrivalExceptionModal';
+import { stopCargoFlags, summarizeCargoFlags } from '../../utils/cargoFlags';
 
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
@@ -37,6 +38,7 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const [isLoading, setIsLoading] = useState(false);
 
   const packageSummary = summarizePackageNames(stop.packageNames);
+  const cargoSummary = summarizeCargoFlags(stopCargoFlags(stop));
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
   const isDelivery = !isPickup && !isReturn;
@@ -244,6 +246,9 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               </View>
               <Text style={[styles.contactName, { flex: 1 }]}>{packageSummary}</Text>
             </View>
+            {cargoSummary && (
+              <Text style={[styles.contactName, { color: '#B45309', marginTop: 8 }]}>⚠ {cargoSummary}</Text>
+            )}
           </View>
         )}
 

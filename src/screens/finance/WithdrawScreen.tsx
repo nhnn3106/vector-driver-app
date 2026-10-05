@@ -19,6 +19,7 @@ import { DriverColors, DriverRadii } from '../../constants/driver-theme';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
 import { BankAccount, WithdrawalRequest } from '../../types';
+import { parseServerDate } from '../../utils/serverDate';
 
 const MIN_AMOUNT = 50000;
 const FEE = 5500;
@@ -290,7 +291,7 @@ function WithdrawalRow({ item }: { item: WithdrawalRequest }) {
       <View style={styles.flexShrink}>
         <Text style={styles.historyCode}>{item.requestCode}</Text>
         <Text style={styles.historyMeta}>
-          {item.bankName} · {new Date(item.requestedAt).toLocaleDateString('vi-VN')}
+          {item.bankName} · {parseServerDate(item.requestedAt).toLocaleDateString('vi-VN')}
         </Text>
         {item.status === 'REJECTED' && !!item.rejectReason && (
           <Text style={styles.historyReason}>{item.rejectReason}</Text>

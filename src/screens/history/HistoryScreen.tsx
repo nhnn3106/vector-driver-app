@@ -14,6 +14,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
 import { DriverRatingReceived, Manifest, PaymentTransaction } from '../../types';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { parseServerDate } from '../../utils/serverDate';
 import { StarRow } from '../../components/StarRow';
 import { ratingApi } from '../../api/ratingApi';
 import {
@@ -127,7 +128,7 @@ export const HistoryScreen = ({ navigation, route }: any) => {
               {summary.paymentLabel ? <Text style={styles.paymentTag}>  · {summary.paymentLabel}</Text> : null}
             </Text>
             <Text style={styles.dateText}>
-              {summary.latestAt ? new Date(summary.latestAt).toLocaleString('vi-VN') : 'Vừa xong'}
+              {summary.latestAt ? parseServerDate(summary.latestAt).toLocaleString('vi-VN') : 'Vừa xong'}
             </Text>
           </View>
           <View style={[styles.badge, summary.settled ? styles.badgeDone : styles.badgeProgress]}>
@@ -202,7 +203,7 @@ export const HistoryScreen = ({ navigation, route }: any) => {
           <View style={{ flex: 1 }}>
             <Text style={styles.codeText}>{label}</Text>
             <Text style={styles.dateText}>
-              {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : 'Vừa xong'}
+              {item.createdAt ? parseServerDate(item.createdAt).toLocaleString('vi-VN') : 'Vừa xong'}
             </Text>
           </View>
           <View style={[styles.badge, isSuccess ? styles.badgeDone : styles.badgeProgress]}>
@@ -243,7 +244,7 @@ export const HistoryScreen = ({ navigation, route }: any) => {
           <View>
             <Text style={styles.codeText}>{item.manifestCode}</Text>
             <Text style={styles.dateText}>
-              {item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN') : 'Hôm nay'}
+              {item.createdAt ? parseServerDate(item.createdAt).toLocaleDateString('vi-VN') : 'Hôm nay'}
             </Text>
           </View>
           <View style={[styles.badge, isDone ? styles.badgeDone : styles.badgeProgress]}>

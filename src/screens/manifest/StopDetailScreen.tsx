@@ -53,7 +53,7 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
     dispatchApi.getActiveArrivalException(stop.id)
       .then(req => {
         setActiveException(req || null);
-        if (req && req.status !== 'REJECTED' && req.status !== 'SUPERSEDED' as any) {
+        if (req?.status && req.status !== 'REJECTED' && req.status !== 'SUPERSEDED' as any) {
           setIsOutsideGeofence(true);
         }
       })
@@ -217,8 +217,9 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
           </TouchableOpacity>
         </View>
 
-        {/* Tổng tiền cần thu — hiện xuyên suốt, kể cả sau khi đã giao xong để đối chiếu */}
-        {!isPickup && !isReturn && totalToCollect > 0 && (
+        {/* Tổng tiền cần thu — hiện xuyên suốt, kể cả sau khi đã giao xong để đối chiếu;
+            giao không thành công thì không thu gì (hàng được hoàn về điểm lấy) */}
+        {!isPickup && !isReturn && !isFailed && totalToCollect > 0 && (
           <View style={styles.codCard}>
             <Ionicons name="cash-outline" size={22} color="#EA580C" />
             <View style={{ flex: 1 }}>
@@ -290,7 +291,11 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             >
               <Ionicons name="camera-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
-                {isPickup ? 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN LẤY HÀNG' : 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN GIAO HÀNG'}
+                {isPickup
+                  ? 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN LẤY HÀNG'
+                  : isReturn
+                    ? 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN HOÀN HÀNG'
+                    : 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN GIAO HÀNG'}
               </Text>
             </TouchableOpacity>
           ) : (
@@ -302,7 +307,7 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             >
               <Ionicons name="location-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
-                {isPickup ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM LẤY' : 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM GIAO'}
+                {isPickup ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM LẤY' : isReturn ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM HOÀN HÀNG' : 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM GIAO'}
               </Text>
             </TouchableOpacity>
           )}

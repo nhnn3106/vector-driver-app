@@ -1,4 +1,5 @@
 import { PaymentTransaction } from '../types';
+import { parseServerDate } from './serverDate';
 
 /**
  * Diễn giải các bút toán ví của MỘT đơn thành thứ tài xế đọc được.
@@ -26,7 +27,7 @@ export interface LedgerLine {
 
 export interface OrderLedgerSummary {
   orderCode?: string;
-  paymentLabel: 'COD' | 'Trả trước' | null;
+  paymentLabel: 'COD' | 'Trả trước' | 'Hoàn hàng' | null;
   /** Phần tài xế được hưởng cho đơn này; null khi chưa tất toán. */
   earning: number | null;
   /** Thu nhập đã nằm sẵn trong tiền mặt tài xế cầm (đơn COD). */
@@ -58,7 +59,7 @@ export const formatVnd = (amount: number) => `${Math.round(amount).toLocaleStrin
 
 export const summarizeOrderLedger = (items: PaymentTransaction[]): OrderLedgerSummary => {
   const sorted = [...items].sort(
-    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    (a, b) => parseServerDate(a.createdAt).getTime() - parseServerDate(b.createdAt).getTime(),
   );
   const orderCode = sorted.map(extractOrderCode).find(Boolean);
   const byType = (type: string) => sorted.filter((tx) => tx.transactionType === type);
@@ -179,9 +180,15 @@ export const summarizeOrderLedger = (items: PaymentTransaction[]): OrderLedgerSu
     ? sum(remits) + (codShippingCash ?? 0)
     : null;
 
+  // Đơn hoàn hàng (giao không thành công): COD hay trả trước đều chỉ có giữ/hoàn ký quỹ
+  // + NET_PAYOUT phía tài xế, nên payment-service ghi "(hoàn hàng)" vào mô tả cước.
+  const isReturned = netPayouts.some((tx) => /\(hoàn hàng\)/i.test(tx.description || ''));
+
   return {
     orderCode,
-    paymentLabel: isCod ? 'COD' : netPayouts.length > 0 || refunds.length > 0 ? 'Trả trước' : null,
+    paymentLabel: isReturned
+      ? 'Hoàn hàng'
+      : isCod ? 'COD' : netPayouts.length > 0 || refunds.length > 0 ? 'Trả trước' : null,
     earning,
     earningInCash: isCod,
     cashCollected,

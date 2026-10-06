@@ -45,8 +45,7 @@ export interface Task {
 export type ManifestStopType = 'PICKUP' | 'DELIVERY' | 'RETURN';
 export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'ARRIVED' | 'SUCCESS' | 'COMPLETED' | 'FAILED' | 'CANCELED';
 export type ManifestStatus = 'DRAFT' | 'OFFERED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELED' | 'REJECTED';
-export type IncidentType = 'BREAKDOWN' | 'ACCIDENT' | 'WEATHER' | 'TRAFFIC_JAM';
-export type IncidentSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+export type IncidentType = 'ACCIDENT';
 
 export interface Driver {
   id: string;
@@ -187,7 +186,6 @@ export interface IncidentReportRequest {
   manifestId?: string;
   vehicleId?: string;
   incidentType: IncidentType;
-  severity: IncidentSeverity;
   description: string;
   lat?: number;
   lng?: number;

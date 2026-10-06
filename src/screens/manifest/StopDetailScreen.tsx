@@ -352,7 +352,7 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             style={styles.incidentLinkButton}
           >
             <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
-            <Text style={styles.incidentLinkText}>Báo cáo sự cố tại điểm dừng này</Text>
+            <Text style={styles.incidentLinkText}>Báo va chạm / tai nạn</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

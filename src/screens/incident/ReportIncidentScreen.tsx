@@ -18,28 +18,11 @@ import { useTaskStore } from '../../store/useTaskStore';
 import { incidentApi } from '../../api/incidentApi';
 import { storageApi } from '../../api/storageApi';
 import { refreshForegroundLocation } from '../../services/locationService';
-import { IncidentType, IncidentSeverity } from '../../types';
-
-const INCIDENT_TYPES: { id: IncidentType; label: string; icon: any }[] = [
-  { id: 'BREAKDOWN', label: 'Hỏng xe / Sự cố máy', icon: 'construct-outline' },
-  { id: 'TRAFFIC_JAM', label: 'Kẹt xe nghiêm trọng', icon: 'car-outline' },
-  { id: 'ACCIDENT', label: 'Va chạm / Tai nạn', icon: 'warning-outline' },
-  { id: 'WEATHER', label: 'Thời tiết xấu / Ngập lụt', icon: 'rainy-outline' },
-];
-
-const SEVERITIES: { id: IncidentSeverity; label: string; color: string }[] = [
-  { id: 'LOW', label: 'Nhẹ', color: '#10B981' },
-  { id: 'MEDIUM', label: 'Trung Bình', color: '#F59E0B' },
-  { id: 'HIGH', label: 'Nghiêm Trọng', color: '#EA580C' },
-  { id: 'CRITICAL', label: 'Khẩn Cấp', color: '#DC2626' },
-];
 
 export const ReportIncidentScreen = ({ route, navigation }: any) => {
   const { driver, vehicle, refreshDriverStatus } = useAuthStore();
   const { activeManifest } = useTaskStore();
 
-  const [selectedType, setSelectedType] = useState<IncidentType>('BREAKDOWN');
-  const [selectedSeverity, setSelectedSeverity] = useState<IncidentSeverity>('MEDIUM');
   const [description, setDescription] = useState<string>('');
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -95,8 +78,7 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         // fleet-service's own driver_tasks id — the two are never the same
         // record, so sending it here would only ever 404. fleet-service
         // resolves the driver's current task itself when taskId is omitted.
-        incidentType: selectedType,
-        severity: selectedSeverity,
+        incidentType: 'ACCIDENT',
         description,
         lat: location?.latitude,
         lng: location?.longitude,
@@ -109,7 +91,7 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
 
       Alert.alert(
         'Đã gửi báo cáo',
-        'Sự cố đã được ghi nhận. Điều phối viên sẽ liên hệ và hỗ trợ điều phối lại tuyến nếu cần.',
+        'Tai nạn đã được ghi nhận. Các đơn bạn đang chở sẽ được điều phối lại cho tài xế khác, điều phối viên sẽ liên hệ hỗ trợ bạn.',
         [{ text: 'Đã hiểu', onPress: () => navigation.goBack() }]
       );
     } catch (e: any) {
@@ -118,7 +100,7 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
       // được gì — giữ tài xế ở lại màn hình để họ thử gửi lại.
       Alert.alert(
         'Gửi báo cáo thất bại',
-        'Không thể gửi báo cáo sự cố lúc này. Vui lòng kiểm tra kết nối mạng và thử lại.'
+        'Không thể gửi báo cáo tai nạn lúc này. Vui lòng kiểm tra kết nối mạng và thử lại.'
       );
     } finally {
       setIsSubmitting(false);
@@ -131,75 +113,33 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Báo Cáo Sự Cố</Text>
+        <Text style={styles.headerTitle}>Báo Cáo Va Chạm / Tai Nạn</Text>
         <View style={{ width: 22 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.label}>1. LOẠI SỰ CỐ *</Text>
-        <View style={styles.typeGrid}>
-          {INCIDENT_TYPES.map((type) => {
-            const isSelected = selectedType === type.id;
-            return (
-              <TouchableOpacity
-                key={type.id}
-                onPress={() => setSelectedType(type.id)}
-                style={[styles.typeCard, isSelected && styles.typeCardSelected]}
-              >
-                <Ionicons
-                  name={type.icon}
-                  size={24}
-                  color={isSelected ? '#2563EB' : '#64748B'}
-                />
-                <Text style={[styles.typeCardText, isSelected && styles.typeCardTextSelected]}>
-                  {type.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+        <View style={styles.noticeBox}>
+          <Ionicons name="warning" size={22} color="#DC2626" />
+          <Text style={styles.noticeText}>
+            Chỉ dùng khi xe gặp va chạm / tai nạn. Sau khi gửi, bạn sẽ tạm ngưng nhận chuyến và các đơn đang chở sẽ được chuyển cho tài xế khác.
+          </Text>
         </View>
 
-        <Text style={styles.label}>2. MỨC ĐỘ ẢNH HƯỞNG</Text>
-        <View style={styles.severityRow}>
-          {SEVERITIES.map((sev) => {
-            const isSelected = selectedSeverity === sev.id;
-            return (
-              <TouchableOpacity
-                key={sev.id}
-                onPress={() => setSelectedSeverity(sev.id)}
-                style={[
-                  styles.severityButton,
-                  isSelected && { backgroundColor: sev.color, borderColor: sev.color },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.severityText,
-                    isSelected ? { color: '#FFFFFF' } : { color: '#475569' },
-                  ]}
-                >
-                  {sev.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <Text style={styles.label}>3. MÔ TẢ CHI TIẾT SỰ CỐ *</Text>
+        <Text style={styles.label}>1. MÔ TẢ CHI TIẾT *</Text>
         <TextInput
           style={styles.textInput}
-          placeholder="Mô tả nguyên nhân, tình trạng xe, vị trí hiện tại..."
+          placeholder="Mô tả vụ việc, người/xe bị ảnh hưởng, tình trạng hàng hoá..."
           value={description}
           onChangeText={setDescription}
           multiline
           numberOfLines={4}
         />
 
-        <Text style={styles.label}>4. HÌNH ẢNH HIỆN TRƯỜNG (NẾU CÓ)</Text>
+        <Text style={styles.label}>2. HÌNH ẢNH HIỆN TRƯỜNG (NẾU CÓ)</Text>
         <TouchableOpacity onPress={handlePickPhoto} style={styles.cameraBox}>
           <Ionicons name="camera-outline" size={28} color="#64748B" />
           <Text style={styles.cameraBoxText}>
-            {imageUri ? 'Đã đính kèm ảnh (Chạm để chụp lại)' : 'Chụp ảnh sự cố hiện trường'}
+            {imageUri ? 'Đã đính kèm ảnh (Chạm để chụp lại)' : 'Chụp ảnh hiện trường'}
           </Text>
         </TouchableOpacity>
 
@@ -255,50 +195,22 @@ const styles = StyleSheet.create({
     color: '#475569',
     letterSpacing: 0.4,
   },
-  typeGrid: {
+  noticeBox: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 10,
-  },
-  typeCard: {
-    width: '48%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
     borderRadius: 14,
     padding: 14,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    gap: 8,
   },
-  typeCardSelected: {
-    borderColor: '#2563EB',
-    backgroundColor: '#EFF6FF',
-  },
-  typeCardText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#475569',
-    textAlign: 'center',
-  },
-  typeCardTextSelected: {
-    color: '#1E40AF',
-  },
-  severityRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  severityButton: {
+  noticeText: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  severityText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 12,
+    color: '#991B1B',
+    fontWeight: '600',
+    lineHeight: 18,
   },
   textInput: {
     backgroundColor: '#FFFFFF',

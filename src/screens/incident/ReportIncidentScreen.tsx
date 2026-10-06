@@ -78,10 +78,7 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         // fleet-service's own driver_tasks id — the two are never the same
         // record, so sending it here would only ever 404. fleet-service
         // resolves the driver's current task itself when taskId is omitted.
-        // Màn này chỉ còn báo Va chạm / Tai nạn. fleet-service vẫn bắt buộc
-        // severity, nên gửi cố định CRITICAL (giống driver-simulator).
         incidentType: 'ACCIDENT',
-        severity: 'CRITICAL',
         description,
         lat: location?.latitude,
         lng: location?.longitude,

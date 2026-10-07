@@ -57,7 +57,7 @@ export default function RouteScreen({ navigation }: any) {
       dispatchApi.getActiveArrivalException(currentStop.id)
         .then(req => {
           setActiveException(req || null);
-          if (req && req.status !== 'REJECTED' && req.status !== 'SUPERSEDED' as any) {
+          if (req?.status && req.status !== 'REJECTED' && req.status !== 'SUPERSEDED' as any) {
             setIsOutsideGeofence(true);
           }
         })

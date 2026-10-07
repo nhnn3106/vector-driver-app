@@ -8,7 +8,6 @@ import { useTaskStore } from '../store/useTaskStore';
 import { useWalletStore } from '../store/useWalletStore';
 import { dispatchSocketService } from '../services/DispatchSocketService';
 import { AddonRoutePreview } from './AddonRoutePreview';
-import { stopCargoFlags, summarizeCargoFlags } from '../utils/cargoFlags';
 
 export function OrderAlertListener() {
   const { driver, driverStatus, token } = useAuthStore();
@@ -254,10 +253,6 @@ export function OrderAlertListener() {
     ),
   );
   const offeredUnitCount = offeredUnitIds.size || offeredPickupStops.length;
-  // Hàng đặc thù tài xế cần biết trước khi nhận (xe lạnh / kiện dễ vỡ / giữ thẳng đứng).
-  const cargoSummary = isAddon
-    ? summarizeCargoFlags(addonOffer?.newOrderSnapshots)
-    : summarizeCargoFlags(offeredPickupStops.flatMap((stop: any) => stopCargoFlags(stop)));
   const offeredStopCount = new Set(
     offeredManifestStops.map((stop: any) => {
       const location = Number.isFinite(stop.lat) && Number.isFinite(stop.lng)
@@ -298,7 +293,6 @@ export function OrderAlertListener() {
               </Text>
               {pickupAddress && <Text style={styles.text}>Lấy hàng: {pickupAddress}</Text>}
               {deliveryAddress && <Text style={styles.text}>Giao hàng: {deliveryAddress}</Text>}
-              {cargoSummary && <Text style={[styles.text, styles.cargoText]}>⚠ {cargoSummary}</Text>}
               <Text style={styles.text}>
                 Thay đổi lộ trình: {hasAdditionalDistance ? `${additionalDistance! >= 0 ? '+' : ''}${additionalDistance!.toFixed(1)} km` : '--'}, {hasAdditionalMinutes ? `${additionalMinutes! >= 0 ? '+' : ''}${additionalMinutes!} phút` : '--'}
               </Text>
@@ -345,7 +339,6 @@ export function OrderAlertListener() {
                 {offeredUnitCount} kiện · {offeredStopCount} điểm dừng
               </Text>
               <Text style={styles.text}>Quãng đường: {offeredManifest!.totalDistanceKm.toFixed(1)} km</Text>
-              {cargoSummary && <Text style={[styles.text, styles.cargoText]}>⚠ {cargoSummary}</Text>}
               {totalDeclaredValue > 0 && (
                 <Text style={[styles.text, styles.depositText]}>
                   Cần ký quỹ: {formatVnd(totalDeclaredValue)}
@@ -411,10 +404,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 8,
     color: '#333',
-  },
-  cargoText: {
-    color: '#B45309',
-    fontWeight: '700',
   },
   addonScroll: {
     flexGrow: 0,

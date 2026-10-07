@@ -236,7 +236,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       // order.delivered tới (xem WalletService.settleOrderDelivery) — không cần
       // tài xế tự gọi API nào thêm ở đây, kể cả khi chọn thu tiền mặt.
 
-      Alert.alert('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : 'Đã xác nhận giao hàng thành công!', [
+      Alert.alert('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : isReturn ? 'Đã xác nhận hoàn hàng về điểm lấy!' : 'Đã xác nhận giao hàng thành công!', [
         {
           text: isPickup ? 'Bắt đầu Lộ Trình' : 'Về Trang Chủ',
           onPress: () => {
@@ -473,7 +473,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
           ) : (
             <>
               <Ionicons name="checkmark-done" size={20} color="#FFFFFF" />
-              <Text style={styles.submitButtonText}>{isPickup ? 'HOÀN TẤT & XÁC NHẬN LẤY HÀNG' : 'HOÀN TẤT & XÁC NHẬN GIAO HÀNG'}</Text>
+              <Text style={styles.submitButtonText}>{isPickup ? 'HOÀN TẤT & XÁC NHẬN LẤY HÀNG' : isReturn ? 'HOÀN TẤT & XÁC NHẬN HOÀN HÀNG' : 'HOÀN TẤT & XÁC NHẬN GIAO HÀNG'}</Text>
             </>
           )}
         </TouchableOpacity>

@@ -17,7 +17,6 @@ import { MembershipTierCard, TierBadge } from '../../components/MembershipTierCa
 import { ratingApi } from '../../api/ratingApi';
 import { DriverTierInfo } from '../../types';
 import { usePhoneVerificationStatus } from '../../hooks/usePhoneVerificationStatus';
-import { REFRIGERATION_LABELS } from '../../utils/vehicleBody';
 
 export const ProfileScreen = ({ navigation }: any) => {
   const { driver, vehicle, logout, setDriver, setVehicle, ensureValidAccessToken } = useAuthStore();
@@ -127,12 +126,6 @@ export const ProfileScreen = ({ navigation }: any) => {
               <View style={{ flex: 1 }}>
                 <Text style={styles.plateNumber}>{vehicle.plateNumber}</Text>
                 <Text style={styles.vehicleType}>Loại xe: {vehicle.vehicleType}</Text>
-                {(vehicle.refrigeration === 'CHILLED' || vehicle.refrigeration === 'FROZEN') && (
-                  <Text style={styles.vehicleType}>
-                    {REFRIGERATION_LABELS[vehicle.refrigeration]}
-                    {vehicle.refrigerationVerified ? ' · đã xác nhận' : ' · chờ admin xác nhận (đang nhận hàng thường)'}
-                  </Text>
-                )}
               </View>
               <View style={styles.activeTag}>
                 <Text style={styles.activeTagText}>HOẠT ĐỘNG</Text>

@@ -87,6 +87,8 @@ export interface ManifestStop {
   evidenceImageUrl?: string | null;
   /** Lý do giao không thành công khi status = FAILED. */
   failureReason?: string | null;
+  /** Mốc server ghi nhận tài xế xác nhận đã đến (ARRIVED). */
+  actualArrivalAt?: string | null;
   customerName?: string;
   customerPhone?: string;
   notes?: string;

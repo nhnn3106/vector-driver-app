@@ -57,6 +57,8 @@ interface OutboxStore {
   enqueuePod: (stop: ManifestStop, uri: string, notes: string) => Promise<OutboxRecord>;
   enqueueFailure: (stop: ManifestStop, uri: string, failureReason: string, notes?: string) => Promise<OutboxRecord>;
   sync: (forceId?: string) => Promise<void>;
+  /** Bỏ hẳn một bản ghi server đã từ chối mà người dùng sẽ gửi lại bằng bản ghi mới. Giữ nguyên ảnh trên máy. */
+  discard: (id: string) => Promise<void>;
   pause: (value: boolean) => void;
 }
 
@@ -303,6 +305,11 @@ export const useOutboxStore = create<OutboxStore>((set, get) => ({
       } finally { set({ processing: false }); }
     })().finally(() => { workerPromise = null; });
     return workerPromise;
+  },
+  discard: async (id) => {
+    const records = get().records.filter((record) => record.id !== id);
+    set({ records });
+    await persist(records);
   },
   pause: (paused) => { set({ paused }); if (!paused) void get().sync(); },
 }));

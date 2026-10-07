@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { PhotoUnavailableError, persistPickedPhoto } from '../../utils/pickedPhoto';
 import { useOutboxStore } from '../../outbox/outboxStore';
+import { manifestApi } from '../../api/manifestApi';
 import { ManifestStop } from '../../types';
 import { dispatchSocketService } from '../../services/DispatchSocketService';
 
@@ -28,10 +29,30 @@ const REASONS: { value: string; label: string; icon: keyof typeof Ionicons.glyph
   { value: 'OTHER', label: 'Lý do khác', icon: 'ellipsis-horizontal-circle-outline' },
 ];
 
+// Mặc định của dispatcher-service FAILED_DELIVERY_MIN_WAIT_SECONDS. Server mới
+// là nơi chặn; nếu server báo còn thiếu giờ chờ thì đếm lại theo số server trả.
+const MIN_WAIT_SECONDS = 300;
+
+const allowedAtFrom = (arrivedAt?: string | null): number | null => {
+  const time = arrivedAt ? new Date(arrivedAt).getTime() : NaN;
+  return Number.isFinite(time) ? time + MIN_WAIT_SECONDS * 1000 : null;
+};
+
+const formatCountdown = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+/** Số giây còn phải chờ nếu server từ chối vì báo quá sớm (422 FAILED_DELIVERY_TOO_EARLY). */
+const tooEarlyRemainingSeconds = (httpStatus?: number, serverResponse?: string): number | null => {
+  if (httpStatus !== 422 || !serverResponse?.includes('FAILED_DELIVERY_TOO_EARLY')) return null;
+  const match = serverResponse.match(/"remainingSeconds":(\d+)/);
+  return match ? Number(match[1]) : MIN_WAIT_SECONDS;
+};
+
 /**
  * Tài xế đã tới điểm giao nhưng không giao được (không có người nhận...).
- * Bắt buộc chọn lý do và chụp ảnh hiện trường; server đánh dấu điểm giao
- * FAILED và tự chèn điểm hoàn hàng về chỗ lấy vào cuối tuyến.
+ * Bắt buộc chọn lý do, chụp ảnh hiện trường bằng camera (không chọn ảnh có
+ * sẵn) và chờ đủ MIN_WAIT_SECONDS kể từ lúc xác nhận đã đến; server đánh dấu
+ * điểm giao FAILED và tự chèn điểm hoàn hàng về chỗ lấy vào cuối tuyến.
  */
 export const FailedDeliveryScreen = ({ route, navigation }: any) => {
   const { stop } = route.params as { stop: ManifestStop };
@@ -40,9 +61,33 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitInFlight = useRef(false);
+  const [allowedAt, setAllowedAt] = useState<number | null>(() => allowedAtFrom(stop.actualArrivalAt));
+  const [now, setNow] = useState(() => Date.now());
 
+  const remainingSeconds = allowedAt ? Math.max(0, Math.ceil((allowedAt - now) / 1000)) : 0;
+  const waiting = remainingSeconds > 0;
   const needsNotes = reason === 'OTHER' && !notes.trim();
-  const canSubmit = !!reason && !!imageUri && !needsNotes && !isSubmitting;
+  const canSubmit = !!reason && !!imageUri && !needsNotes && !isSubmitting && !waiting;
+
+  // Stop truyền qua navigation có thể chưa có mốc ARRIVED của server: lấy lại
+  // bản mới nhất. Không lấy được (mất mạng) thì để server quyết khi đồng bộ.
+  useEffect(() => {
+    let cancelled = false;
+    manifestApi.getManifestById(stop.manifestId)
+      .then((manifest) => {
+        const fresh = manifest?.stops?.find((s: ManifestStop) => s.id === stop.id);
+        const next = allowedAtFrom(fresh?.actualArrivalAt);
+        if (!cancelled && next) setAllowedAt(next);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [stop.id, stop.manifestId]);
+
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
 
   const goHome = () => navigation.reset({ index: 0, routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }] });
 
@@ -75,13 +120,6 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
     }
   };
 
-  const handlePickPhoto = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.8 });
-    if (!result.canceled && result.assets && result.assets[0]) {
-      setImageUri(await persistPickedPhoto(result.assets[0].uri, true));
-    }
-  };
-
   const submit = async () => {
     if (!reason || !imageUri || submitInFlight.current) return;
     submitInFlight.current = true;
@@ -90,6 +128,17 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
       const record = await useOutboxStore.getState().enqueueFailure(stop, imageUri, reason, notes.trim() || undefined);
       await useOutboxStore.getState().sync();
       const current = useOutboxStore.getState().records.find((item) => item.id === record.id);
+      const tooEarly = tooEarlyRemainingSeconds(current?.lastHttpStatus, current?.lastServerResponse);
+      if (current && tooEarly !== null) {
+        // Bỏ bản ghi bị từ chối để không treo cảnh báo ở trang chủ; tài xế gửi
+        // lại (bản ghi mới) khi hết giờ chờ, ảnh vẫn giữ trên màn hình.
+        await useOutboxStore.getState().discard(current.id);
+        submitInFlight.current = false;
+        setNow(Date.now());
+        setAllowedAt(Date.now() + tooEarly * 1000);
+        Alert.alert('Chưa đủ thời gian chờ', current.lastError || 'Vui lòng chờ thêm tại điểm giao.');
+        return;
+      }
       if (current?.state !== 'SYNCED') {
         submitInFlight.current = false;
         const needsReview = current?.state === 'FAILED' || current?.state === 'NEEDS_USER_ACTION';
@@ -126,6 +175,10 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
   };
 
   const handleSubmit = () => {
+    if (waiting) {
+      Alert.alert('Chưa đủ thời gian chờ', `Hãy chờ và gọi người nhận thêm ${formatCountdown(remainingSeconds)} nữa trước khi báo không giao được.`);
+      return;
+    }
     if (!reason) {
       Alert.alert('Chưa chọn lý do', 'Vui lòng chọn lý do không giao được.');
       return;
@@ -167,6 +220,18 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
           </Text>
         </View>
 
+        {waiting && (
+          <View style={styles.waitBanner}>
+            <Ionicons name="time-outline" size={22} color="#92400E" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.waitTitle}>Chờ người nhận thêm {formatCountdown(remainingSeconds)}</Text>
+              <Text style={styles.waitHint}>
+                Phải chờ tại điểm giao ít nhất {MIN_WAIT_SECONDS / 60} phút kể từ lúc xác nhận đã đến mới được báo không giao được. Trong lúc chờ, hãy gọi cho người nhận.
+              </Text>
+            </View>
+          </View>
+        )}
+
         <Text style={styles.sectionLabel}>LÝ DO *</Text>
         <View style={styles.reasonList}>
           {REASONS.map((item) => {
@@ -199,16 +264,11 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
             </TouchableOpacity>
           </View>
         ) : (
-          <View style={styles.photoActionsRow}>
-            <TouchableOpacity activeOpacity={0.85} onPress={handleTakePhoto} style={styles.photoButton}>
-              <Ionicons name="camera" size={32} color="#B91C1C" />
-              <Text style={styles.photoButtonText}>Chụp Ảnh Mới</Text>
-            </TouchableOpacity>
-            <TouchableOpacity activeOpacity={0.85} onPress={handlePickPhoto} style={styles.photoButton}>
-              <Ionicons name="images" size={32} color="#4B5563" />
-              <Text style={styles.photoButtonText}>Chọn Từ Thư Viện</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity activeOpacity={0.85} onPress={handleTakePhoto} style={styles.photoButton}>
+            <Ionicons name="camera" size={32} color="#B91C1C" />
+            <Text style={styles.photoButtonText}>Chụp Ảnh Hiện Trường</Text>
+            <Text style={styles.photoButtonHint}>Chỉ nhận ảnh chụp trực tiếp tại điểm giao</Text>
+          </TouchableOpacity>
         )}
 
         <Text style={styles.sectionLabel}>GHI CHÚ{reason === 'OTHER' ? ' *' : ' (NẾU CÓ)'}</Text>
@@ -229,6 +289,11 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
         >
           {isSubmitting ? (
             <ActivityIndicator color="#FFFFFF" />
+          ) : waiting ? (
+            <>
+              <Ionicons name="time-outline" size={20} color="#FFFFFF" />
+              <Text style={styles.submitButtonText}>CHỜ NGƯỜI NHẬN {formatCountdown(remainingSeconds)}</Text>
+            </>
           ) : (
             <>
               <Ionicons name="return-down-back" size={20} color="#FFFFFF" />
@@ -281,9 +346,19 @@ const styles = StyleSheet.create({
   reasonRowSelected: { borderColor: '#FCA5A5', backgroundColor: '#FEF2F2' },
   reasonText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#334155' },
   reasonTextSelected: { color: '#991B1B', fontWeight: '700' },
-  photoActionsRow: { flexDirection: 'row', gap: 12 },
+  waitBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFBEB',
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  waitTitle: { fontSize: 14, fontWeight: '800', color: '#92400E' },
+  waitHint: { fontSize: 12, color: '#78350F', marginTop: 3, lineHeight: 17 },
   photoButton: {
-    flex: 1,
     height: 120,
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
@@ -295,6 +370,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   photoButtonText: { fontSize: 12, fontWeight: '700', color: '#334155' },
+  photoButtonHint: { fontSize: 11, color: '#64748B' },
   previewContainer: { position: 'relative', borderRadius: 16, overflow: 'hidden' },
   previewImage: { width: '100%', height: 220, borderRadius: 16 },
   removePhotoButton: {

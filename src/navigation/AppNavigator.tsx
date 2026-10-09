@@ -38,6 +38,7 @@ import { PhoneVerificationScreen } from '../screens/profile/PhoneVerificationScr
 import { ChatScreen } from '../screens/chat/ChatScreen';
 import { OutboxCoordinator } from '../outbox/OutboxCoordinator';
 import { OutboxSyncLabScreen } from '../screens/dev/OutboxSyncLabScreen';
+import { CallManager } from '../call/CallManager';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -154,6 +155,7 @@ export function AppNavigator() {
     {token && !needsVerification && <OrderAlertListener />}
     {token && !needsVerification && <AccidentCheckPrompt />}
     {token && !needsVerification && <RouteChangeBanner />}
+    {token && !needsVerification && <CallManager />}
     </>
   );
 }

@@ -18,6 +18,7 @@ import { summarizePackageNames } from '../../utils/packageNames';
 import { dispatchApi } from '../../api/dispatchApi';
 import { ArrivalExceptionRequest } from '../../types';
 import { ArrivalExceptionModal } from './ArrivalExceptionModal';
+import { startOrderCall } from '../../call/useCallStore';
 
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
@@ -269,6 +270,27 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Ionicons name="call" size={18} color={stop.customerPhone ? '#10B981' : '#94A3B8'} />
             </TouchableOpacity>
           </View>
+          {/* Liên hệ doanh nghiệp đặt đơn trong app (không lộ số/alias riêng của doanh nghiệp). */}
+          {stop.orderId ? (
+            <View style={styles.businessRow}>
+              <Text style={styles.businessLabel}>Doanh nghiệp đặt đơn</Text>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('Chat', { orderId: stop.orderId, orderCode: stop.orderCode ?? null })}
+                style={styles.businessButton}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={16} color="#2563EB" />
+                <Text style={styles.businessButtonText}>Nhắn tin</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => startOrderCall(stop.orderId, stop.orderCode)}
+                style={[styles.businessButton, styles.businessCallButton]}
+                accessibilityLabel="Gọi thoại cho doanh nghiệp"
+              >
+                <Ionicons name="call" size={16} color="#FFFFFF" />
+                <Text style={[styles.businessButtonText, styles.businessCallText]}>Gọi thoại</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </View>
 
         {/* Action Buttons */}
@@ -500,6 +522,43 @@ const styles = StyleSheet.create({
     color: '#64748B',
     letterSpacing: 0.5,
     marginBottom: 10,
+  },
+  businessRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  businessLabel: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  businessButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2563EB',
+  },
+  businessCallButton: {
+    backgroundColor: '#10B981',
+    borderColor: '#10B981',
+  },
+  businessButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#2563EB',
+  },
+  businessCallText: {
+    color: '#FFFFFF',
   },
   contactRow: {
     flexDirection: 'row',

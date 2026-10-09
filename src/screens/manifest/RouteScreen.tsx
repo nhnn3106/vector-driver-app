@@ -13,6 +13,7 @@ import type { UpcomingStopMarker } from '../../components/RouteMap.types';
 import { dispatchApi } from '../../api/dispatchApi';
 import { ArrivalExceptionRequest } from '../../types';
 import { ArrivalExceptionModal } from './ArrivalExceptionModal';
+import { startOrderCall } from '../../call/useCallStore';
 
 export default function RouteScreen({ navigation }: any) {
   const {
@@ -335,6 +336,13 @@ export default function RouteScreen({ navigation }: any) {
               <Ionicons name="chatbubble-ellipses-outline" size={16} color={DriverColors.primary} />
               <Text style={styles.chatButtonText}>Nhắn tin</Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.callButton}
+              onPress={() => startOrderCall(currentStop.orderId, currentStop.orderCode)}
+              accessibilityLabel="Gọi thoại cho doanh nghiệp"
+            >
+              <Ionicons name="call" size={16} color="#FFFFFF" />
+            </TouchableOpacity>
           </View>
           
           {/* Action Button */}
@@ -517,6 +525,15 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     borderColor: DriverColors.primary,
+  },
+  callButton: {
+    marginLeft: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chatButtonText: {
     fontSize: 13,

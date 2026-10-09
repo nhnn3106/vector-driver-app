@@ -18,8 +18,19 @@ import { chatApi, ChatMessage } from '../../api/chatApi';
 import { CONFIG } from '../../constants/config';
 import { DriverColors } from '../../constants/driver-theme';
 import { useAuthStore } from '../../store/useAuthStore';
+import { isCallBusy, startOrderCall, useCallStore } from '../../call/useCallStore';
 
 type ConnectionState = 'connecting' | 'joined' | 'error';
+
+function formatDuration(seconds = 0): string {
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function callLogLabel(call: NonNullable<ChatMessage['call']>, isMine: boolean): string {
+  if (call.status === 'COMPLETED') return `${isMine ? 'Cuộc gọi đi' : 'Cuộc gọi đến'} · ${formatDuration(call.durationSec)}`;
+  if (call.status === 'REJECTED') return isMine ? 'Doanh nghiệp đã từ chối cuộc gọi' : 'Bạn đã từ chối cuộc gọi';
+  return isMine ? 'Doanh nghiệp không nghe máy' : 'Cuộc gọi nhỡ';
+}
 
 function formatTime(iso: string): string {
   const date = new Date(iso);
@@ -55,6 +66,8 @@ export const ChatScreen = ({ navigation, route }: any) => {
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   const socketRef = useRef<Socket | null>(null);
+  const isInCall = useCallStore((store) => isCallBusy(store.state));
+  const canCall = useCallStore((store) => !!store.client);
 
   const loadHistory = useCallback(async () => {
     setIsLoadingHistory(true);
@@ -156,6 +169,20 @@ export const ChatScreen = ({ navigation, route }: any) => {
 
   const renderItem = ({ item }: { item: ChatMessage }) => {
     const isMine = item.senderId === myUserId;
+    if (item.kind === 'CALL' && item.call) {
+      const isMissed = item.call.status !== 'COMPLETED';
+      return (
+        <View style={[styles.bubbleRow, isMine ? styles.bubbleRowMine : styles.bubbleRowTheirs]}>
+          <View style={styles.callLog}>
+            <View style={[styles.callLogIcon, isMissed ? styles.callLogIconMissed : styles.callLogIconDone]}>
+              <Ionicons name={isMissed ? 'call-outline' : 'call'} size={14} color={isMissed ? '#EF4444' : '#059669'} />
+            </View>
+            <Text style={styles.callLogText}>{callLogLabel(item.call, isMine)}</Text>
+            <Text style={styles.bubbleTime}>{formatTime(item.createdAt)}</Text>
+          </View>
+        </View>
+      );
+    }
     return (
       <View style={[styles.bubbleRow, isMine ? styles.bubbleRowMine : styles.bubbleRowTheirs]}>
         <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleTheirs]}>
@@ -180,6 +207,16 @@ export const ChatScreen = ({ navigation, route }: any) => {
           {orderCode ? <Text style={styles.headerSubtitle}>Đơn {orderCode}</Text> : null}
         </View>
         <View style={[styles.statusDot, connection === 'joined' ? styles.statusOnline : styles.statusOffline]} />
+        {canCall && (
+          <TouchableOpacity
+            onPress={() => startOrderCall(orderId, orderCode)}
+            disabled={isInCall}
+            style={[styles.callButton, isInCall && styles.sendButtonDisabled]}
+            accessibilityLabel="Gọi thoại cho doanh nghiệp"
+          >
+            <Ionicons name="call" size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+        )}
       </View>
 
       {connection === 'error' && (
@@ -287,6 +324,43 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#64748B',
     marginTop: 2,
+  },
+  callButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  callLog: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  callLogIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  callLogIconDone: {
+    backgroundColor: '#ECFDF5',
+  },
+  callLogIconMissed: {
+    backgroundColor: '#FEF2F2',
+  },
+  callLogText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0F172A',
   },
   statusDot: {
     width: 10,

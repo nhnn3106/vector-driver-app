@@ -70,7 +70,13 @@
       ],
       "expo-image",
       "expo-splash-screen",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "microphonePermission": "Cho phép ứng dụng Vector Driver dùng micro để gọi thoại với doanh nghiệp về đơn hàng."
+        }
+      ]
     ],
     "extra": {
       "eas": {

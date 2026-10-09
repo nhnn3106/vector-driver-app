@@ -7,6 +7,9 @@ export interface ChatMessage {
   senderId: string;
   senderRole: string;
   content: string;
+  /** CALL = dòng nhật ký cuộc gọi thoại, người gửi là người gọi. */
+  kind?: 'TEXT' | 'CALL';
+  call?: { status: 'COMPLETED' | 'MISSED' | 'REJECTED'; durationSec?: number };
   readBy: string[];
   createdAt: string;
 }

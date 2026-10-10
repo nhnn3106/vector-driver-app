@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import { API_CONFIG } from '../constants/config';
-import { BankAccount, DeliveryCollectionQrDto, DeliveryCollectionStatusDto, DriverAdvanceT0, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
+import { BankAccount, DeliveryCollectionQrDto, DeliveryCollectionStatusDto, PaymentTransaction, Wallet, WalletDepositQrDto, WithdrawalRequest } from '../types';
 import axios from 'axios';
 
 export const walletApi = {
@@ -16,23 +16,6 @@ export const walletApi = {
       params: suggestedAmount ? { amount: suggestedAmount } : undefined,
     });
     return res.data?.data || res.data;
-  },
-
-  // Yêu cầu ứng tiền cước nhanh T+0 cho chuyến đi vừa hoàn thành
-  requestAdvanceT0: async (data: {
-    driverId: number | string;
-    manifestId: string;
-    manifestCode?: string;
-    tripEarnings?: number;
-  }): Promise<DriverAdvanceT0> => {
-    const res = await apiClient.post('/api/v1/wallets/advance-t0', data);
-    return res.data?.data || res.data;
-  },
-
-  // Lấy lịch sử các khoản ứng cước T+0
-  getAdvancesByDriverId: async (driverId: string | number): Promise<DriverAdvanceT0[]> => {
-    const res = await apiClient.get(`/api/v1/wallets/advance-t0/history/${driverId}`);
-    return res.data?.data || res.data || [];
   },
 
   // Lấy lịch sử biến động số dư và giao dịch sổ cái ví

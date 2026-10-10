@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { BankAccount, DriverAdvanceT0, PaymentTransaction, Wallet, WithdrawalRequest } from '../types';
+import { BankAccount, PaymentTransaction, Wallet, WithdrawalRequest } from '../types';
 import { walletApi, withdrawalApi } from '../api/walletApi';
 
 /**
@@ -22,7 +22,6 @@ interface WalletState {
   wallet: Wallet | null;
   pulse: WalletPulse | null;
   transactions: PaymentTransaction[];
-  advances: DriverAdvanceT0[];
   bankAccounts: BankAccount[];
   withdrawals: WithdrawalRequest[];
   isLoading: boolean;
@@ -31,14 +30,7 @@ interface WalletState {
   fetchWallet: (userId: string | number, silent?: boolean) => Promise<void>;
   watchWalletChange: (userId: string | number) => void;
   clearPulse: (id: number) => void;
-  requestAdvanceT0: (data: {
-    driverId: number | string;
-    manifestId: string;
-    manifestCode?: string;
-    tripEarnings?: number;
-  }) => Promise<DriverAdvanceT0>;
   fetchTransactions: (userId: string | number) => Promise<void>;
-  fetchAdvances: (driverId: string | number) => Promise<void>;
   fetchBankAccounts: (walletUserId: string | number) => Promise<void>;
   addBankAccount: (
     walletUserId: string | number,
@@ -130,7 +122,6 @@ export const useWalletStore = create<WalletState>((set, get) => ({
   wallet: null,
   pulse: null,
   transactions: [],
-  advances: [],
   bankAccounts: [],
   withdrawals: [],
   isLoading: false,
@@ -166,38 +157,12 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     if (get().pulse?.id === id) set({ pulse: null });
   },
 
-  requestAdvanceT0: async (data) => {
-    set({ isLoading: true, error: null });
-    try {
-      const res = await walletApi.requestAdvanceT0(data);
-      // Refresh wallet & transactions immediately
-      await get().fetchWallet(data.driverId, true);
-      await get().fetchTransactions(data.driverId);
-      return res;
-    } catch (e: any) {
-      console.warn('Lỗi ứng tiền cước T+0:', e);
-      set({ error: e.message || 'Lỗi yêu cầu ứng tiền cước' });
-      throw e;
-    } finally {
-      set({ isLoading: false });
-    }
-  },
-
   fetchTransactions: async (userId: string | number) => {
     try {
       const list = await walletApi.getTransactionsByUserId(userId);
       set({ transactions: list });
     } catch (e: any) {
       console.warn('Lỗi tải lịch sử giao dịch:', e);
-    }
-  },
-
-  fetchAdvances: async (driverId: string | number) => {
-    try {
-      const list = await walletApi.getAdvancesByDriverId(driverId);
-      set({ advances: list });
-    } catch (e: any) {
-      console.warn('Lỗi tải lịch sử ứng cước:', e);
     }
   },
 

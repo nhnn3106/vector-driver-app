@@ -74,13 +74,6 @@ export function WalletScreen() {
       {/* Services */}
       <Text style={styles.sectionTitle}>Dịch vụ thanh toán</Text>
       <View style={styles.serviceRow}>
-        <TouchableOpacity style={styles.serviceItem} onPress={() => navigation.navigate('Advance')}>
-          <View style={[styles.serviceIconWrap, { backgroundColor: '#FFF5F0' }]}>
-            <Ionicons name="flash" size={24} color="#FF7E40" />
-          </View>
-          <Text style={styles.serviceLabel}>Ứng tiền cước</Text>
-        </TouchableOpacity>
-
         <TouchableOpacity style={styles.serviceItem} onPress={() => navigation.navigate('History')}>
           <View style={[styles.serviceIconWrap, { backgroundColor: '#F0F6FF' }]}>
             <Ionicons name="receipt-outline" size={24} color={DriverColors.primary} />

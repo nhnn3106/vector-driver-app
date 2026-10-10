@@ -238,20 +238,6 @@ export interface DeliveryCollectionStatusDto {
   amount?: number;
 }
 
-export interface DriverAdvanceT0 {
-  id: number;
-  advanceCode: string;
-  driverId: number | string;
-  manifestId: string;
-  manifestCode?: string;
-  tripEarnings: number;
-  feeRate: number;
-  feeAmount: number;
-  netDisbursed: number;
-  status: string;
-  disbursedAt?: string;
-}
-
 export interface BankAccount {
   id: number;
   userId: string;

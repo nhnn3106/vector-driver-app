@@ -17,12 +17,14 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
 import { authApi } from '../../api/authApi';
+import { confirmPhoneCode, PhoneAuthError, sendPhoneCode, type PhoneConfirmation } from '../../services/firebasePhoneAuth';
 import { documentApi, DriverLicenseFields, VehicleRegistrationFields } from '../../api/documentApi';
 import { fleetApi } from '../../api/fleetApi';
 import { storageApi } from '../../api/storageApi';
 import { useAuthStore } from '../../store/useAuthStore';
 import { Driver } from '../../types';
 import { API_CONFIG } from '../../constants/config';
+import { persistPickedPhoto } from '../../utils/pickedPhoto';
 
 interface RegisterNavigation {
   goBack: () => void;
@@ -41,11 +43,25 @@ interface Step {
 }
 
 const STEPS: Step[] = [
-  { key: 'personal', title: 'Cá nhân', fullTitle: 'Thông tin cá nhân', icon: 'person-outline' },
+  { key: 'account', title: 'Tài khoản', fullTitle: 'Thông tin tài khoản', icon: 'person-outline' },
   { key: 'license', title: 'Giấy tờ', fullTitle: 'Thông tin giấy tờ', icon: 'card-outline' },
   { key: 'vehicle', title: 'Phương tiện', fullTitle: 'Thông tin phương tiện', icon: 'car-outline' },
-  { key: 'security', title: 'Bảo mật', fullTitle: 'Bảo mật tài khoản', icon: 'lock-closed-outline' },
 ];
+
+// Chỉ số bước theo đúng thứ tự STEPS ở trên.
+const STEP = { account: 0, license: 1, vehicle: 2 } as const;
+
+// Khớp regex của iam-service (RegisterPhoneCheckRequest).
+const PHONE_REGEX = /^(0|\+84)[35789][0-9]{8}$/;
+// Chờ giữa 2 lần gửi lại mã SMS (Firebase cũng tự chặn khi gửi dồn dập).
+const OTP_RESEND_COOLDOWN_SECONDS = 60;
+
+const normalizePhone = (value: string) => value.replace(/[\s.-]/g, '');
+
+const getApiErrorMessage = (error: unknown, fallback: string) =>
+  (axios.isAxiosError(error) && error.response?.data?.message)
+  || (error instanceof PhoneAuthError && error.message)
+  || fallback;
 
 const getRegistrationErrorMessage = (error: unknown) => {
   if (!axios.isAxiosError(error)) {
@@ -72,6 +88,8 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const [currentStep, setCurrentStep] = useState(0);
 
   const [fullName, setFullName] = useState('');
+  // true khi họ tên do AI đọc từ ảnh GPLX — khi đó khoá không cho sửa tay.
+  const [isNameFromLicense, setIsNameFromLicense] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [email, setEmail] = useState('');
   const [nationalId, setNationalId] = useState('');
@@ -80,6 +98,12 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Chữ hiện trên nút khi đang làm bước dài (vd. tải giấy tờ lên sau khi tạo tài khoản).
+  const [submitStatus, setSubmitStatus] = useState<string | null>(null);
+
+  // Ảnh chân dung (selfie) bắt buộc: admin đối chiếu với ảnh GPLX khi duyệt, doanh
+  // nghiệp thấy khi tài xế nhận đơn của họ.
+  const [portraitUri, setPortraitUri] = useState<string | null>(null);
 
   const [licensePhotoUri, setLicensePhotoUri] = useState<string | null>(null);
   const [isScanningLicense, setIsScanningLicense] = useState(false);
@@ -95,9 +119,86 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const [vehicleBoxHeightCm, setVehicleBoxHeightCm] = useState('');
   const [vehicleInspectionExpiryDate, setVehicleInspectionExpiryDate] = useState('');
 
+  // Xác minh SĐT bằng OTP ở bước Tài khoản. Token chỉ hợp lệ cho đúng số đã xác
+  // minh (verifiedPhone) và trong thời hạn server cấp (phoneTokenExpiresAt).
+  const [otp, setOtp] = useState('');
+  const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
+  const [resendIn, setResendIn] = useState(0);
+  const [verifiedPhone, setVerifiedPhone] = useState<string | null>(null);
+  const [phoneVerificationToken, setPhoneVerificationToken] = useState<string | null>(null);
+  const [phoneTokenExpiresAt, setPhoneTokenExpiresAt] = useState(0);
+  // Phiên chờ nhập mã do Firebase gửi (Firebase Phone Auth).
+  const confirmationRef = useRef<PhoneConfirmation | null>(null);
+
+  const normalizedPhone = normalizePhone(phoneNumber);
+  const isPhoneVerified = !!phoneVerificationToken && verifiedPhone === normalizedPhone;
+  const isOtpPending = !isPhoneVerified && otpSentTo === normalizedPhone;
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   }, [currentStep]);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = setTimeout(() => setResendIn((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendIn]);
+
+  const resetPhoneVerification = () => {
+    setOtp('');
+    setOtpSentTo(null);
+    setVerifiedPhone(null);
+    setPhoneVerificationToken(null);
+    setPhoneTokenExpiresAt(0);
+  };
+
+  // Đổi số thì mã đã gửi / kết quả xác minh của số cũ không còn giá trị.
+  const handlePhoneChange = (value: string) => {
+    setPhoneNumber(value);
+    if (normalizePhone(value) !== otpSentTo) {
+      setOtp('');
+      setOtpSentTo(null);
+    }
+  };
+
+  const sendRegistrationOtp = async () => {
+    setIsSubmitting(true);
+    try {
+      // Kiểm số chưa đăng ký trước để không tốn SMS, rồi Firebase gửi mã.
+      await authApi.checkRegistrationPhone(normalizedPhone);
+      confirmationRef.current = await sendPhoneCode(normalizedPhone);
+      setOtp('');
+      setOtpSentTo(normalizedPhone);
+      setResendIn(OTP_RESEND_COOLDOWN_SECONDS);
+      Alert.alert('Đã gửi mã', `Mã xác thực đã được gửi tới ${normalizedPhone}.`);
+    } catch (error: unknown) {
+      Alert.alert('Không gửi được mã', getApiErrorMessage(error, 'Vui lòng kiểm tra số điện thoại và thử lại.'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const confirmRegistrationOtp = async () => {
+    if (!/^\d{6}$/.test(otp.trim())) {
+      Alert.alert('Mã chưa đúng', 'Mã xác thực gồm 6 chữ số.');
+      return false;
+    }
+    setIsSubmitting(true);
+    try {
+      const firebaseIdToken = await confirmPhoneCode(confirmationRef.current, otp.trim());
+      const result = await authApi.verifyRegistrationPhone(firebaseIdToken);
+      setPhoneVerificationToken(result.phoneVerificationToken);
+      setVerifiedPhone(normalizedPhone);
+      setPhoneTokenExpiresAt(Date.now() + result.expiresInSeconds * 1000);
+      setOtp('');
+      return true;
+    } catch (error: unknown) {
+      Alert.alert('Xác minh thất bại', getApiErrorMessage(error, 'Mã xác thực không đúng hoặc đã hết hạn.'));
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const scanDocumentPhoto = async (
     source: 'camera' | 'library',
@@ -133,7 +234,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       return;
     }
 
-    const uri = result.assets[0].uri;
+    const uri = await persistPickedPhoto(result.assets[0].uri);
     setPhotoUri(uri);
     setScanning(true);
     try {
@@ -171,10 +272,28 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     ]);
   };
 
+  const handleTakePortrait = async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (permission.status !== 'granted') {
+      Alert.alert('Quyền truy cập', 'Vui lòng cấp quyền mở máy ảnh để chụp ảnh chân dung.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      cameraType: ImagePicker.CameraType.front,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    setPortraitUri(await persistPickedPhoto(result.assets[0].uri));
+  };
+
   const handleScanLicense = () =>
     pickDocumentPhoto('DRIVER_LICENSE', setLicensePhotoUri, setIsScanningLicense, (fields) => {
       const license = fields as DriverLicenseFields;
       if (license.fullName) setFullName(license.fullName);
+      setIsNameFromLicense(!!license.fullName || isNameFromLicense);
       if (license.licenseNumber) setLicenseNumber(license.licenseNumber);
       if (license.licenseClass) setLicenseClass(license.licenseClass);
     });
@@ -192,28 +311,46 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       if (vehicle.inspectionExpiryDate) setVehicleInspectionExpiryDate(vehicle.inspectionExpiryDate);
     });
 
-  const validatePersonalStep = async (checkDuplicate = true) => {
-    if (!fullName.trim() || !phoneNumber.trim()) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng điền họ tên và số điện thoại.');
+  // Kiểm tra dữ liệu nhập ở bước Tài khoản (chưa xét OTP). Trùng SĐT do chính
+  // API gửi OTP chặn, nên không gọi check-exists riêng nữa.
+  const validatePersonalFields = () => {
+    if (!normalizedPhone) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng điền số điện thoại.');
       return false;
     }
-    if (checkDuplicate) {
-      try {
-        const { exists, message } = await authApi.checkExists({ phoneNumber: phoneNumber.trim() });
-        if (exists) {
-          Alert.alert('Số điện thoại đã tồn tại', message || 'Số điện thoại này đã được đăng ký, vui lòng dùng số khác.');
-          return false;
-        }
-      } catch (error) {
-        // Không chặn đăng ký nếu chỉ là lỗi mạng lúc kiểm tra — server vẫn
-        // tự chặn trùng số điện thoại ở bước tạo tài khoản cuối cùng.
-        console.warn('[RegisterScreen] Could not check phone number uniqueness:', error);
-      }
+    if (!PHONE_REGEX.test(normalizedPhone)) {
+      Alert.alert('Số điện thoại không hợp lệ', 'Vui lòng nhập số di động Việt Nam, ví dụ 0912345678.');
+      return false;
+    }
+    return true;
+  };
+
+  const validatePhoneVerified = () => {
+    if (!isPhoneVerified) {
+      Alert.alert('Chưa xác minh số điện thoại', 'Vui lòng xác minh số điện thoại bằng mã OTP.');
+      return false;
+    }
+    if (Date.now() >= phoneTokenExpiresAt) {
+      resetPhoneVerification();
+      Alert.alert('Phiên xác minh đã hết hạn', 'Vui lòng xác minh lại số điện thoại.');
+      return false;
     }
     return true;
   };
 
   const validateLicenseStep = async (checkDuplicate = true) => {
+    if (!portraitUri) {
+      Alert.alert('Thiếu ảnh chân dung', 'Vui lòng chụp ảnh chân dung của bạn bằng camera trước.');
+      return false;
+    }
+    if (!licensePhotoUri) {
+      Alert.alert('Thiếu ảnh GPLX', 'Vui lòng chụp mặt trước giấy phép lái xe.');
+      return false;
+    }
+    if (!fullName.trim()) {
+      Alert.alert('Chưa có họ tên', 'Chưa đọc được họ tên từ GPLX. Vui lòng chụp lại ảnh GPLX rõ nét hơn.');
+      return false;
+    }
     if (!nationalId.trim() || !licenseNumber.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng điền số CCCD và số giấy phép lái xe.');
       return false;
@@ -233,6 +370,10 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   };
 
   const validateVehicleStep = () => {
+    if (!vehiclePhotoUri) {
+      Alert.alert('Thiếu ảnh giấy đăng kiểm', 'Vui lòng chụp giấy đăng kiểm xe.');
+      return false;
+    }
     if (!vehiclePlateNumber.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập biển số xe.');
       return false;
@@ -284,27 +425,27 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const handleNext = async () => {
     if (isSubmitting) return;
 
-    if (currentStep === 0) {
-      setIsSubmitting(true);
-      const ok = await validatePersonalStep();
-      setIsSubmitting(false);
-      if (!ok) return;
-      setCurrentStep(1);
+    if (currentStep === STEP.account) {
+      if (!validatePersonalFields()) return;
+      if (!isPhoneVerified) {
+        // Chưa gửi mã cho số này → gửi; đã gửi → xác nhận mã rồi kiểm mật khẩu.
+        if (!isOtpPending) {
+          await sendRegistrationOtp();
+          return;
+        }
+        if (!(await confirmRegistrationOtp())) return;
+      }
+      if (!validateSecurityStep()) return;
+      setCurrentStep(STEP.license);
       return;
     }
 
-    if (currentStep === 1) {
+    if (currentStep === STEP.license) {
       setIsSubmitting(true);
       const ok = await validateLicenseStep();
       setIsSubmitting(false);
       if (!ok) return;
-      setCurrentStep(2);
-      return;
-    }
-
-    if (currentStep === 2) {
-      if (!validateVehicleStep()) return;
-      setCurrentStep(3);
+      setCurrentStep(STEP.vehicle);
       return;
     }
 
@@ -320,11 +461,13 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       return;
     }
 
+    if (!validatePersonalFields() || !validatePhoneVerified() || !validateSecurityStep()) {
+      setCurrentStep(STEP.account);
+      return;
+    }
     if (
-      !(await validatePersonalStep(false)) ||
       !(await validateLicenseStep(false)) ||
-      !validateVehicleStep() ||
-      !validateSecurityStep()
+      !validateVehicleStep()
     ) {
       return;
     }
@@ -333,12 +476,13 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     try {
       const auth = await authApi.registerDriver({
         fullName: fullName.trim(),
-        phoneNumber: phoneNumber.trim(),
+        phoneNumber: normalizedPhone,
         email: email.trim() || undefined,
         password,
         nationalId: nationalId.trim(),
         licenseNumber: licenseNumber.trim(),
         licenseClass: licenseClass.trim() || undefined,
+        phoneVerificationToken: phoneVerificationToken!,
       });
 
       // The Fleet driver projection is created asynchronously off the back
@@ -353,6 +497,12 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
           if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 1500));
         }
       }
+
+      // Tài khoản đã tạo xong: tải ảnh lên S3 và lưu hồ sơ bằng token vừa nhận.
+      // Lỗi thì hỏi thử lại (không đăng ký lại), vì admin cần ảnh để duyệt KYC.
+      setSubmitStatus('Đang tải giấy tờ lên...');
+      await uploadDocumentsWithRetry(auth.accessToken, driverProfile?.id);
+      setSubmitStatus(null);
 
       if (!driverProfile) {
         Alert.alert(
@@ -375,28 +525,27 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       // login() flips the auth token, which switches AppNavigator straight to
       // the VerificationPendingScreen (new driver accounts always start
       // PENDING) — that screen is now the "đang chờ xác minh" notification,
-      // so no separate alert is shown here. Document submission is
-      // best-effort (see submitRegistrationDocuments), so let it run in the background.
-      submitRegistrationDocuments(driverProfile.id, driverProfile.userId, auth.accessToken);
+      // so no separate alert is shown here. Documents were already saved above;
+      // only the fleet vehicle link is picked up in the background.
+      refreshAttachedVehicle(driverProfile.userId, auth.accessToken);
     } catch (error: unknown) {
       Alert.alert('Đăng ký chưa thành công', getRegistrationErrorMessage(error));
     } finally {
+      setSubmitStatus(null);
       setIsSubmitting(false);
     }
   };
 
-  // Best-effort: the driver's account already exists at this point, so a
-  // failure here must never look like registration itself failed.
-  const submitRegistrationDocuments = async (driverId: string, userId: string, accessToken: string) => {
-    if (!licensePhotoUri && !vehiclePhotoUri) return;
+  /** Tải ảnh GPLX + đăng kiểm lên S3 rồi lưu vào hồ sơ tài xế (iam-service). */
+  const uploadRegistrationDocuments = async (accessToken: string, driverId?: string) => {
+    const [portraitImageUrl, licenseImageUrl, vehicleImageUrl] = await Promise.all([
+      portraitUri ? storageApi.uploadDriverDocument(portraitUri, 'portrait', driverId, accessToken) : Promise.resolve(undefined),
+      licensePhotoUri ? storageApi.uploadDriverDocument(licensePhotoUri, 'license', driverId, accessToken) : Promise.resolve(undefined),
+      vehiclePhotoUri ? storageApi.uploadDriverDocument(vehiclePhotoUri, 'vehicle-registration', driverId, accessToken) : Promise.resolve(undefined),
+    ]);
 
-    try {
-      const [licenseImageUrl, vehicleImageUrl] = await Promise.all([
-        licensePhotoUri ? storageApi.uploadDriverDocument(licensePhotoUri, 'license', driverId) : Promise.resolve(undefined),
-        vehiclePhotoUri ? storageApi.uploadDriverDocument(vehiclePhotoUri, 'vehicle-registration', driverId) : Promise.resolve(undefined),
-      ]);
-
-      await documentApi.submitDriverDocuments({
+    await documentApi.submitDriverDocuments({
+        portraitImageUrl,
         licenseImageUrl,
         vehicleImageUrl,
         vehiclePlateNumber: vehiclePlateNumber.trim() || undefined,
@@ -407,13 +556,40 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
         vehicleBoxWidthCm: parseOptionalNumber(vehicleBoxWidthCm),
         vehicleBoxHeightCm: parseOptionalNumber(vehicleBoxHeightCm),
         vehicleInspectionExpiryDate: vehicleInspectionExpiryDate.trim() || undefined,
-      });
+      }, accessToken);
+  };
 
-      // fleet-service links current_vehicle_id off the back of the event this
-      // just triggered (RabbitMQ), so it may not be visible yet the instant
-      // submitDriverDocuments returns. Poll briefly, same as the driver-profile
-      // wait above, then push it into the store so the Profile screen reflects
-      // the already-attached vehicle without requiring a fresh login.
+  /** Thử tải giấy tờ; lỗi thì hỏi tài xế "Thử lại" hay "Để sau". */
+  const uploadDocumentsWithRetry = async (accessToken: string, driverId?: string): Promise<void> => {
+    for (;;) {
+      try {
+        await uploadRegistrationDocuments(accessToken, driverId);
+        return;
+      } catch (error: unknown) {
+        const detail = error instanceof Error ? error.message : String(error);
+        console.warn('[RegisterScreen] Could not save registration documents:', detail);
+        const retry = await new Promise<boolean>((resolve) => {
+          Alert.alert(
+            'Chưa tải được giấy tờ',
+            `Tài khoản đã được tạo nhưng ảnh chân dung/GPLX/đăng kiểm chưa lưu được.\n\n${detail}`,
+            [
+              { text: 'Để sau', style: 'cancel', onPress: () => resolve(false) },
+              { text: 'Thử lại', onPress: () => resolve(true) },
+            ],
+            { cancelable: false },
+          );
+        });
+        if (!retry) return;
+      }
+    }
+  };
+
+  // fleet-service links current_vehicle_id off the back of the event the
+  // document submission triggered (RabbitMQ), so it may not be visible yet.
+  // Poll briefly, then push it into the store so the Profile screen reflects
+  // the already-attached vehicle without requiring a fresh login.
+  const refreshAttachedVehicle = async (userId: string, accessToken: string) => {
+    try {
       for (let attempt = 0; attempt < 5; attempt++) {
         try {
           const refreshedDriver = await authApi.getDriverProfile(userId, accessToken);
@@ -428,7 +604,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
         if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 1500));
       }
     } catch (error) {
-      console.warn('[RegisterScreen] Could not save registration documents, will need to be resubmitted later:', error);
+      console.warn('[RegisterScreen] Could not load the attached vehicle:', error);
     }
   };
 
@@ -456,23 +632,43 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
         </View>
 
         <View style={styles.form}>
-          {currentStep === 0 && (
+          {currentStep === STEP.account && (
             <>
-              <Field
-                icon="person-outline"
-                label="Họ và tên"
-                placeholder="Nguyễn Văn A"
-                value={fullName}
-                onChangeText={setFullName}
-              />
               <Field
                 icon="call-outline"
                 label="Số điện thoại"
                 placeholder="09xxxxxxxx"
                 value={phoneNumber}
-                onChangeText={setPhoneNumber}
+                onChangeText={handlePhoneChange}
                 keyboardType="phone-pad"
               />
+              {isPhoneVerified ? (
+                <View style={styles.verifiedRow}>
+                  <Ionicons name="checkmark-circle" size={18} color="#059669" />
+                  <Text style={styles.verifiedText}>Đã xác minh số điện thoại</Text>
+                </View>
+              ) : isOtpPending ? (
+                <>
+                  <Field
+                    icon="keypad-outline"
+                    label="Mã xác thực (OTP)"
+                    placeholder="Nhập mã 6 chữ số"
+                    value={otp}
+                    onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))}
+                    keyboardType="numeric"
+                  />
+                  <View style={styles.otpMetaRow}>
+                    <Text style={styles.otpMetaText}>Mã đã gửi tới {otpSentTo}</Text>
+                    <TouchableOpacity onPress={sendRegistrationOtp} disabled={isSubmitting || resendIn > 0}>
+                      <Text style={[styles.resendText, (isSubmitting || resendIn > 0) && styles.resendTextDisabled]}>
+                        {resendIn > 0 ? `Gửi lại mã (${resendIn}s)` : 'Gửi lại mã'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : (
+                <Text style={styles.otpHint}>Chúng tôi sẽ gửi mã xác thực qua SMS để xác minh số điện thoại này.</Text>
+              )}
               <Field
                 icon="mail-outline"
                 label="Email (không bắt buộc)"
@@ -482,17 +678,51 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
                 keyboardType="email-address"
                 autoCapitalize="none"
               />
+              <Field
+                icon="lock-closed-outline"
+                label="Mật khẩu"
+                placeholder="Ít nhất 8 ký tự"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
+              <Field
+                icon="shield-checkmark-outline"
+                label="Xác nhận mật khẩu"
+                placeholder="Nhập lại mật khẩu"
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                secureTextEntry
+              />
             </>
           )}
 
-          {currentStep === 1 && (
+          {currentStep === STEP.license && (
             <>
+              <ScanCard
+                title="Ảnh chân dung *"
+                hint="Chụp ảnh khuôn mặt bằng camera trước, rõ mặt, không đeo kính râm/khẩu trang."
+                doneHint="Đã chụp — chạm để chụp lại"
+                photoUri={portraitUri}
+                isScanning={false}
+                onPress={handleTakePortrait}
+              />
               <ScanCard
                 title="Quét Giấy phép lái xe bằng AI"
                 hint="Chụp hoặc chọn ảnh GPLX có sẵn để tự động điền họ tên, số GPLX và hạng bên dưới."
                 photoUri={licensePhotoUri}
                 isScanning={isScanningLicense}
                 onPress={handleScanLicense}
+              />
+              <Field
+                icon="person-outline"
+                label="Họ và tên (theo GPLX)"
+                placeholder={isScanningLicense ? 'Đang đọc từ GPLX...' : 'Tự điền sau khi chụp GPLX'}
+                value={fullName}
+                onChangeText={setFullName}
+                // Họ tên lấy từ GPLX, không tự nhập. Chỉ mở sửa khi AI đã đọc ảnh
+                // mà không ra tên, để tài xế không bị kẹt.
+                editable={!!licensePhotoUri && !isScanningLicense && !isNameFromLicense}
               />
               <Field
                 icon="card-outline"
@@ -521,7 +751,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
             </>
           )}
 
-          {currentStep === 2 && (
+          {currentStep === STEP.vehicle && (
             <>
               <ScanCard
                 title="Quét Giấy đăng kiểm xe bằng AI"
@@ -541,7 +771,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               <Field
                 icon="cube-outline"
                 label="Loại xe"
-                placeholder="Xe tải, xe máy..."
+                placeholder="Xe tải, xe van..."
                 value={vehicleType}
                 onChangeText={setVehicleType}
               />
@@ -600,32 +830,6 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
             </>
           )}
 
-          {currentStep === 3 && (
-            <>
-              <Field
-                icon="lock-closed-outline"
-                label="Mật khẩu"
-                placeholder="Ít nhất 8 ký tự"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-              />
-              <Field
-                icon="shield-checkmark-outline"
-                label="Xác nhận mật khẩu"
-                placeholder="Nhập lại mật khẩu"
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                secureTextEntry
-              />
-              <View style={styles.notice}>
-                <Ionicons name="information-circle-outline" size={18} color="#0056D2" />
-                <Text style={styles.noticeText}>
-                  Bạn sẽ cần bổ sung ảnh giấy tờ trong bước xác minh hồ sơ nếu chưa chụp ở các bước trước.
-                </Text>
-              </View>
-            </>
-          )}
 
           <View style={styles.footerRow}>
             {currentStep > 0 && (
@@ -641,9 +845,22 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               onPress={handleNext}
               disabled={isSubmitting}>
               {isSubmitting ? (
-                <ActivityIndicator color="#FFFFFF" />
+                submitStatus ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <ActivityIndicator color="#FFFFFF" />
+                    <Text style={styles.submitText}>{submitStatus}</Text>
+                  </View>
+                ) : (
+                  <ActivityIndicator color="#FFFFFF" />
+                )
               ) : (
-                <Text style={styles.submitText}>{isLastStep ? 'TẠO HỒ SƠ TÀI XẾ' : 'TIẾP TỤC'}</Text>
+                <Text style={styles.submitText}>
+                  {isLastStep
+                    ? 'TẠO HỒ SƠ TÀI XẾ'
+                    : currentStep === STEP.account && !isPhoneVerified
+                      ? isOtpPending ? 'XÁC NHẬN MÃ' : 'GỬI MÃ XÁC THỰC'
+                      : 'TIẾP TỤC'}
+                </Text>
               )}
             </TouchableOpacity>
           </View>
@@ -690,6 +907,7 @@ interface FieldProps {
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad';
   secureTextEntry?: boolean;
+  editable?: boolean;
 }
 
 const Field = ({
@@ -701,10 +919,11 @@ const Field = ({
   autoCapitalize = 'words',
   keyboardType = 'default',
   secureTextEntry = false,
+  editable = true,
 }: FieldProps) => (
   <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
-    <View style={styles.inputWrapper}>
+    <View style={[styles.inputWrapper, !editable && { backgroundColor: '#F1F5F9' }]}>
       <Ionicons name={icon} size={19} color="#64748B" style={styles.inputIcon} />
       <TextInput
         style={styles.input}
@@ -715,6 +934,7 @@ const Field = ({
         autoCapitalize={autoCapitalize}
         keyboardType={keyboardType}
         secureTextEntry={secureTextEntry}
+        editable={editable}
       />
     </View>
   </View>
@@ -723,12 +943,14 @@ const Field = ({
 interface ScanCardProps {
   title: string;
   hint: string;
+  /** Dòng phụ sau khi đã có ảnh (mặc định cho thẻ có quét AI). */
+  doneHint?: string;
   photoUri: string | null;
   isScanning: boolean;
   onPress: () => void;
 }
 
-const ScanCard = ({ title, hint, photoUri, isScanning, onPress }: ScanCardProps) => (
+const ScanCard = ({ title, hint, doneHint = 'Đã quét — chạm để chọn ảnh khác', photoUri, isScanning, onPress }: ScanCardProps) => (
   <TouchableOpacity style={styles.scanCard} onPress={onPress} disabled={isScanning} activeOpacity={0.85}>
     {photoUri ? (
       <Image source={{ uri: photoUri }} style={styles.scanThumbnail} />
@@ -740,7 +962,7 @@ const ScanCard = ({ title, hint, photoUri, isScanning, onPress }: ScanCardProps)
     <View style={styles.scanTextGroup}>
       <Text style={styles.scanTitle}>{title}</Text>
       <Text style={styles.scanHint}>
-        {isScanning ? 'Đang đọc thông tin từ ảnh...' : photoUri ? 'Đã quét — chạm để chọn ảnh khác' : hint}
+        {isScanning ? 'Đang đọc thông tin từ ảnh...' : photoUri ? doneHint : hint}
       </Text>
     </View>
     {isScanning ? (
@@ -927,6 +1149,46 @@ const styles = StyleSheet.create({
     color: '#475569',
     fontSize: 12,
     lineHeight: 18,
+  },
+  verifiedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: -6,
+    marginBottom: 14,
+  },
+  verifiedText: {
+    color: '#059669',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  otpMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: -6,
+    marginBottom: 14,
+  },
+  otpHint: {
+    flexShrink: 1,
+    marginTop: -6,
+    marginBottom: 14,
+    color: '#64748B',
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  otpMetaText: {
+    flexShrink: 1,
+    color: '#64748B',
+    fontSize: 12,
+  },
+  resendText: {
+    color: '#0056D2',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  resendTextDisabled: {
+    color: '#94A3B8',
   },
   footerRow: {
     flexDirection: 'row',

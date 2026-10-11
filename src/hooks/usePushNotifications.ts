@@ -29,6 +29,10 @@ function handleIncomingNotification(
   fetchWallet: (userId: string | number, silent?: boolean) => Promise<void>,
 ) {
   void fetchUnreadCount();
+  // Admin vừa duyệt/từ chối hồ sơ: nạp lại trạng thái để màn chờ duyệt tự chuyển.
+  if (data?.subject === 'DRIVER' && data?.verifyStatus) {
+    void useAuthStore.getState().refreshVerifyStatus();
+  }
   if (isDispatchOffer(data)) {
     recoverOffers();
   }
@@ -70,6 +74,9 @@ export function usePushNotifications() {
         // trên cùng. Trước đây đi tới ManifestDetail không kèm gì cả.
         recoverOffers();
         navigation.navigate('HomeTabs', { screen: 'Home' });
+      } else if (data?.kind === 'MISSED_CALL' && data?.orderId) {
+        // Push "Cuộc gọi nhỡ": mở khung chat của đơn để thấy nhật ký và gọi lại.
+        navigation.navigate('Chat', { orderId: data.orderId, orderCode: data.orderCode ?? null });
       } else if (data?.orderId || data?.manifestId) {
         navigation.navigate('ManifestDetail');
       } else {

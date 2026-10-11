@@ -16,6 +16,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { MembershipTierCard, TierBadge } from '../../components/MembershipTierCard';
 import { ratingApi } from '../../api/ratingApi';
 import { DriverTierInfo } from '../../types';
+import { usePhoneVerificationStatus } from '../../hooks/usePhoneVerificationStatus';
 
 export const ProfileScreen = ({ navigation }: any) => {
   const { driver, vehicle, logout, setDriver, setVehicle, ensureValidAccessToken } = useAuthStore();
@@ -41,6 +42,8 @@ export const ProfileScreen = ({ navigation }: any) => {
       }
     })();
   }, [vehicle, driver?.userId]);
+
+  const { phoneVerified } = usePhoneVerificationStatus();
 
   const [tier, setTier] = React.useState<DriverTierInfo | null>(null);
   const [tierLoading, setTierLoading] = React.useState(false);
@@ -90,6 +93,19 @@ export const ProfileScreen = ({ navigation }: any) => {
           </View>
           <Text style={styles.name}>{driver?.fullName || '—'}</Text>
           <Text style={styles.phone}>{driver?.phoneNumber || '—'}</Text>
+          {phoneVerified === true && (
+            <View style={styles.phoneStatusRow}>
+              <Ionicons name="checkmark-circle" size={14} color="#059669" />
+              <Text style={styles.phoneVerifiedText}>Đã xác minh</Text>
+            </View>
+          )}
+          {phoneVerified === false && (
+            <TouchableOpacity style={styles.phoneStatusRow} onPress={() => navigation.navigate('PhoneVerification')}>
+              <Ionicons name="alert-circle" size={14} color="#B45309" />
+              <Text style={styles.phoneUnverifiedText}>Chưa xác minh · </Text>
+              <Text style={styles.phoneVerifyLink}>Xác minh ngay</Text>
+            </TouchableOpacity>
+          )}
 
           <View style={styles.badge}>
             <Text style={styles.badgeText}>BẰNG LÁI: {driver?.licenseNumber || '—'}</Text>
@@ -142,20 +158,29 @@ export const ProfileScreen = ({ navigation }: any) => {
           </View>
         )}
 
-        {/* App Info */}
-        <Text style={styles.sectionTitle}>HỆ THỐNG</Text>
-        <View style={styles.card}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Phiên bản App</Text>
-            <Text style={styles.infoValue}>1.0.0 (Vector Mobile)</Text>
+        {/* Settings */}
+        <Text style={styles.sectionTitle}>ỨNG DỤNG</Text>
+        <TouchableOpacity activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Settings')}>
+          <View style={styles.menuIcon}>
+            <Ionicons name="settings-outline" size={18} color="#2563EB" />
           </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Máy chủ Dispatcher</Text>
-            <Text style={styles.infoValue}>Online (AI VRP 2.0)</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.menuLabel}>Cài đặt</Text>
+            <Text style={styles.menuHint}>Mật khẩu, thông báo, app chỉ đường, quyền truy cập</Text>
           </View>
-        </View>
+          <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        </TouchableOpacity>
 
         {/* Logout Button */}
+        {__DEV__ && (
+          <TouchableOpacity
+            onPress={() => navigation.navigate('OutboxSyncLab')}
+            style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, padding: 14 }}
+          >
+            <Text style={{ color: '#0F172A', fontSize: 14, fontWeight: '700' }}>Developer · Outbox Sync Lab</Text>
+            <Text style={{ color: '#64748B', fontSize: 12, marginTop: 3 }}>Xem queue thật, lỗi và thử đồng bộ lại</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity activeOpacity={0.85} onPress={handleLogout} style={styles.logoutButton}>
           <Ionicons name="log-out-outline" size={20} color="#DC2626" />
           <Text style={styles.logoutButtonText}>KẾT THÚC CA & ĐĂNG XUẤT</Text>
@@ -166,6 +191,27 @@ export const ProfileScreen = ({ navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
+  phoneStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
+  phoneVerifiedText: {
+    color: '#059669',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  phoneUnverifiedText: {
+    color: '#B45309',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  phoneVerifyLink: {
+    color: '#2563EB',
+    fontSize: 12,
+    fontWeight: '800',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -284,19 +330,28 @@ const styles = StyleSheet.create({
     color: '#334155',
     marginTop: 2,
   },
-  infoRow: {
+  menuRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
+    alignItems: 'center',
+    gap: 12,
   },
-  infoLabel: {
-    fontSize: 12,
-    color: '#64748B',
+  menuIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  infoValue: {
-    fontSize: 12,
-    fontWeight: '700',
+  menuLabel: {
+    fontSize: 14,
+    fontWeight: '800',
     color: '#0F172A',
+  },
+  menuHint: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
   },
   logoutButton: {
     flexDirection: 'row',

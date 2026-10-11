@@ -52,11 +52,21 @@ const groupStopsByLocation = (stops: ManifestStop[]): StopGroup[] => {
 };
 
 export const ManifestDetailScreen = ({ route, navigation }: any) => {
-  const { activeManifest, currentStop, recentlyChangedStops } = useTaskStore();
+  const { activeManifest, manifests, currentStop, recentlyChangedStops } = useTaskStore();
   const [expandedGroupKeys, setExpandedGroupKeys] = React.useState<Set<string>>(new Set());
 
-  const stops = activeManifest?.stops
-    ? [...activeManifest.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder)
+  // Mở từ Lịch sử thì route mang manifestId của một chuyến cũ — phải hiện đúng
+  // chuyến đó, không phải chuyến đang chạy (trước đây luôn lấy activeManifest
+  // nên chuyến đã xong hiện "0 điểm dừng"). Không có id thì là chuyến đang chạy.
+  const requestedManifestId: string | undefined = route?.params?.manifestId;
+  const manifest =
+    (requestedManifestId && requestedManifestId !== activeManifest?.id
+      ? manifests.find((item) => item.id === requestedManifestId)
+      : null) || activeManifest;
+  const isActiveManifest = !!manifest && manifest.id === activeManifest?.id;
+
+  const stops = manifest?.stops
+    ? [...manifest.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder)
     : [];
   const stopGroups = groupStopsByLocation(stops);
 
@@ -113,7 +123,7 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
             <Ionicons name="arrow-back" size={22} color="#0F172A" />
           </TouchableOpacity>
           <View>
-            <Text style={styles.title}>{activeManifest?.manifestCode || 'Chi Tiết Chuyến'}</Text>
+            <Text style={styles.title}>{manifest?.manifestCode || 'Chi Tiết Chuyến'}</Text>
             <Text style={styles.subtitle}>
               Lộ trình tuần tự tối ưu bởi AI ({stopGroups.length} điểm dừng)
             </Text>
@@ -139,7 +149,7 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
         keyExtractor={(item) => item.key}
         contentContainerStyle={styles.list}
         renderItem={({ item }) => {
-          const isCurrentGroup = item.stops.some((stop) => stop.id === currentStop?.id);
+          const isCurrentGroup = isActiveManifest && item.stops.some((stop) => stop.id === currentStop?.id);
           const isExpanded = item.stops.length === 1 || isCurrentGroup || expandedGroupKeys.has(item.key);
           return (
             <View style={[styles.stopGroup, isCurrentGroup && styles.stopGroupCurrent]}>
@@ -167,8 +177,8 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
                     <StopCard
                       key={stop.id}
                       stop={stop}
-                      isCurrent={currentStop?.id === stop.id}
-                      changeBadge={recentlyChangedStops[stop.id]}
+                      isCurrent={isActiveManifest && currentStop?.id === stop.id}
+                      changeBadge={isActiveManifest ? recentlyChangedStops[stop.id] : undefined}
                       onPress={() => handleStopPress(stop)}
                       rating={stop.stopType === 'DELIVERY' ? ratingsByOrderId[stop.orderId] : undefined}
                     />

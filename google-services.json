@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "994371494603",
+    "project_id": "vector-59829",
+    "storage_bucket": "vector-59829.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:994371494603:android:4f9bbb3e0c499b31d9b14e",
+        "android_client_info": {
+          "package_name": "com.thebao657.vectordriverapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC8_mo5FUtTV7q1guUTuJHqO1DJ3zsp4IY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

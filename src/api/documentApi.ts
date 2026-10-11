@@ -31,6 +31,13 @@ const guessMimeType = (uri: string): string => {
 };
 
 export interface DriverVehicleDocumentSubmission {
+  /** Chỉ gửi khi nộp lại hồ sơ bị từ chối (sửa thông tin sai). */
+  fullName?: string;
+  nationalId?: string;
+  licenseNumber?: string;
+  licenseClass?: string;
+  /** Ảnh chân dung (selfie) — thành ảnh đại diện của tài xế. */
+  portraitImageUrl?: string;
   licenseImageUrl?: string;
   vehicleImageUrl?: string;
   vehiclePlateNumber?: string;
@@ -79,7 +86,8 @@ export const documentApi = {
    * Finalizes the driver's registration documents once both photos have a
    * permanent storage-service URL. Requires the driver to be logged in.
    */
-  submitDriverDocuments: async (submission: DriverVehicleDocumentSubmission): Promise<void> => {
-    await apiClient.post('/v1/drivers/me/documents', submission);
+  submitDriverDocuments: async (submission: DriverVehicleDocumentSubmission, accessToken?: string): Promise<void> => {
+    await apiClient.post('/v1/drivers/me/documents', submission,
+      accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined);
   },
 };

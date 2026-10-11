@@ -16,12 +16,13 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { storageApi } from '../../api/storageApi';
-import { PhotoUnavailableError, discardPickedPhoto, persistPickedPhoto } from '../../utils/pickedPhoto';
+import { PhotoUnavailableError, persistPickedPhoto } from '../../utils/pickedPhoto';
+import { useOutboxStore } from '../../outbox/outboxStore';
 import { walletApi } from '../../api/walletApi';
 import { ManifestStop, DeliveryCollectionQrDto, DeliveryCollectionStatusDto } from '../../types';
 import { useCountdown, formatCountdown } from '../../hooks/useCountdown';
 import { dispatchSocketService } from '../../services/DispatchSocketService';
+import { SaveQrButton } from '../../components/SaveQrButton';
 
 const QR_POLL_INTERVAL_MS = 4000;
 
@@ -40,14 +41,17 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   // Đơn COD: tài xế thu tiền mặt phí ship trực tiếp từ khách cùng lúc với tiền
   // hàng (= declaredValue; đơn PREPAID thì shop đã trả phí ship trước,
   // stop.shippingFee = 0, và không có tiền hàng phải thu).
-  // Khoản này luôn thu tiền mặt, không đi qua QR chuyển khoản "THU TIỀN HÀNG"
-  // bên dưới vì QR đó nộp thẳng vào tài khoản công ty thay cho doanh nghiệp.
+  // Đơn có tiền hàng: phí ship luôn thu tiền mặt, QR "THU TIỀN HÀNG" bên dưới
+  // chỉ thu tiền hàng (nộp thẳng vào tài khoản công ty thay cho doanh nghiệp).
+  // Đơn COD khai giá 0: không có tiền hàng, nên QR dùng để thu phí ship.
   // Chỉ đơn COD mới thu phí ship từ người nhận; đơn PREPAID (trả ví) thì shop đã trả phí
   // qua ví, dù order-service vẫn gửi kèm shippingFee trong stop.
   const shippingFee = isCod ? Number(stop.shippingFee) || 0 : 0;
   const totalToCollect = codAmount + shippingFee;
-  const needsCollection = isCodEligible && codAmount > 0;
-  const needsShippingFeeCash = isCodEligible && shippingFee > 0;
+  const collectsShippingFeeOnly = isCodEligible && codAmount <= 0 && shippingFee > 0;
+  const needsCollection = isCodEligible && (codAmount > 0 || collectsShippingFeeOnly);
+  // Phí ship bắt buộc tiền mặt chỉ khi đi kèm tiền hàng.
+  const needsShippingFeeCash = isCodEligible && shippingFee > 0 && !collectsShippingFeeOnly;
 
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [recipientNote, setRecipientNote] = useState<string>('');
@@ -97,9 +101,12 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   // xong mới cho tài xế đi tiếp — khớp tinh thần "không cần kiểm tra" của cả 2 nhánh.
   // Việc chờ TIỀN VỀ THẬT trước khi cho hoàn tất nằm ở vòng poll bên dưới, không
   // phải ở đây.
-  const handleChooseQr = async () => {
+  // regenerate: mã đã hết hạn -> xin mã mới ngay tại chỗ, không bắt tài xế rời
+  // màn hình (mất ảnh POD vừa chụp). payment-service sinh mã mới mỗi lần gọi và
+  // giữ nguyên bản ghi PENDING, mã cũ nếu khách lỡ quét vẫn khớp được.
+  const handleChooseQr = async (regenerate = false) => {
     setCollectionMethod('QR');
-    if (qrData || !driver?.id) return;
+    if ((qrData && !regenerate) || !driver?.id) return;
     setIsLoadingQr(true);
     try {
       const data = await walletApi.getDeliveryCollectionQr({
@@ -112,7 +119,8 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       setQrData(data);
     } catch (e: any) {
       Alert.alert('Lỗi', e.message || 'Không tạo được mã QR thu tiền.');
-      setCollectionMethod(null);
+      // Tạo lại thất bại thì vẫn giữ màn QR để tài xế bấm thử lại.
+      if (!regenerate) setCollectionMethod(null);
     } finally {
       setIsLoadingQr(false);
     }
@@ -161,7 +169,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
 
     if (!result.canceled && result.assets && result.assets[0]) {
       // Keep our own copy: the picker's cache file can be purged by Android.
-      setImageUri(await persistPickedPhoto(result.assets[0].uri));
+      setImageUri(await persistPickedPhoto(result.assets[0].uri, true));
     }
   };
 
@@ -175,7 +183,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
 
     if (!result.canceled && result.assets && result.assets[0]) {
       // Keep our own copy: the picker's cache file can be purged by Android.
-      setImageUri(await persistPickedPhoto(result.assets[0].uri));
+      setImageUri(await persistPickedPhoto(result.assets[0].uri, true));
     }
   };
 
@@ -194,31 +202,41 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
     submitInFlight.current = true;
     setIsSubmitting(true);
     try {
-      // 1. Upload evidence image to storage service
-      const uploadedUrl = await storageApi.uploadImage(imageUri, `evidence_${stop.orderCode || stop.id}.jpg`, stop.stopType);
-
-      // 2. Evidence confirms physical handover. The backend maps COMPLETED to
-      // IN_TRANSIT for pickup and DELIVERED for delivery.
-      await updateStopStatus(
-        stop.id,
-        'COMPLETED',
-        {
-          evidenceImageUrl: uploadedUrl,
-          notes: recipientNote || (isPickup
-            ? 'Pickup evidence captured.'
-            : isReturn
-              ? 'Return-to-pickup evidence captured.'
-              : 'Delivery evidence captured.'),
-        },
+      const record = await useOutboxStore.getState().enqueuePod(
+        stop,
+        imageUri,
+        recipientNote || (isPickup
+          ? 'Pickup evidence captured.'
+          : isReturn
+            ? 'Return-to-pickup evidence captured.'
+            : 'Delivery evidence captured.'),
       );
+      await useOutboxStore.getState().sync();
+      const current = useOutboxStore.getState().records.find((item) => item.id === record.id);
+      if (current?.state !== 'SYNCED') {
+        submitInFlight.current = false;
+        const needsReview = current?.state === 'FAILED' || current?.state === 'NEEDS_USER_ACTION';
+        // 409 mà stop vẫn chờ xử lý = máy chủ từ chối có lý do (vd. chưa đủ số
+        // dư để ký quỹ tiền hàng lúc lấy hàng): hiện đúng lý do thay cho câu
+        // "đang chờ đồng bộ"; outbox vẫn tự thử lại sau khi tài xế nạp tiền.
+        const rejected = !needsReview && current?.lastHttpStatus === 409 && !!current?.lastError;
+        Alert.alert(
+          needsReview ? 'Cần kiểm tra trước khi hoàn tất' : rejected ? 'Chưa xác nhận được' : 'Đang chờ đồng bộ',
+          needsReview
+            ? current?.lastError || 'Máy chủ không nhận thao tác. Vui lòng xem lại tuyến và ảnh bằng chứng.'
+            : rejected
+              ? `${current?.lastError} Ảnh đã được lưu, hệ thống sẽ tự gửi lại.`
+              : 'Ảnh và trạng thái đã được lưu trên máy. Hệ thống sẽ thử lại khi có mạng; chỉ xem là hoàn tất sau khi máy chủ xác nhận.',
+          [{ text: 'Về trang chủ', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }] }) }],
+        );
+        return;
+      }
 
-      discardPickedPhoto(imageUri);
-
-      // 3. Việc tất toán tiền hàng/escrow diễn ra tự động ở payment-service khi
+      // Việc tất toán tiền hàng/escrow diễn ra tự động ở payment-service khi
       // order.delivered tới (xem WalletService.settleOrderDelivery) — không cần
       // tài xế tự gọi API nào thêm ở đây, kể cả khi chọn thu tiền mặt.
 
-      Alert.alert('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : 'Đã xác nhận giao hàng thành công!', [
+      Alert.alert('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : isReturn ? 'Đã xác nhận hoàn hàng về điểm lấy!' : 'Đã xác nhận giao hàng thành công!', [
         {
           text: isPickup ? 'Bắt đầu Lộ Trình' : 'Về Trang Chủ',
           onPress: () => {
@@ -298,7 +316,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         )}
 
         {/* Tổng tiền cần thu — đối chiếu nhanh trước khi chọn cách thu tiền hàng bên dưới */}
-        {(needsCollection || needsShippingFeeCash) && (
+        {(needsCollection || needsShippingFeeCash) && !collectsShippingFeeOnly && (
           <View style={styles.totalCollectCard}>
             <Text style={styles.totalCollectLabel}>Tổng tiền cần thu: {VND_FORMATTER.format(totalToCollect)}đ</Text>
             {needsShippingFeeCash && (
@@ -312,7 +330,11 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         {/* Thu tiền hàng — chỉ hiện khi đơn cần thu hộ */}
         {needsCollection && (
           <>
-            <Text style={styles.sectionLabel}>THU TIỀN HÀNG ({VND_FORMATTER.format(codAmount)}đ)</Text>
+            <Text style={styles.sectionLabel}>
+              {collectsShippingFeeOnly
+                ? `THU PHÍ SHIP (${VND_FORMATTER.format(shippingFee)}đ)`
+                : `THU TIỀN HÀNG (${VND_FORMATTER.format(codAmount)}đ)`}
+            </Text>
             <View style={styles.collectionRow}>
               <TouchableOpacity
                 activeOpacity={0.85}
@@ -326,7 +348,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
               </TouchableOpacity>
               <TouchableOpacity
                 activeOpacity={0.85}
-                onPress={handleChooseQr}
+                onPress={() => handleChooseQr()}
                 style={[styles.collectionButton, collectionMethod === 'QR' && styles.collectionButtonActive]}
               >
                 <Ionicons name="qr-code" size={20} color={collectionMethod === 'QR' ? '#FFFFFF' : '#334155'} />
@@ -343,13 +365,54 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
                 ) : qrData ? (
                   <>
                     <Image source={{ uri: qrData.qrImageUrl }} style={styles.qrImage} />
+
+                    {/* Thông tin chuyển khoản để khách đối chiếu với màn xác nhận trong app ngân hàng sau khi quét. */}
+                    <View style={styles.qrInfo}>
+                      {[
+                        ['Số tiền', `${VND_FORMATTER.format(qrData.amount)}đ`],
+                        ['Ngân hàng', qrData.bankName],
+                        ['Chủ tài khoản', qrData.accountHolder],
+                        ['Số tài khoản', qrData.accountNumber],
+                        ['Nội dung CK', qrData.transferContent],
+                        ['Mã đơn', qrData.orderCode],
+                      ]
+                        .filter(([, value]) => !!value)
+                        .map(([label, value], index) => (
+                          <View key={label} style={[styles.qrInfoRow, index > 0 && styles.qrInfoRowDivider]}>
+                            <Text style={styles.qrInfoLabel}>{label}</Text>
+                            <Text
+                              style={[
+                                styles.qrInfoValue,
+                                label === 'Số tiền' && styles.qrInfoValueStrong,
+                                (label === 'Số tài khoản' || label === 'Nội dung CK') && styles.qrInfoValueMono,
+                              ]}
+                              selectable
+                            >
+                              {value}
+                            </Text>
+                          </View>
+                        ))}
+                    </View>
+
+                    <SaveQrButton qrImageUrl={qrData.qrImageUrl} name={stop.orderCode || stop.orderId} />
                     <Text style={styles.qrHint}>Đưa mã này cho khách quét chuyển khoản {VND_FORMATTER.format(qrData.amount)}đ.</Text>
 
                     {qrRemainingMs !== null && (
                       isQrExpired ? (
-                        <Text style={styles.qrExpiredText}>
-                          Mã đã hết hạn. Rời màn hình rồi quay lại để lấy mã mới trước khi khách chuyển khoản.
-                        </Text>
+                        <>
+                          <Text style={styles.qrExpiredText}>
+                            Mã đã hết hạn. Tạo mã mới trước khi khách chuyển khoản.
+                          </Text>
+                          <TouchableOpacity
+                            activeOpacity={0.85}
+                            onPress={() => handleChooseQr(true)}
+                            disabled={isLoadingQr}
+                            style={styles.qrRegenerateButton}
+                          >
+                            <Ionicons name="refresh" size={16} color="#FFFFFF" />
+                            <Text style={styles.qrRegenerateText}>Tạo mã mới</Text>
+                          </TouchableOpacity>
+                        </>
                       ) : (
                         <Text style={styles.qrExpiryText}>
                           Mã hết hạn sau <Text style={styles.qrExpiryTime}>{formatCountdown(qrRemainingMs)}</Text>
@@ -410,7 +473,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
           ) : (
             <>
               <Ionicons name="checkmark-done" size={20} color="#FFFFFF" />
-              <Text style={styles.submitButtonText}>{isPickup ? 'HOÀN TẤT & XÁC NHẬN LẤY HÀNG' : 'HOÀN TẤT & XÁC NHẬN GIAO HÀNG'}</Text>
+              <Text style={styles.submitButtonText}>{isPickup ? 'HOÀN TẤT & XÁC NHẬN LẤY HÀNG' : isReturn ? 'HOÀN TẤT & XÁC NHẬN HOÀN HÀNG' : 'HOÀN TẤT & XÁC NHẬN GIAO HÀNG'}</Text>
             </>
           )}
         </TouchableOpacity>
@@ -420,12 +483,41 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
             Đang chờ khách chuyển khoản xong mới bấm hoàn tất được. Nếu khách trả tiền mặt, hãy chọn lại "Khách trả tiền mặt" ở trên.
           </Text>
         )}
+
+        {/* Khách đã chuyển khoản tiền hàng thì không thể là "không có người nhận". */}
+        {isCodEligible && !isQrPaid && (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => navigation.navigate('FailedDelivery', { stop })}
+            disabled={isSubmitting}
+            style={styles.failedLinkButton}
+          >
+            <Ionicons name="close-circle-outline" size={18} color="#B91C1C" />
+            <Text style={styles.failedLinkText}>Không giao được (không có người nhận...)</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  failedLinkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: '#FFFFFF',
+  },
+  failedLinkText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#B91C1C',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -610,6 +702,42 @@ const styles = StyleSheet.create({
     height: 180,
     resizeMode: 'contain',
   },
+  qrInfo: {
+    alignSelf: 'stretch',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  qrInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  qrInfoRowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  qrInfoLabel: {
+    fontSize: 12,
+    color: '#64748B',
+  },
+  qrInfoValue: {
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#0F172A',
+    textAlign: 'right',
+  },
+  qrInfoValueStrong: {
+    fontSize: 15,
+    color: '#2563EB',
+  },
+  qrInfoValueMono: {
+    fontFamily: 'monospace',
+  },
   qrHint: {
     fontSize: 12,
     color: '#475569',
@@ -630,6 +758,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#DC2626',
     textAlign: 'center',
+  },
+  qrRegenerateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#2563EB',
+  },
+  qrRegenerateText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   qrStatusRowPending: {
     flexDirection: 'row',

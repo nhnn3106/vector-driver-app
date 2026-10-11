@@ -32,8 +32,6 @@ export function WalletScreen() {
   };
 
   const balance = wallet?.balance ?? 0;
-  const depositBalance = wallet?.depositBalance ?? 0;
-  const isDepositInsufficient = depositBalance <= 0;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -63,7 +61,10 @@ export function WalletScreen() {
             <Ionicons name="arrow-up" size={18} color={DriverColors.primary} />
             <Text style={styles.withdrawBtnText}>Rút tiền</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionBtn, styles.depositBtn]}>
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.depositBtn]}
+            onPress={() => navigation.navigate('WalletDeposit')}
+          >
             <Ionicons name="arrow-down" size={18} color="#FFF" />
             <Text style={styles.depositBtnText}>Nạp tiền</Text>
           </TouchableOpacity>
@@ -73,13 +74,6 @@ export function WalletScreen() {
       {/* Services */}
       <Text style={styles.sectionTitle}>Dịch vụ thanh toán</Text>
       <View style={styles.serviceRow}>
-        <TouchableOpacity style={styles.serviceItem} onPress={() => navigation.navigate('Advance')}>
-          <View style={[styles.serviceIconWrap, { backgroundColor: '#FFF5F0' }]}>
-            <Ionicons name="flash" size={24} color="#FF7E40" />
-          </View>
-          <Text style={styles.serviceLabel}>Ứng tiền cước</Text>
-        </TouchableOpacity>
-
         <TouchableOpacity style={styles.serviceItem} onPress={() => navigation.navigate('History')}>
           <View style={[styles.serviceIconWrap, { backgroundColor: '#F0F6FF' }]}>
             <Ionicons name="receipt-outline" size={24} color={DriverColors.primary} />
@@ -87,44 +81,11 @@ export function WalletScreen() {
           <Text style={styles.serviceLabel}>Lịch sử giao dịch</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.serviceItem}>
+        <TouchableOpacity style={styles.serviceItem} onPress={() => navigation.navigate('BankAccounts')}>
           <View style={[styles.serviceIconWrap, { backgroundColor: '#F0FFF4' }]}>
             <Ionicons name="card-outline" size={24} color={DriverColors.success} />
           </View>
           <Text style={styles.serviceLabel}>Ngân hàng</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Collateral / Ký quỹ */}
-      <Text style={styles.sectionTitle}>Ký quỹ nhận đơn</Text>
-      <View style={[styles.codCard, styles.collateralCard, isDepositInsufficient && styles.codCardLocked]}>
-        <View style={styles.codHeader}>
-          <View>
-            <Text style={styles.codLabel}>Số dư ký quỹ</Text>
-            <Text style={[styles.codAmount, isDepositInsufficient && styles.codAmountLocked]}>
-              {depositBalance.toLocaleString('vi-VN')} đ
-            </Text>
-          </View>
-          {isDepositInsufficient && (
-            <View style={styles.lockedBadge}>
-              <Ionicons name="warning" size={14} color="#DC2626" />
-              <Text style={styles.lockedBadgeText}>CHƯA KÝ QUỸ</Text>
-            </View>
-          )}
-        </View>
-
-        {isDepositInsufficient && (
-          <Text style={styles.lockedWarningText}>
-            Chưa ký quỹ. Tài khoản sẽ không được giao đơn mới cho đến khi nạp ký quỹ.
-          </Text>
-        )}
-
-        <TouchableOpacity
-          style={[styles.codBtn, isDepositInsufficient ? styles.codBtnLocked : styles.codBtnNormal]}
-          onPress={() => navigation.navigate('CollateralDeposit')}
-        >
-          <Ionicons name="qr-code-outline" size={20} color="#FFF" />
-          <Text style={styles.codBtnText}>{isDepositInsufficient ? 'Ký quỹ ngay' : 'Xem chi tiết ký quỹ'}</Text>
         </TouchableOpacity>
       </View>
 
@@ -243,79 +204,5 @@ const styles = StyleSheet.create({
     color: DriverColors.body,
     fontWeight: '600',
     textAlign: 'center',
-  },
-  codCard: {
-    backgroundColor: '#FFF',
-    borderRadius: DriverRadii.large,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: DriverColors.border,
-    ...DriverShadow,
-  },
-  collateralCard: {
-    marginBottom: 24,
-  },
-  codCardLocked: {
-    borderColor: '#FECACA',
-    backgroundColor: '#FEF2F2',
-  },
-  codHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 16,
-  },
-  codLabel: {
-    fontSize: 13,
-    color: DriverColors.body,
-    fontWeight: '600',
-  },
-  codAmount: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: DriverColors.heading,
-    marginTop: 2,
-  },
-  codAmountLocked: {
-    color: '#DC2626',
-  },
-  lockedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FEE2E2',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    gap: 4,
-  },
-  lockedBadgeText: {
-    color: '#DC2626',
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
-  lockedWarningText: {
-    fontSize: 11,
-    color: '#EF4444',
-    marginTop: 8,
-    fontWeight: '500',
-  },
-  codBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: DriverRadii.medium,
-    gap: 8,
-  },
-  codBtnNormal: {
-    backgroundColor: DriverColors.heading,
-  },
-  codBtnLocked: {
-    backgroundColor: '#EF4444',
-  },
-  codBtnText: {
-    color: '#FFF',
-    fontSize: 15,
-    fontWeight: 'bold',
   },
 });

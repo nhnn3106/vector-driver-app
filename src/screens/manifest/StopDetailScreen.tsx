@@ -8,13 +8,17 @@ import {
   TouchableOpacity,
   Linking,
   Alert,
-  Platform
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { useTaskStore } from '../../store/useTaskStore';
-import { useWalletStore } from '../../store/useWalletStore';
-import { useAuthStore } from '../../store/useAuthStore';
 import { ManifestStop } from '../../types';
+import { openNavigation } from '../../utils/openNavigation';
+import { summarizePackageNames } from '../../utils/packageNames';
+import { dispatchApi } from '../../api/dispatchApi';
+import { ArrivalExceptionRequest } from '../../types';
+import { ArrivalExceptionModal } from './ArrivalExceptionModal';
+import { startOrderCall } from '../../call/useCallStore';
 
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
@@ -33,14 +37,29 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const location = useTaskStore((state) => state.location);
   const [isLoading, setIsLoading] = useState(false);
 
-  const driver = useAuthStore((state) => state.driver);
-  const wallet = useWalletStore((state) => state.wallet);
-  const fetchWallet = useWalletStore((state) => state.fetchWallet);
-
+  const packageSummary = summarizePackageNames(stop.packageNames);
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
+  const isDelivery = !isPickup && !isReturn;
   const isCompleted = stop.status === 'COMPLETED';
+  const isFailed = stop.status === 'FAILED';
   const hasArrived = stop.status === 'ARRIVED';
+
+  const [isOutsideGeofence, setIsOutsideGeofence] = useState(false);
+  const [activeException, setActiveException] = useState<ArrivalExceptionRequest | null>(null);
+  const [isExceptionModalVisible, setIsExceptionModalVisible] = useState(false);
+  const [isRequestingException, setIsRequestingException] = useState(false);
+
+  useEffect(() => {
+    dispatchApi.getActiveArrivalException(stop.id)
+      .then(req => {
+        setActiveException(req || null);
+        if (req?.status && req.status !== 'REJECTED' && req.status !== 'SUPERSEDED' as any) {
+          setIsOutsideGeofence(true);
+        }
+      })
+      .catch(console.warn);
+  }, [stop.id]);
 
   const declaredValue = Number(stop.declaredValue) || 0;
   const isCod = stop.paymentMethod === 'COD';
@@ -53,20 +72,10 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   const shippingFee = isCod ? Number(stop.shippingFee) || 0 : 0;
   const totalToCollect = codAmount + shippingFee;
 
-  // Escrow trừ ví lúc xác nhận đã lấy hàng — kiểm trước ở đây để không cho tài
-  // xế cầm hàng lên rồi mới biết ví không đủ (lúc đó không "trả lại" được nữa).
-  useEffect(() => {
-    if (isPickup && declaredValue > 0 && driver?.id) {
-      void fetchWallet(driver.id, true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPickup, declaredValue, driver?.id]);
-
-  const insufficientForPickup = isPickup && declaredValue > 0 && (wallet?.balance ?? 0) < declaredValue;
-
-  const handleGoTopUp = () => {
-    navigation.navigate('HomeTabs', { screen: 'Wallet' });
-  };
+  // Không kiểm số dư ví ở đây: ký quỹ tiền hàng đã bị giữ (balance -> holdBalance)
+  // ngay lúc nhận chuyến (order-service holdForAssignment khi đơn ASSIGNED), và
+  // dispatcher đã chặn nhận chuyến nếu không đủ. So balance còn lại với
+  // declaredValue lần nữa sẽ tính trùng và khoá nhầm tài xế ở điểm lấy hàng.
 
   // Khoảng cách tới điểm đến (mét)
   const distanceToStop = React.useMemo(() => {
@@ -91,35 +100,27 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stopRemoved]);
 
-  // Open Google Maps / Apple Maps Navigation
+  // Mở app chỉ đường theo lựa chọn ở màn Cài đặt
   const handleOpenMaps = () => {
-    if (stop.lat && stop.lng) {
-      const scheme = Platform.select({ ios: 'maps:0,0?q=', android: 'geo:0,0?q=' });
-      const latLng = `${stop.lat},${stop.lng}`;
-      const label = encodeURIComponent(stop.address || 'Điểm giao nhận');
-      const url = Platform.select({
-        ios: `${scheme}${label}@${latLng}`,
-        android: `${scheme}${latLng}(${label})`,
-      });
-
-      if (url) {
-        Linking.openURL(url).catch(() => {
-          Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${latLng}`);
-        });
-      }
-    } else if (stop.address) {
-      Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.address)}`);
-    } else {
-      Alert.alert('Thông báo', 'Điểm dừng chưa có tọa độ hợp lệ.');
-    }
+    openNavigation({ lat: stop.lat, lng: stop.lng, address: stop.address });
   };
 
-  const handleCall = () => {
-    if (!stop.customerPhone) {
+  // Chỉ điền sẵn số vào ứng dụng Điện thoại, tài xế tự bấm gọi. Số lưu trong đơn
+  // có thể chứa khoảng trắng/dấu chấm/gạch ngang, làm URI tel: hỏng hoặc bị cắt
+  // nên chỉ giữ lại chữ số và dấu + ở đầu.
+  const handleCall = async () => {
+    const dialNumber = (stop.customerPhone ?? '').trim().replace(/(?!^\+)[^\d]/g, '');
+    if (!dialNumber) {
       Alert.alert('Thông báo', 'Đơn này chưa có số điện thoại liên hệ.');
       return;
     }
-    Linking.openURL(`tel:${stop.customerPhone}`);
+    try {
+      await Linking.openURL(`tel:${dialNumber}`);
+    } catch {
+      // Máy không có ứng dụng gọi điện (máy tính bảng chỉ Wi-Fi...): chép số để tài xế tự dán.
+      await Clipboard.setStringAsync(dialNumber);
+      Alert.alert('Không mở được ứng dụng gọi điện', `Đã sao chép số ${dialNumber}, bạn có thể dán vào ứng dụng gọi điện.`);
+    }
   };
 
   const handleGoToCurrentTarget = () => {
@@ -138,20 +139,13 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
         );
         return;
       }
-      if (!isNearStop) {
-        Alert.alert('Chưa đến điểm dừng', 'Hãy đến trong phạm vi 20m trước khi xác nhận đã đến nơi.');
-        return;
-      }
-      if (insufficientForPickup) {
-        Alert.alert(
-          'Ví không đủ tiền',
-          `Kiện hàng này có giá trị khai báo ${VND_FORMATTER.format(declaredValue)}đ, ví của bạn cần đủ số này để lấy hàng. Vui lòng nạp thêm trước khi tiếp tục.`,
-        );
-        return;
-      }
       await updateStopStatus(stop.id, 'ARRIVED', { notes: 'Driver confirmed arrival at the stop.' });
       navigation.navigate('ProofOfDelivery', { stop: { ...stop, status: 'ARRIVED' } });
+      setIsOutsideGeofence(false);
     } catch (e: any) {
+      if (e.code === 'OUTSIDE_ARRIVAL_GEOFENCE') {
+        setIsOutsideGeofence(true);
+      }
       Alert.alert('Lỗi', e.message || 'Không thể cập nhật trạng thái.');
     } finally {
       setIsLoading(false);
@@ -224,8 +218,9 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
           </TouchableOpacity>
         </View>
 
-        {/* Tổng tiền cần thu — hiện xuyên suốt, kể cả sau khi đã giao xong để đối chiếu */}
-        {!isPickup && !isReturn && totalToCollect > 0 && (
+        {/* Tổng tiền cần thu — hiện xuyên suốt, kể cả sau khi đã giao xong để đối chiếu;
+            giao không thành công thì không thu gì (hàng được hoàn về điểm lấy) */}
+        {!isPickup && !isReturn && !isFailed && totalToCollect > 0 && (
           <View style={styles.codCard}>
             <Ionicons name="cash-outline" size={22} color="#EA580C" />
             <View style={{ flex: 1 }}>
@@ -240,19 +235,16 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
           </View>
         )}
 
-        {/* Cảnh báo escrow không đủ trước khi lấy hàng */}
-        {isPickup && insufficientForPickup && (
-          <View style={styles.warningCard}>
-            <Ionicons name="alert-circle" size={22} color="#B45309" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.warningTitle}>Ví không đủ để lấy hàng</Text>
-              <Text style={styles.warningText}>
-                Kiện hàng trị giá {VND_FORMATTER.format(declaredValue)}đ, ví của bạn hiện có{' '}
-                {VND_FORMATTER.format(wallet?.balance ?? 0)}đ. Nạp thêm trước khi xác nhận đã đến điểm lấy.
-              </Text>
-              <TouchableOpacity onPress={handleGoTopUp} style={styles.warningButton}>
-                <Text style={styles.warningButtonText}>Nạp tiền ngay</Text>
-              </TouchableOpacity>
+        {packageSummary && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>
+              {isPickup ? 'KIỆN CẦN LẤY' : isReturn ? 'KIỆN CẦN HOÀN' : 'KIỆN CẦN GIAO'}
+            </Text>
+            <View style={styles.contactRow}>
+              <View style={styles.avatar}>
+                <Ionicons name="cube" size={20} color="#64748B" />
+              </View>
+              <Text style={[styles.contactName, { flex: 1 }]}>{packageSummary}</Text>
             </View>
           </View>
         )}
@@ -278,6 +270,27 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Ionicons name="call" size={18} color={stop.customerPhone ? '#10B981' : '#94A3B8'} />
             </TouchableOpacity>
           </View>
+          {/* Liên hệ doanh nghiệp đặt đơn trong app (không lộ số/alias riêng của doanh nghiệp). */}
+          {stop.orderId ? (
+            <View style={styles.businessRow}>
+              <Text style={styles.businessLabel}>Doanh nghiệp đặt đơn</Text>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('Chat', { orderId: stop.orderId, orderCode: stop.orderCode ?? null })}
+                style={styles.businessButton}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={16} color="#2563EB" />
+                <Text style={styles.businessButtonText}>Nhắn tin</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => startOrderCall(stop.orderId, stop.orderCode)}
+                style={[styles.businessButton, styles.businessCallButton]}
+                accessibilityLabel="Gọi thoại cho doanh nghiệp"
+              >
+                <Ionicons name="call" size={16} color="#FFFFFF" />
+                <Text style={[styles.businessButtonText, styles.businessCallText]}>Gọi thoại</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </View>
 
         {/* Action Buttons */}
@@ -287,6 +300,11 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Ionicons name="checkmark-circle" size={24} color="#10B981" />
               <Text style={styles.completedBannerText}>Chặng này đã được hoàn thành!</Text>
             </View>
+          ) : isFailed ? (
+            <View style={styles.failedBanner}>
+              <Ionicons name="return-down-back" size={22} color="#B91C1C" />
+              <Text style={styles.failedBannerText}>Giao không thành công — hàng đang được hoàn về điểm lấy.</Text>
+            </View>
           ) : hasArrived ? (
             <TouchableOpacity
               activeOpacity={0.85}
@@ -295,20 +313,58 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             >
               <Ionicons name="camera-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
-                {isPickup ? 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN LẤY HÀNG' : 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN GIAO HÀNG'}
+                {isPickup
+                  ? 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN LẤY HÀNG'
+                  : isReturn
+                    ? 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN HOÀN HÀNG'
+                    : 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN GIAO HÀNG'}
               </Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleConfirmArrival}
-              disabled={!isNearStop || isLoading || insufficientForPickup || isStale}
-              style={[styles.primaryActionButton, (!isNearStop || isLoading || insufficientForPickup || isStale) && styles.actionButtonDisabled]}
+              disabled={isLoading || isStale}
+              style={[styles.primaryActionButton, (isLoading || isStale) && styles.actionButtonDisabled]}
             >
               <Ionicons name="location-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
-                {isPickup ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM LẤY' : 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM GIAO'}
+                {isPickup ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM LẤY' : isReturn ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM HOÀN HÀNG' : 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM GIAO'}
               </Text>
+            </TouchableOpacity>
+          )}
+
+          {isOutsideGeofence && !hasArrived && !isCompleted && !isFailed && (
+            <View style={styles.exceptionContainer}>
+              {activeException?.status === 'PENDING' && (
+                <Text style={styles.exceptionStatusText}>Đang chờ điều phối viên xem xét</Text>
+              )}
+              {activeException?.status === 'APPROVED' && (
+                <Text style={styles.exceptionStatusText}>Đã được chấp thuận. Hãy thử xác nhận Đã đến lại.</Text>
+              )}
+              {activeException?.status === 'REJECTED' && (
+                <Text style={styles.exceptionStatusText}>Từ chối: {activeException.decisionNote || ''}</Text>
+              )}
+              {(activeException?.status as any) === 'SUPERSEDED' && (
+                <Text style={styles.exceptionStatusText}>Yêu cầu không còn hợp lệ.</Text>
+              )}
+              
+              {(!activeException || activeException.status === 'REJECTED' || (activeException.status as any) === 'SUPERSEDED') && (
+                <TouchableOpacity style={styles.exceptionButton} onPress={() => setIsExceptionModalVisible(true)}>
+                  <Text style={styles.exceptionButtonText}>Yêu cầu ngoại lệ vị trí</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
+          {isDelivery && hasArrived && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('FailedDelivery', { stop })}
+              style={styles.failedActionButton}
+            >
+              <Ionicons name="close-circle-outline" size={18} color="#B91C1C" />
+              <Text style={styles.failedActionText}>KHÔNG GIAO ĐƯỢC (KHÔNG CÓ NGƯỜI NHẬN...)</Text>
             </TouchableOpacity>
           )}
 
@@ -318,10 +374,29 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             style={styles.incidentLinkButton}
           >
             <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
-            <Text style={styles.incidentLinkText}>Báo cáo sự cố tại điểm dừng này</Text>
+            <Text style={styles.incidentLinkText}>Báo va chạm / tai nạn</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <ArrivalExceptionModal
+        visible={isExceptionModalVisible}
+        onClose={() => setIsExceptionModalVisible(false)}
+        isLoading={isRequestingException}
+        onSubmit={async (reason, note) => {
+          setIsRequestingException(true);
+          try {
+            const req = await dispatchApi.requestArrivalException(stop.id, reason, note);
+            setActiveException(req);
+            setIsExceptionModalVisible(false);
+            Alert.alert('Thành công', 'Yêu cầu ngoại lệ đã được gửi.');
+          } catch (error: any) {
+            Alert.alert('Lỗi', error.response?.data?.message || error.message || 'Không thể gửi yêu cầu.');
+          } finally {
+            setIsRequestingException(false);
+          }
+        }}
+      />
     </SafeAreaView>
   );
 };
@@ -448,6 +523,43 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: 10,
   },
+  businessRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  businessLabel: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  businessButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2563EB',
+  },
+  businessCallButton: {
+    backgroundColor: '#10B981',
+    borderColor: '#10B981',
+  },
+  businessButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#2563EB',
+  },
+  businessCallText: {
+    color: '#FFFFFF',
+  },
   contactRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -525,6 +637,41 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#065F46',
   },
+  failedActionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#FCA5A5',
+    backgroundColor: '#FFFFFF',
+  },
+  failedActionText: {
+    color: '#B91C1C',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  failedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#FEF2F2',
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  failedBannerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#991B1B',
+  },
   incidentLinkButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -580,16 +727,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#FCD34D',
   },
-  warningCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    backgroundColor: '#FFFBEB',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-  },
   warningTitle: {
     fontSize: 13,
     fontWeight: '800',
@@ -613,5 +750,31 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  exceptionContainer: {
+    marginTop: 16,
+    padding: 12,
+    backgroundColor: '#FEF2F2',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+  },
+  exceptionStatusText: {
+    color: '#991B1B',
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  exceptionButton: {
+    backgroundColor: '#EF4444',
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  exceptionButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

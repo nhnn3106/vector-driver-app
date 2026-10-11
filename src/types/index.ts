@@ -4,6 +4,33 @@ export type DriverVerifyStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type TaskType = 'PICKUP' | 'DELIVERY' | 'RETURN';
 export type TaskStatus = 'ASSIGNED' | 'EN_ROUTE' | 'ARRIVED' | 'FAILED' | 'CANCELLED';
 
+export type ArrivalExceptionStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type ArrivalExceptionReason = 'PIN_LOCATION_INACCURATE' | 'ACCESS_RESTRICTED' | 'LARGE_BUILDING_OR_COMPLEX' | 'SAFE_STOPPING_POINT' | 'GPS_DRIFT' | 'ROAD_ACCESS_BLOCKED' | 'OTHER';
+
+export interface ArrivalExceptionRequest {
+  id: string;
+  manifestId: string;
+  stopId: string;
+  driverId: string;
+  reasonCode: ArrivalExceptionReason | string;
+  reasonNote?: string | null;
+  requestLatitude: number;
+  requestLongitude: number;
+  requestDistanceMeters: number;
+  requestedAt: string;
+  status: ArrivalExceptionStatus;
+  decisionBy?: string | null;
+  decisionAt?: string | null;
+  decisionNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ArrivalExceptionDecision {
+  decision: 'APPROVED' | 'REJECTED';
+  decisionNote?: string;
+}
+
 export interface Task {
   id: string;
   manifestId?: string;
@@ -16,10 +43,9 @@ export interface Task {
   lng?: number;
 }
 export type ManifestStopType = 'PICKUP' | 'DELIVERY' | 'RETURN';
-export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'ARRIVED' | 'COMPLETED' | 'FAILED' | 'CANCELED';
+export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'ARRIVED' | 'SUCCESS' | 'COMPLETED' | 'FAILED' | 'CANCELED';
 export type ManifestStatus = 'DRAFT' | 'OFFERED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELED' | 'REJECTED';
-export type IncidentType = 'BREAKDOWN' | 'ACCIDENT' | 'WEATHER' | 'TRAFFIC_JAM';
-export type IncidentSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+export type IncidentType = 'ACCIDENT';
 
 export interface Driver {
   id: string;
@@ -27,6 +53,7 @@ export interface Driver {
   fullName?: string;
   phoneNumber?: string;
   licenseNumber: string;
+  licenseClass?: string | null;
   currentVehicleId: string | null;
   status: DriverStatus;
 }
@@ -49,12 +76,19 @@ export interface ManifestStop {
   orderId: string;
   orderCode: string | null;
   shipmentUnitIds?: string[] | null;
+  /** Tên kiện hàng doanh nghiệp đặt, mỗi phần tử ứng với một kiện lấy/giao ở điểm này. */
+  packageNames?: string[] | null;
   sequenceOrder: number;
   stopType: ManifestStopType;
   address: string | null;
   lat: number | null;
   lng: number | null;
   status: ManifestStopStatus;
+  evidenceImageUrl?: string | null;
+  /** Lý do giao không thành công khi status = FAILED. */
+  failureReason?: string | null;
+  /** Mốc server ghi nhận tài xế xác nhận đã đến (ARRIVED). */
+  actualArrivalAt?: string | null;
   customerName?: string;
   customerPhone?: string;
   notes?: string;
@@ -154,7 +188,6 @@ export interface IncidentReportRequest {
   manifestId?: string;
   vehicleId?: string;
   incidentType: IncidentType;
-  severity: IncidentSeverity;
   description: string;
   lat?: number;
   lng?: number;
@@ -166,7 +199,6 @@ export interface Wallet {
   userId: number | string;
   balance: number;
   holdBalance: number;
-  depositBalance?: number;
   marginLoanBalance?: number;
   creditLimit?: number;
   currency: string;
@@ -206,20 +238,6 @@ export interface DeliveryCollectionStatusDto {
   amount?: number;
 }
 
-export interface DriverAdvanceT0 {
-  id: number;
-  advanceCode: string;
-  driverId: number | string;
-  manifestId: string;
-  manifestCode?: string;
-  tripEarnings: number;
-  feeRate: number;
-  feeAmount: number;
-  netDisbursed: number;
-  status: string;
-  disbursedAt?: string;
-}
-
 export interface BankAccount {
   id: number;
   userId: string;
@@ -240,6 +258,8 @@ export interface WithdrawalRequest {
   /** Số tiền trừ khỏi ví, đã bao gồm phí. */
   amount: number;
   feeAmount: number;
+  /** BALANCE = rút tiền thường; COLLATERAL = hoàn ký quỹ. */
+  source?: 'BALANCE' | 'COLLATERAL';
   /** Số thực nhận về ngân hàng. */
   netAmount: number;
   status: WithdrawalStatus;
@@ -285,6 +305,8 @@ export interface DemandCell {
 
 export interface DemandHeatmap {
   generatedAt: string;
+  /** Cạnh ô lưới (độ); lat/lng của mỗi ô là tâm ô. */
+  cellSizeDeg?: number;
   cells: DemandCell[];
 }
 

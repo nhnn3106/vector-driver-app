@@ -11,6 +11,8 @@ import { useTaskStore } from '../../store/useTaskStore';
 import type { DemandCell, DemandHeatmap, DemandLevel } from '../../types';
 
 const REFRESH_INTERVAL_MS = 60_000;
+// Khớp CELL_SIZE_DEG của dispatcher-service, dùng khi backend cũ chưa trả cellSizeDeg.
+const DEFAULT_CELL_SIZE_DEG = 0.01;
 
 const LEVEL_META: Record<DemandLevel, { label: string; color: string; hint: string }> = {
   HIGH: { label: 'Cao', color: '#EF4444', hint: 'Nhiều đơn, ít tài xế — nên di chuyển tới khu vực này.' },
@@ -81,6 +83,7 @@ export const DemandScreen = () => {
         <DemandHeatmapMap
           location={location}
           cells={cells}
+          cellSizeDeg={heatmap?.cellSizeDeg ?? DEFAULT_CELL_SIZE_DEG}
           recenterKey={recenterKey}
           onSelectCell={setSelected}
         />
@@ -199,7 +202,7 @@ const styles = StyleSheet.create({
     ...DriverShadow,
   },
   legendItem: { flexDirection: 'row', alignItems: 'center', marginRight: 12 },
-  legendDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
+  legendDot: { width: 12, height: 12, borderRadius: 3, marginRight: 6 },
   legendText: { fontSize: 12, fontWeight: '700', color: DriverColors.body },
   sheet: {
     position: 'absolute',

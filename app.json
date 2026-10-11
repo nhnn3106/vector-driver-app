@@ -11,7 +11,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -25,7 +25,8 @@
         "android.permission.FOREGROUND_SERVICE_LOCATION",
         "android.permission.RECORD_AUDIO"
       ],
-      "package": "com.thebao657.vectordriverapp"
+      "package": "com.thebao657.vectordriverapp",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -53,6 +54,27 @@
         {
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#0056D2"
+        }
+      ],
+      "@react-native-firebase/app",
+      "@react-native-firebase/auth",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Cho phép ứng dụng Vector Driver sử dụng thư viện ảnh của bạn để tải lên bằng chứng giao hàng.",
+          "savePhotosPermission": "Cho phép ứng dụng Vector Driver lưu ảnh mã QR chuyển khoản vào thư viện ảnh của bạn.",
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ],
+      "expo-image",
+      "expo-splash-screen",
+      "expo-web-browser",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "microphonePermission": "Cho phép ứng dụng Vector Driver dùng micro để gọi thoại với doanh nghiệp về đơn hàng."
         }
       ]
     ],

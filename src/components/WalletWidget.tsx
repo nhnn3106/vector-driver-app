@@ -155,7 +155,6 @@ export function WalletWidget() {
         >
           {shown.isCredit ? '+' : '-'}
           {fmtVnd(shown.amount)}
-          {shown.scope === 'DEPOSIT' ? ' ký quỹ' : ''}
         </Animated.Text>
       )}
     </View>
@@ -187,7 +186,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   flashOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: DriverRadii.pill,
   },
   floatingText: {

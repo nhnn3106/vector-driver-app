@@ -52,6 +52,8 @@ interface AuthState {
   driverStatus: DriverStatus;
   /** null = chưa biết (chưa tải xong); PENDING/REJECTED chặn vào HomeTabs, xem AppNavigator. */
   verifyStatus: DriverVerifyStatus | null;
+  /** Lý do admin từ chối KYC (chỉ có khi verifyStatus = REJECTED). */
+  rejectReason: string | null;
   isLoading: boolean;
   /** True once expo-location reports background permission is not granted -
    *  location then only updates while the app is in the foreground. Read by
@@ -66,7 +68,7 @@ interface AuthState {
   setDriver: (driver: Driver | null) => void;
   setVehicle: (vehicle: Vehicle | null) => void;
   setDriverStatus: (status: DriverStatus) => Promise<void>;
-  /** Re-reads the driver's status from fleet-service and adopts it when an incident was opened or closed elsewhere. */
+  /** Re-reads the driver's status from fleet-service and adopts server-driven changes (INCIDENT, BUSY from a trip). */
   refreshDriverStatus: () => Promise<void>;
   setBackgroundLocationDenied: (denied: boolean) => void;
   clearForcedLogoutMessage: () => void;
@@ -97,6 +99,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   vehicle: null,
   driverStatus: 'OFFLINE',
   verifyStatus: null,
+  rejectReason: null,
   isLoading: false,
   backgroundLocationDenied: false,
   forcedLogoutMessage: null,
@@ -164,15 +167,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!driver?.id) return;
     try {
       const fresh = await fleetApi.getDriverById(driver.id);
-      // Only the INCIDENT transition is adopted here: it is opened by the backend
-      // after an accident report and closed by the operator, so the app can't
-      // know about it otherwise. Ordinary AVAILABLE/BUSY/OFFLINE changes stay
-      // driven by the driver's own toggle and the manifest flow.
-      const incidentChanged =
+      // Only server-driven transitions are adopted here: INCIDENT (opened by the
+      // backend after an accident, closed by the operator) and BUSY (set when a
+      // trip is accepted, cleared back to AVAILABLE when it ends). The
+      // driver's own AVAILABLE/OFFLINE toggle stays local so a refresh never
+      // fights an optimistic flip that is still being saved.
+      const current = get().driverStatus;
+      const serverDriven = (status?: string) => status === 'INCIDENT' || status === 'BUSY';
+      const statusChanged =
         fresh?.status &&
-        fresh.status !== get().driverStatus &&
-        (fresh.status === 'INCIDENT' || get().driverStatus === 'INCIDENT');
-      if (incidentChanged) {
+        fresh.status !== current &&
+        (serverDriven(fresh.status) || serverDriven(current));
+      if (statusChanged) {
         set({ driver: fresh, driverStatus: fresh.status });
         await AsyncStorage.setItem('driver_profile', JSON.stringify(fresh));
       }
@@ -253,11 +259,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return refreshedSession.accessToken;
       } catch (error) {
         console.warn('Không thể làm mới phiên đăng nhập tài xế:', error);
-        // 401 ở đây nghĩa là refresh token không còn hợp lệ nữa - hoặc đã hết
-        // hạn, hoặc bị thu hồi vì tài khoản vừa đăng nhập ở thiết bị khác
-        // (xem revokeAllSessions bên iam-service). Phân biệt với lỗi mạng để
-        // không báo nhầm nguyên nhân khi chỉ là mất kết nối tạm thời.
-        const sessionRevoked = axios.isAxiosError(error) && error.response?.status === 401;
+        // Chỉ đăng xuất khi IAM thực sự từ chối refresh token (401/403: hết hạn,
+        // hoặc bị thu hồi vì đăng nhập ở thiết bị khác - xem revokeAllSessions
+        // bên iam-service). Lỗi mạng/timeout/5xx chỉ là tạm thời: giữ nguyên phiên
+        // để tài xế đang chạy qua vùng sóng yếu không bị văng ra màn đăng nhập
+        // (và outbox POD không bị dừng), lần gọi sau sẽ thử refresh lại.
+        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        if (status !== 401 && status !== 403) {
+          return null;
+        }
+        const sessionRevoked = status === 401;
         await clearPersistedSession();
         set({
           token: null,
@@ -301,7 +312,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const currentUser = await authApi.getCurrentUser(token);
       const verifyStatus = currentUser.driverProfile?.verifyStatus ?? null;
-      set({ verifyStatus });
+      set({ verifyStatus, rejectReason: currentUser.driverProfile?.rejectReason ?? null });
       await AsyncStorage.setItem('driver_verify_status', verifyStatus || '');
       return verifyStatus;
     } catch (e) {
@@ -337,7 +348,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           // Do not expose a soon-to-expire session to sockets while a fresh pair is issued.
           set({ refreshToken, tokenExpiresAt, refreshTokenExpiresAt, verifyStatus });
           const refreshedToken = await get().ensureValidAccessToken(true);
-          if (!refreshedToken) return;
+          if (!refreshedToken) {
+            // IAM từ chối refresh token -> ensureValidAccessToken đã xoá phiên.
+            if (!get().refreshToken) return;
+            // Chỉ là mất mạng lúc mở app: vẫn vào app bằng phiên đã lưu (xem
+            // lịch trình, outbox giữ POD chờ gửi); request sau sẽ refresh lại.
+            set({ token });
+          }
         } else {
           set({ token, refreshToken, tokenExpiresAt, refreshTokenExpiresAt, verifyStatus });
         }

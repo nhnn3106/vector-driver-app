@@ -8,9 +8,10 @@ import { useAuthStore } from '../../store/useAuthStore';
  * (verifyStatus PENDING/REJECTED) — chặn vào HomeTabs, xem AppNavigator.
  * Xuất hiện ngay sau khi đăng ký, và lại mỗi lần mở app trong lúc chưa được duyệt.
  */
-export const VerificationPendingScreen = () => {
+export const VerificationPendingScreen = ({ navigation }: any) => {
   const driver = useAuthStore((state) => state.driver);
   const verifyStatus = useAuthStore((state) => state.verifyStatus);
+  const rejectReason = useAuthStore((state) => state.rejectReason);
   const refreshVerifyStatus = useAuthStore((state) => state.refreshVerifyStatus);
   const logout = useAuthStore((state) => state.logout);
   const [isChecking, setIsChecking] = useState(false);
@@ -24,7 +25,7 @@ export const VerificationPendingScreen = () => {
       if (status === 'PENDING') {
         Alert.alert('Vẫn đang chờ duyệt', 'Hồ sơ của bạn vẫn đang được xác minh. Vui lòng thử lại sau ít phút.');
       } else if (status === 'REJECTED') {
-        Alert.alert('Hồ sơ bị từ chối', 'Vui lòng liên hệ bộ phận hỗ trợ để biết lý do và cách khắc phục.');
+        Alert.alert('Hồ sơ bị từ chối', 'Xem lý do bên dưới và bấm "Nộp lại hồ sơ" để gửi lại.');
       }
       // status === 'APPROVED' cần gì thêm đâu: verifyStatus đổi trong store
       // là AppNavigator tự chuyển sang HomeTabs ngay, không cần điều hướng thủ công.
@@ -53,9 +54,25 @@ export const VerificationPendingScreen = () => {
       <View style={styles.card}>
         <Text style={styles.message}>
           {isRejected
-            ? 'Hồ sơ đăng ký tài xế của bạn đã bị từ chối. Vui lòng liên hệ bộ phận hỗ trợ để biết thêm chi tiết.'
+            ? 'Hồ sơ đăng ký tài xế của bạn đã bị từ chối. Vui lòng sửa theo lý do bên dưới rồi nộp lại hồ sơ.'
             : 'Hồ sơ đăng ký tài xế của bạn đang được đội ngũ Vector xác minh (giấy phép lái xe, CCCD, thông tin xe). Bạn sẽ có thể nhận chuyến ngay khi được duyệt.'}
         </Text>
+        {isRejected && (
+          <>
+            <View style={styles.reasonBox}>
+              <Text style={styles.reasonLabel}>Lý do từ chối</Text>
+              <Text style={styles.reasonText}>{rejectReason || 'Không có lý do cụ thể.'}</Text>
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('ResubmitDocuments')}
+              style={styles.resubmitButton}
+            >
+              <Ionicons name="document-text-outline" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+              <Text style={styles.retryButtonText}>Nộp lại hồ sơ</Text>
+            </TouchableOpacity>
+          </>
+        )}
 
         <TouchableOpacity
           activeOpacity={0.85}
@@ -109,6 +126,34 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 8,
     marginBottom: 16,
+  },
+  reasonBox: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 16,
+  },
+  reasonLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#B91C1C',
+    marginBottom: 4,
+  },
+  reasonText: {
+    fontSize: 14,
+    color: '#7F1D1D',
+    lineHeight: 20,
+  },
+  resubmitButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#DC2626',
+    borderRadius: 14,
+    paddingVertical: 14,
+    marginTop: 12,
   },
   iconCircleRejected: {
     backgroundColor: '#DC2626',

@@ -23,6 +23,8 @@ import { ManifestStop, DeliveryCollectionQrDto, DeliveryCollectionStatusDto } fr
 import { useCountdown, formatCountdown } from '../../hooks/useCountdown';
 import { dispatchSocketService } from '../../services/DispatchSocketService';
 import { SaveQrButton } from '../../components/SaveQrButton';
+import { notify } from '../../lib/notify';
+import { closedStopMessage, closedStopReason } from '../../utils/stopState';
 
 const QR_POLL_INTERVAL_MS = 4000;
 
@@ -71,7 +73,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   // vd. task RETURN mới sinh ra) thay vì để họ kẹt lại màn hình đang thao tác
   // trên 1 stop đã bị huỷ/thay thế ở phía server.
   const bailToHome = (message: string) => {
-    Alert.alert('Đơn hàng đã thay đổi', message, [
+    notify('Đơn hàng đã thay đổi', message, [
       {
         text: 'Đã hiểu',
         onPress: () => navigation.reset({ index: 0, routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }] }),
@@ -85,12 +87,16 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   // chối submit bằng 409 — nhưng tài xế vẫn thấy màn hình cũ như bình thường
   // cho tới khi bấm nút. Lắng nghe thẳng sự kiện realtime để phát hiện ngay
   // khi đang đứng ở màn hình, thay vì chỉ phát hiện qua lỗi 409 lúc submit.
+  // Điểm dừng được hoàn tất / báo thất bại từ nơi khác (thiết bị khác, driver-simulator)
+  // cũng thoát luôn — trước đây màn đứng nguyên chờ tài xế bấm một nút đã vô tác dụng.
   useEffect(() => {
+    let closed = false;
     const unsubscribe = dispatchSocketService.onManifestUpdated((manifest) => {
-      if (submitInFlight.current) return;
-      const updatedStop = manifest?.stops?.find((s: ManifestStop) => s.id === stop.id);
-      if (!updatedStop || updatedStop.status === 'CANCELED') {
-        bailToHome('Đơn hàng vừa được cập nhật (có thể đã được yêu cầu hoàn hàng). Vui lòng quay về trang chủ để xem công việc mới nhất.');
+      if (submitInFlight.current || closed) return;
+      const reason = closedStopReason(manifest, stop.id);
+      if (reason) {
+        closed = true;
+        bailToHome(closedStopMessage(reason));
       }
     });
     return unsubscribe;
@@ -220,7 +226,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         // dư để ký quỹ tiền hàng lúc lấy hàng): hiện đúng lý do thay cho câu
         // "đang chờ đồng bộ"; outbox vẫn tự thử lại sau khi tài xế nạp tiền.
         const rejected = !needsReview && current?.lastHttpStatus === 409 && !!current?.lastError;
-        Alert.alert(
+        notify(
           needsReview ? 'Cần kiểm tra trước khi hoàn tất' : rejected ? 'Chưa xác nhận được' : 'Đang chờ đồng bộ',
           needsReview
             ? current?.lastError || 'Máy chủ không nhận thao tác. Vui lòng xem lại tuyến và ảnh bằng chứng.'
@@ -236,7 +242,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       // order.delivered tới (xem WalletService.settleOrderDelivery) — không cần
       // tài xế tự gọi API nào thêm ở đây, kể cả khi chọn thu tiền mặt.
 
-      Alert.alert('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : isReturn ? 'Đã xác nhận hoàn hàng về điểm lấy!' : 'Đã xác nhận giao hàng thành công!', [
+      notify('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : isReturn ? 'Đã xác nhận hoàn hàng về điểm lấy!' : 'Đã xác nhận giao hàng thành công!', [
         {
           text: isPickup ? 'Bắt đầu Lộ Trình' : 'Về Trang Chủ',
           onPress: () => {
@@ -252,7 +258,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
             }
           },
         },
-      ], { cancelable: false });
+      ]);
     } catch (e: any) {
       submitInFlight.current = false;
       // 409 = stop này không còn ở trạng thái chờ xử lý nữa phía server (vd. đã

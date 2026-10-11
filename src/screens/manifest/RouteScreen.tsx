@@ -14,6 +14,7 @@ import { dispatchApi } from '../../api/dispatchApi';
 import { ArrivalExceptionRequest } from '../../types';
 import { ArrivalExceptionModal } from './ArrivalExceptionModal';
 import { startOrderCall } from '../../call/useCallStore';
+import { stopActionLabel, stopHeading, stopVerb } from '../../utils/stopLabels';
 
 export default function RouteScreen({ navigation }: any) {
   const {
@@ -256,7 +257,6 @@ export default function RouteScreen({ navigation }: any) {
   }
 
   const isPickup = currentStop.stopType === 'PICKUP';
-  const isReturn = currentStop.stopType === 'RETURN';
   const hasArrived = currentStop.status === 'ARRIVED';
 
   const handleConfirmArrival = async () => {
@@ -297,7 +297,7 @@ export default function RouteScreen({ navigation }: any) {
         <View style={styles.infoPanel}>
           <View style={styles.badgeRow}>
             <View style={[styles.badge, isPickup ? styles.pickupBadge : styles.deliveryBadge]}>
-              <Text style={styles.badgeText}>{isPickup ? 'ĐANG ĐẾN ĐIỂM LẤY HÀNG' : isReturn ? 'ĐANG ĐẾN ĐIỂM HOÀN HÀNG' : 'ĐANG ĐẾN ĐIỂM GIAO'}</Text>
+              <Text style={styles.badgeText}>{stopHeading(currentStop.stopType)}</Text>
             </View>
             <Text style={styles.sequenceText}>Trạm #{currentStop.sequenceOrder}</Text>
           </View>
@@ -309,7 +309,7 @@ export default function RouteScreen({ navigation }: any) {
           {upcomingStops.length > 0 && (
             <Text style={styles.nextStopText} numberOfLines={1}>
               Tiếp theo: Trạm #{upcomingStops[0].sequenceOrder} (
-              {upcomingStops[0].stopType === 'PICKUP' ? 'lấy' : upcomingStops[0].stopType === 'RETURN' ? 'hoàn' : 'giao'})
+              {stopVerb(upcomingStops[0].stopType)})
               {upcomingStops.length > 1 ? ` · còn ${upcomingStops.length - 1} điểm dừng nữa` : ''}
             </Text>
           )}
@@ -358,9 +358,7 @@ export default function RouteScreen({ navigation }: any) {
             >
               <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
               <Text style={styles.actionButtonText}>
-                {hasArrived
-                  ? (isPickup ? 'Chụp Bằng Chứng Lấy Hàng' : 'Chụp Bằng Chứng Giao Hàng')
-                  : (isPickup ? 'Xác Nhận Đã Đến Điểm Lấy' : 'Xác Nhận Đã Đến Điểm Giao')}
+                {stopActionLabel(currentStop.stopType, hasArrived)}
               </Text>
             </TouchableOpacity>
           )}

@@ -34,6 +34,8 @@ export function useLocationTracking() {
       // location-service thay vì đọc GPS thật của máy.
       if (CONFIG.DISABLE_DEVICE_LOCATION) {
         console.log('[useLocationTracking] Chế độ vị trí giả lập (driver-simulator) đang bật.');
+        // Task GPS nền còn sót từ bản cài trước thì dừng hẳn.
+        void stopBackgroundLocationTracking();
         if (driver?.id) {
           locationSocketService.watchOwnLocation(driver.id, (loc) => {
             useTaskStore.getState().setLocation({ latitude: loc.latitude, longitude: loc.longitude, heading: 0 });

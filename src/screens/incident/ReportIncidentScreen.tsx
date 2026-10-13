@@ -18,6 +18,7 @@ import { useTaskStore } from '../../store/useTaskStore';
 import { incidentApi } from '../../api/incidentApi';
 import { storageApi } from '../../api/storageApi';
 import { refreshForegroundLocation } from '../../services/locationService';
+import { notify } from '../../lib/notify';
 
 export const ReportIncidentScreen = ({ route, navigation }: any) => {
   const { driver, vehicle, refreshDriverStatus } = useAuthStore();
@@ -41,7 +42,7 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
 
   const handleSubmit = async () => {
     if (!description) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập mô tả chi tiết sự cố.');
+      notify('Thiếu thông tin', 'Vui lòng nhập mô tả chi tiết sự cố.');
       return;
     }
 
@@ -89,16 +90,22 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
       // pick that up now so the home screen shows the lock right away.
       await refreshDriverStatus();
 
-      Alert.alert(
+      // notify thay Alert: bản web không hiện Alert nên trước đây gửi xong không có phản hồi nào.
+      notify(
         'Đã gửi báo cáo',
         'Tai nạn đã được ghi nhận. Các đơn bạn đang chở sẽ được điều phối lại cho tài xế khác, điều phối viên sẽ liên hệ hỗ trợ bạn.',
-        [{ text: 'Đã hiểu', onPress: () => navigation.goBack() }]
+        [
+          {
+            text: 'Đã hiểu',
+            onPress: () => navigation.reset({ index: 0, routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }] }),
+          },
+        ]
       );
     } catch (e: any) {
       // Trước đây báo "Thành công" ngay cả khi request lỗi, khiến tài xế
       // tưởng đã báo cáo tai nạn thành công trong khi hệ thống chưa nhận
       // được gì — giữ tài xế ở lại màn hình để họ thử gửi lại.
-      Alert.alert(
+      notify(
         'Gửi báo cáo thất bại',
         'Không thể gửi báo cáo tai nạn lúc này. Vui lòng kiểm tra kết nối mạng và thử lại.'
       );

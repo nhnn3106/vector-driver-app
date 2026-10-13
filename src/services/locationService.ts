@@ -149,6 +149,12 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
     return;
   }
   
+  // Task nền đã đăng ký từ bản cài trước (GPS thật) vẫn có thể còn chạy sau
+  // khi chuyển sang vị trí giả lập: bỏ qua để không đè toạ độ của simulator.
+  if (CONFIG.DISABLE_DEVICE_LOCATION) {
+    return;
+  }
+
   if (data) {
     const { locations } = data as { locations: Location.LocationObject[] };
     const location = locations[0];

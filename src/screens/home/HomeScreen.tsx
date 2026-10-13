@@ -21,6 +21,7 @@ import { WalletWidget } from '../../components/WalletWidget';
 import { NotificationBell } from '../../components/NotificationBell';
 import { DriverColors } from '../../constants/driver-theme';
 import { useOutboxStore } from '../../outbox/outboxStore';
+import { CONFIG } from '../../constants/config';
 
 export const HomeScreen = ({ navigation }: any) => {
   const { driver, vehicle, driverStatus, setDriverStatus, refreshDriverStatus, backgroundLocationDenied } = useAuthStore();
@@ -163,7 +164,17 @@ export const HomeScreen = ({ navigation }: any) => {
           </View>
         )}
 
-        {backgroundLocationDenied && (driverStatus === 'AVAILABLE' || driverStatus === 'BUSY') && (
+        {CONFIG.DISABLE_DEVICE_LOCATION && (
+          <View style={styles.permissionWarning}>
+            <Ionicons name="flask" size={16} color="#B45309" />
+            <Text style={styles.permissionWarningText}>
+              Vị trí giả lập: app không gửi GPS của máy, vị trí lấy từ driver-simulator. Chỉ dùng để test.
+            </Text>
+          </View>
+        )}
+
+        {/* Vị trí giả lập không cần quyền định vị nền của máy. */}
+        {backgroundLocationDenied && !CONFIG.DISABLE_DEVICE_LOCATION && (driverStatus === 'AVAILABLE' || driverStatus === 'BUSY') && (
           <View style={styles.permissionWarning}>
             <Ionicons name="warning" size={16} color="#B45309" />
             <Text style={styles.permissionWarningText}>

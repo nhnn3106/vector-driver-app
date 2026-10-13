@@ -29,5 +29,9 @@ export const CONFIG = {
   // (Fast Refresh tự áp dụng, không cần sửa .env hay khởi động lại Metro).
   // __DEV__ chặn cứng để giá trị true không bao giờ lọt vào bản release cho
   // khách hàng thật dù quên đổi lại trước khi build.
-  DISABLE_DEVICE_LOCATION: __DEV__ && true,
+  // APK test (EAS profile `preview`, là bản release nên __DEV__ = false) bật
+  // bằng EXPO_PUBLIC_SIMULATED_LOCATION=true trong environment `preview` trên
+  // EAS — KHÔNG đặt cho `production`. Biến được nhúng lúc build: đổi phải build lại.
+  DISABLE_DEVICE_LOCATION:
+    (__DEV__ && true) || process.env.EXPO_PUBLIC_SIMULATED_LOCATION?.trim() === 'true',
 } as const;

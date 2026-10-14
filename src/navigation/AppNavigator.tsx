@@ -32,6 +32,8 @@ import { WalletDepositScreen } from '../screens/finance/WalletDepositScreen';
 import { WithdrawScreen } from '../screens/finance/WithdrawScreen';
 import { BankAccountsScreen } from '../screens/finance/BankAccountsScreen';
 import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
+import { NotificationDetailScreen } from '../screens/notifications/NotificationDetailScreen';
+import { PricingScreen } from '../screens/pricing/PricingScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { PhoneVerificationScreen } from '../screens/profile/PhoneVerificationScreen';
 import { ChatScreen } from '../screens/chat/ChatScreen';
@@ -143,6 +145,8 @@ export function AppNavigator() {
           <Stack.Screen name="Withdraw" component={WithdrawScreen} />
           <Stack.Screen name="BankAccounts" component={BankAccountsScreen} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
+          <Stack.Screen name="NotificationDetail" component={NotificationDetailScreen} />
+          <Stack.Screen name="Pricing" component={PricingScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen name="PhoneVerification" component={PhoneVerificationScreen} />
           <Stack.Screen name="Chat" component={ChatScreen} />

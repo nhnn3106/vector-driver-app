@@ -77,8 +77,13 @@ export function usePushNotifications() {
       } else if (data?.kind === 'MISSED_CALL' && data?.orderId) {
         // Push "Cuộc gọi nhỡ": mở khung chat của đơn để thấy nhật ký và gọi lại.
         navigation.navigate('Chat', { orderId: data.orderId, orderCode: data.orderCode ?? null });
+      } else if (data?.kind === 'PRICING_CHANGE' && typeof data?.notificationId === 'string') {
+        // Push đổi bảng giá: nội dung dài, mở thẳng màn chi tiết để đọc hết.
+        navigation.navigate('NotificationDetail', { notificationId: data.notificationId });
       } else if (data?.orderId || data?.manifestId) {
         navigation.navigate('ManifestDetail');
+      } else if (typeof data?.notificationId === 'string') {
+        navigation.navigate('NotificationDetail', { notificationId: data.notificationId });
       } else {
         navigation.navigate('Notifications');
       }

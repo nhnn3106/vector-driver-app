@@ -160,6 +160,16 @@ export const ProfileScreen = ({ navigation }: any) => {
 
         {/* Settings */}
         <Text style={styles.sectionTitle}>ỨNG DỤNG</Text>
+        <TouchableOpacity activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Pricing')}>
+          <View style={styles.menuIcon}>
+            <Ionicons name="pricetags-outline" size={18} color="#2563EB" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.menuLabel}>Bảng giá cước</Text>
+            <Text style={styles.menuHint}>Giá đang áp dụng, thay đổi sắp tới và thu nhập ước tính</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        </TouchableOpacity>
         <TouchableOpacity activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Settings')}>
           <View style={styles.menuIcon}>
             <Ionicons name="settings-outline" size={18} color="#2563EB" />

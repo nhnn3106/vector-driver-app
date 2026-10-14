@@ -25,13 +25,16 @@ export const NotificationsScreen = ({ navigation }: any) => {
   const renderItem = ({ item }: { item: AppNotification }) => (
     <TouchableOpacity
       activeOpacity={0.85}
-      onPress={() => !item.read && markAsRead(item._id)}
+      // Danh sách chỉ có tóm tắt: bấm để đọc toàn văn (màn chi tiết tự đánh dấu đã đọc).
+      onPress={() => navigation.navigate('NotificationDetail', { notificationId: item._id })}
       style={[styles.card, !item.read && styles.cardUnread]}
     >
       {!item.read && <View style={styles.dot} />}
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>{item.title}</Text>
-        <Text style={styles.body}>{item.body}</Text>
+        <Text style={styles.body} numberOfLines={3}>
+          {item.body}
+        </Text>
         <Text style={styles.time}>{formatRelativeTime(item.createdAt)}</Text>
       </View>
     </TouchableOpacity>

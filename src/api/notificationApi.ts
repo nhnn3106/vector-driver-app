@@ -5,6 +5,8 @@ export interface AppNotification {
   userId: string;
   title: string;
   body: string;
+  /** Nội dung đầy đủ nhiều dòng (vd. đổi bảng giá); không có thì dùng body. */
+  detail?: string;
   type: string;
   data?: Record<string, unknown>;
   read: boolean;
@@ -29,6 +31,11 @@ export const notificationApi = {
 
   getNotifications: async (page = 1, limit = 20): Promise<NotificationListResult> => {
     const res = await apiClient.get('/api/v1/notifications', { params: { page, limit } });
+    return res.data?.data || res.data;
+  },
+
+  getNotification: async (id: string): Promise<AppNotification> => {
+    const res = await apiClient.get(`/api/v1/notifications/${id}`);
     return res.data?.data || res.data;
   },
 

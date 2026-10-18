@@ -91,7 +91,6 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   // true khi họ tên do AI đọc từ ảnh GPLX — khi đó khoá không cho sửa tay.
   const [isNameFromLicense, setIsNameFromLicense] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [email, setEmail] = useState('');
   const [nationalId, setNationalId] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
   const [licenseClass, setLicenseClass] = useState('B2');
@@ -477,7 +476,6 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       const auth = await authApi.registerDriver({
         fullName: fullName.trim(),
         phoneNumber: normalizedPhone,
-        email: email.trim() || undefined,
         password,
         nationalId: nationalId.trim(),
         licenseNumber: licenseNumber.trim(),
@@ -669,15 +667,6 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               ) : (
                 <Text style={styles.otpHint}>Chúng tôi sẽ gửi mã xác thực qua SMS để xác minh số điện thoại này.</Text>
               )}
-              <Field
-                icon="mail-outline"
-                label="Email (không bắt buộc)"
-                placeholder="tai-xe@example.com"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
               <Field
                 icon="lock-closed-outline"
                 label="Mật khẩu"

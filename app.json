@@ -1,13 +1,14 @@
 {
   "expo": {
-    "name": "vector-driver-app",
+    "name": "Vector Driver",
     "slug": "vector-driver-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bitcode": false
     },
     "android": {
       "adaptiveIcon": {
@@ -23,9 +24,20 @@
         "android.permission.ACCESS_BACKGROUND_LOCATION",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_LOCATION",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.CAMERA",
+        "android.permission.INTERNET",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.WAKE_LOCK",
+        "android.permission.BLUETOOTH"
       ],
-      "package": "com.thebao657.vectordriverapp",
+      "package": "com.nhann.vectordriverapp",
       "googleServicesFile": "./google-services.json"
     },
     "web": {
@@ -80,8 +92,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "a424ae92-e1ad-474b-874d-c8e19a893d11"
+        "projectId": "bed3eee9-0da0-4550-8a67-45bca7a0b602"
       }
-    }
+    },
+    "owner": "nhann"
   }
 }

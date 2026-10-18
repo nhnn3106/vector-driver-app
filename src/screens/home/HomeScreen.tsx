@@ -127,7 +127,7 @@ export const HomeScreen = ({ navigation }: any) => {
                 onPress={() => navigation.navigate('ReportIncident')}
               >
                 <Ionicons name="warning" size={14} color="#DC2626" />
-                <Text style={styles.incidentButtonText}>Tai nạn</Text>
+                <Text style={styles.incidentButtonText}>Sự cố</Text>
               </TouchableOpacity>
             </View>
           </View>

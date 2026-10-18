@@ -19,12 +19,20 @@ import { incidentApi } from '../../api/incidentApi';
 import { storageApi } from '../../api/storageApi';
 import { refreshForegroundLocation } from '../../services/locationService';
 import { notify } from '../../lib/notify';
+import type { IncidentType } from '../../types';
+
+const INCIDENT_OPTIONS: { type: IncidentType; label: string; icon: keyof typeof Ionicons.glyphMap; hint: string }[] = [
+  { type: 'ACCIDENT', label: 'Va chạm / Tai nạn', icon: 'warning', hint: 'Xe va chạm, có người hoặc hàng hoá bị ảnh hưởng.' },
+  { type: 'BREAKDOWN', label: 'Hỏng xe', icon: 'construct', hint: 'Xe chết máy, thủng lốp, hỏng hóc không chạy tiếp được.' },
+];
 
 export const ReportIncidentScreen = ({ route, navigation }: any) => {
   const { driver, vehicle, refreshDriverStatus } = useAuthStore();
   const { activeManifest } = useTaskStore();
 
+  const [incidentType, setIncidentType] = useState<IncidentType>('ACCIDENT');
   const [description, setDescription] = useState<string>('');
+  const label = incidentType === 'BREAKDOWN' ? 'hỏng xe' : 'tai nạn';
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -79,7 +87,7 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         // fleet-service's own driver_tasks id — the two are never the same
         // record, so sending it here would only ever 404. fleet-service
         // resolves the driver's current task itself when taskId is omitted.
-        incidentType: 'ACCIDENT',
+        incidentType,
         description,
         lat: location?.latitude,
         lng: location?.longitude,
@@ -93,7 +101,7 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
       // notify thay Alert: bản web không hiện Alert nên trước đây gửi xong không có phản hồi nào.
       notify(
         'Đã gửi báo cáo',
-        'Tai nạn đã được ghi nhận. Các đơn bạn đang chở sẽ được điều phối lại cho tài xế khác, điều phối viên sẽ liên hệ hỗ trợ bạn.',
+        `Báo cáo ${label} đã được ghi nhận. Các đơn bạn đang chở sẽ được điều phối lại cho tài xế khác — hãy giữ hàng tại chỗ tới khi tài xế mới tới lấy. Điều phối viên sẽ liên hệ hỗ trợ bạn.`,
         [
           {
             text: 'Đã hiểu',
@@ -107,7 +115,7 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
       // được gì — giữ tài xế ở lại màn hình để họ thử gửi lại.
       notify(
         'Gửi báo cáo thất bại',
-        'Không thể gửi báo cáo tai nạn lúc này. Vui lòng kiểm tra kết nối mạng và thử lại.'
+        `Không thể gửi báo cáo ${label} lúc này. Vui lòng kiểm tra kết nối mạng và thử lại.`
       );
     } finally {
       setIsSubmitting(false);
@@ -120,7 +128,7 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Báo Cáo Va Chạm / Tai Nạn</Text>
+        <Text style={styles.headerTitle}>Báo Cáo Sự Cố</Text>
         <View style={{ width: 22 }} />
       </View>
 
@@ -128,21 +136,44 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         <View style={styles.noticeBox}>
           <Ionicons name="warning" size={22} color="#DC2626" />
           <Text style={styles.noticeText}>
-            Chỉ dùng khi xe gặp va chạm / tai nạn. Sau khi gửi, bạn sẽ tạm ngưng nhận chuyến và các đơn đang chở sẽ được chuyển cho tài xế khác.
+            Chỉ dùng khi xe không chạy tiếp được (va chạm, tai nạn, hỏng xe). Sau khi gửi, bạn sẽ tạm ngưng nhận chuyến và các đơn đang chở sẽ được chuyển cho tài xế khác.
           </Text>
         </View>
 
-        <Text style={styles.label}>1. MÔ TẢ CHI TIẾT *</Text>
+        <Text style={styles.label}>1. LOẠI SỰ CỐ *</Text>
+        <View style={styles.typeRow}>
+          {INCIDENT_OPTIONS.map((option) => {
+            const selected = option.type === incidentType;
+            return (
+              <TouchableOpacity
+                key={option.type}
+                activeOpacity={0.85}
+                onPress={() => setIncidentType(option.type)}
+                style={[styles.typeOption, selected && styles.typeOptionSelected]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+              >
+                <Ionicons name={option.icon} size={20} color={selected ? '#DC2626' : '#64748B'} />
+                <Text style={[styles.typeOptionText, selected && styles.typeOptionTextSelected]}>{option.label}</Text>
+                <Text style={styles.typeOptionHint}>{option.hint}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={styles.label}>2. MÔ TẢ CHI TIẾT *</Text>
         <TextInput
           style={styles.textInput}
-          placeholder="Mô tả vụ việc, người/xe bị ảnh hưởng, tình trạng hàng hoá..."
+          placeholder={incidentType === 'BREAKDOWN'
+            ? 'Mô tả hỏng hóc, vị trí xe đang đỗ, tình trạng hàng hoá...'
+            : 'Mô tả vụ việc, người/xe bị ảnh hưởng, tình trạng hàng hoá...'}
           value={description}
           onChangeText={setDescription}
           multiline
           numberOfLines={4}
         />
 
-        <Text style={styles.label}>2. HÌNH ẢNH HIỆN TRƯỜNG (NẾU CÓ)</Text>
+        <Text style={styles.label}>3. HÌNH ẢNH HIỆN TRƯỜNG (NẾU CÓ)</Text>
         <TouchableOpacity onPress={handlePickPhoto} style={styles.cameraBox}>
           <Ionicons name="camera-outline" size={28} color="#64748B" />
           <Text style={styles.cameraBoxText}>
@@ -201,6 +232,36 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#475569',
     letterSpacing: 0.4,
+  },
+  typeRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  typeOption: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderRadius: 14,
+    padding: 12,
+    gap: 4,
+  },
+  typeOptionSelected: {
+    borderColor: '#DC2626',
+    backgroundColor: '#FEF2F2',
+  },
+  typeOptionText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#334155',
+  },
+  typeOptionTextSelected: {
+    color: '#991B1B',
+  },
+  typeOptionHint: {
+    fontSize: 11,
+    color: '#64748B',
+    lineHeight: 15,
   },
   noticeBox: {
     flexDirection: 'row',

@@ -30,7 +30,7 @@ const getLoginErrorMessage = (error: unknown) => {
   }
 
   if (error.response.status === 401) {
-    return 'Email/số điện thoại hoặc mật khẩu không đúng.';
+    return 'Số điện thoại hoặc mật khẩu không đúng.';
   }
 
   if ([502, 503, 504].includes(error.response.status)) {
@@ -60,7 +60,7 @@ export const LoginScreen = ({ navigation }: any) => {
     }
 
     if (!username.trim() || !password) {
-      Alert.alert('Lỗi', 'Vui lòng nhập số điện thoại hoặc email');
+      Alert.alert('Lỗi', 'Vui lòng nhập số điện thoại và mật khẩu');
       return;
     }
 
@@ -125,7 +125,7 @@ export const LoginScreen = ({ navigation }: any) => {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.inputLabel}>Số điện thoại / Email</Text>
+          <Text style={styles.inputLabel}>Số điện thoại</Text>
           <View style={styles.inputWrapper}>
             <Ionicons name="person-outline" size={20} color="#6B7280" style={styles.inputIcon} />
             <TextInput
@@ -134,6 +134,7 @@ export const LoginScreen = ({ navigation }: any) => {
               value={username}
               onChangeText={setUsername}
               autoCapitalize="none"
+              keyboardType="phone-pad"
             />
           </View>
 

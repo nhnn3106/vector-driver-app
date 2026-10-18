@@ -19,7 +19,6 @@ export interface DriverLoginResponse {
 export interface DriverRegistrationRequest {
   fullName: string;
   phoneNumber: string;
-  email?: string;
   password: string;
   nationalId: string;
   licenseNumber: string;

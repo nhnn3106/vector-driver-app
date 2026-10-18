@@ -45,7 +45,8 @@ export interface Task {
 export type ManifestStopType = 'PICKUP' | 'DELIVERY' | 'RETURN';
 export type ManifestStopStatus = 'PENDING' | 'IN_PROGRESS' | 'ARRIVED' | 'SUCCESS' | 'COMPLETED' | 'FAILED' | 'CANCELED';
 export type ManifestStatus = 'DRAFT' | 'OFFERED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELED' | 'REJECTED';
-export type IncidentType = 'ACCIDENT';
+/** Tai nạn hoặc hỏng xe — cùng luồng: tạm ngưng nhận chuyến, đơn đang chở chuyển cho tài xế khác. */
+export type IncidentType = 'ACCIDENT' | 'BREAKDOWN';
 
 export interface Driver {
   id: string;

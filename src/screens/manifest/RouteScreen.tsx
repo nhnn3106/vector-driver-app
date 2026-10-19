@@ -11,8 +11,6 @@ import { DriverColors } from '../../constants/driver-theme';
 import RouteMap from '../../components/RouteMap';
 import type { UpcomingStopMarker } from '../../components/RouteMap.types';
 import { dispatchApi } from '../../api/dispatchApi';
-import { ArrivalExceptionRequest } from '../../types';
-import { ArrivalExceptionModal } from './ArrivalExceptionModal';
 import { startOrderCall } from '../../call/useCallStore';
 import { stopActionLabel, stopHeading, stopVerb } from '../../utils/stopLabels';
 
@@ -50,21 +48,10 @@ export default function RouteScreen({ navigation }: any) {
   const routeRequestVersion = useRef(0);
 
   const [isOutsideGeofence, setIsOutsideGeofence] = useState(false);
-  const [activeException, setActiveException] = useState<ArrivalExceptionRequest | null>(null);
-  const [isExceptionModalVisible, setIsExceptionModalVisible] = useState(false);
-  const [isRequestingException, setIsRequestingException] = useState(false);
 
+  // Tài xế phải vào đúng bán kính điểm dừng mới xác nhận đã đến (không còn yêu cầu ngoại lệ).
   useEffect(() => {
-    if (currentStop) {
-      dispatchApi.getActiveArrivalException(currentStop.id)
-        .then(req => {
-          setActiveException(req || null);
-          if (req?.status && req.status !== 'REJECTED' && req.status !== 'SUPERSEDED' as any) {
-            setIsOutsideGeofence(true);
-          }
-        })
-        .catch(console.warn);
-    }
+    setIsOutsideGeofence(false);
   }, [currentStop?.id]);
 
   // Route is a native-stack screen while Home is a persistent bottom tab. A
@@ -365,47 +352,12 @@ export default function RouteScreen({ navigation }: any) {
 
           {isOutsideGeofence && !hasArrived && (
             <View style={styles.exceptionContainer}>
-              {activeException?.status === 'PENDING' && (
-                <Text style={styles.exceptionStatusText}>Đang chờ điều phối viên xem xét</Text>
-              )}
-              {activeException?.status === 'APPROVED' && (
-                <Text style={styles.exceptionStatusText}>Đã được chấp thuận. Hãy thử xác nhận Đã đến lại.</Text>
-              )}
-              {activeException?.status === 'REJECTED' && (
-                <Text style={styles.exceptionStatusText}>Từ chối: {activeException.decisionNote || ''}</Text>
-              )}
-              {(activeException?.status as any) === 'SUPERSEDED' && (
-                <Text style={styles.exceptionStatusText}>Yêu cầu không còn hợp lệ.</Text>
-              )}
-              
-              {(!activeException || activeException.status === 'REJECTED' || (activeException.status as any) === 'SUPERSEDED') && (
-                <TouchableOpacity style={styles.exceptionButton} onPress={() => setIsExceptionModalVisible(true)}>
-                  <Text style={styles.exceptionButtonText}>Yêu cầu ngoại lệ vị trí</Text>
-                </TouchableOpacity>
-              )}
+              <Text style={styles.exceptionStatusText}>Bạn đang ở ngoài phạm vi điểm dừng. Hãy tiến lại gần địa chỉ rồi bấm xác nhận đã đến lại.</Text>
             </View>
           )}
         </View>
       </SafeAreaView>
 
-      <ArrivalExceptionModal
-        visible={isExceptionModalVisible}
-        onClose={() => setIsExceptionModalVisible(false)}
-        isLoading={isRequestingException}
-        onSubmit={async (reason, note) => {
-          setIsRequestingException(true);
-          try {
-            const req = await dispatchApi.requestArrivalException(currentStop.id, reason, note);
-            setActiveException(req);
-            setIsExceptionModalVisible(false);
-            Alert.alert('Thành công', 'Yêu cầu ngoại lệ đã được gửi.');
-          } catch (error: any) {
-            Alert.alert('Lỗi', error.response?.data?.message || error.message || 'Không thể gửi yêu cầu.');
-          } finally {
-            setIsRequestingException(false);
-          }
-        }}
-      />
     </View>
   );
 }
@@ -594,16 +546,5 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 8,
     textAlign: 'center',
-  },
-  exceptionButton: {
-    backgroundColor: '#EF4444',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  exceptionButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
   },
 });

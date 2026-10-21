@@ -8,6 +8,14 @@
 #      - Chưa có (vừa thêm/đổi thư viện native, quyền, cấu hình native): tự chạy
 #        eas build preview mới, rồi vẫn phát hành OTA cho bản build đó. Bản APK mới
 #        phải cài lại tay (lấy link trên expo.dev).
+#   Bước 2 chạy cho cả hai bản preview (song song, bản này lỗi không huỷ bản kia):
+#      - preview     → app "Vector Driver", GPS thật, kênh preview.
+#      - preview-sim → app "Vector Driver (Sim)" (package _sim), vị trí từ
+#        driver-simulator, kênh preview-sim.
+#   APP_VARIANT và EXPO_PUBLIC_SIMULATED_LOCATION phải đặt ở env của job, không
+#   chỉ trong eas.json: fingerprint và bundle OTA tính trên máy CI, không đọc
+#   `env` của build profile. Thiếu thì fingerprint bản sim lệch → build lại mỗi
+#   lần merge, và bundle OTA tắt mất vị trí giả lập.
 #
 # Cần secret EXPO_TOKEN (expo.dev → Account settings → Access tokens) trong
 # GitHub → Settings → Secrets and variables → Actions.
@@ -43,8 +51,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: preview
+            app_variant: ''
+            simulated_location: ''
+          - profile: preview-sim
+            app_variant: sim
+            simulated_location: 'true'
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      APP_VARIANT: ${{ matrix.app_variant }}
+      EXPO_PUBLIC_SIMULATED_LOCATION: ${{ matrix.simulated_location }}
     steps:
       - name: Kiểm tra EXPO_TOKEN
         run: |
@@ -65,14 +85,14 @@ jobs:
       - id: deploy
         uses: expo/expo-github-action/continuous-deploy-fingerprint@9.0.0
         with:
-          profile: preview
-          branch: preview
+          profile: ${{ matrix.profile }}
+          branch: ${{ matrix.profile }}
           environment: preview
           platform: android
       - name: Tóm tắt
         run: |
           {
-            echo "### EAS deploy (preview)"
+            echo "### EAS deploy (${{ matrix.profile }})"
             echo "- Fingerprint Android: \`${{ steps.deploy.outputs.android-fingerprint }}\`"
             echo "- Bản build khớp: \`${{ steps.deploy.outputs.android-build-id }}\`"
             if [ "${{ steps.deploy.outputs.android-did-start-new-build }}" = "true" ]; then

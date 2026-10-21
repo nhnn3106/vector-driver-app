@@ -50,6 +50,8 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
       font-size: 16px; border: 2px solid #FFFFFF;
       box-shadow: 0 2px 3px rgba(15,23,42,0.3);
     }
+    /* Điểm dừng hiện tại luôn nằm trên số thứ tự các điểm sau khi trùng toạ độ. */
+    .stop-marker { z-index: 2; }
     .stop-pickup { background: #10B981; }
     .stop-delivery { background: #F97316; }
     .stop-upcoming {
@@ -138,12 +140,18 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
           // driver-simulator "teleport", or a stale route) — fitBounds keeps
           // both endpoints visible instead of only the driver.
           if (state.stop) {
+            // Đáy bản đồ bị thẻ thông tin che, đầu bị nút quay lại — chừa đúng phần đó
+            // để tài xế + điểm dừng nằm gọn trong vùng còn nhìn thấy.
+            var top = 96;
+            var side = 56;
+            var bottom = Math.max((state.bottomInset || 0) + 40, 80);
+            bottom = Math.min(bottom, Math.max(window.innerHeight - top - 120, 80));
             map.fitBounds(
               [
                 [state.driver.lng, state.driver.lat],
                 [state.stop.lng, state.stop.lat],
               ],
-              { padding: 80, maxZoom: 16, duration: 1500 },
+              { padding: { top: top, bottom: bottom, left: side, right: side }, maxZoom: 16, duration: 1500 },
             );
           } else {
             map.easeTo({ center: [state.driver.lng, state.driver.lat], duration: 1500 });
@@ -221,11 +229,13 @@ export default function RouteMap({
   routeCoords,
   isPickup,
   upcomingStops,
+  bottomInset = 0,
 }: RouteMapProps) {
   const webViewRef = useRef<WebView>(null);
   const isMapReady = useRef(false);
   const pendingMessage = useRef<string | null>(null);
   const lastCameraUpdate = useRef<{ lat: number; lng: number; time: number } | null>(null);
+  const lastBottomInset = useRef(bottomInset);
   const [initialCenter] = useState({
     lat: location?.latitude ?? 10.8231,
     lng: location?.longitude ?? 106.6297,
@@ -249,9 +259,12 @@ export default function RouteMap({
       shouldRecenter =
         !last ||
         now - last.time > 2000 ||
-        getDistanceInMeters(location.latitude, location.longitude, last.lat, last.lng) > 20;
+        getDistanceInMeters(location.latitude, location.longitude, last.lat, last.lng) > 20 ||
+        // Thẻ thông tin vừa đo xong / đổi chiều cao → fit lại camera theo vùng nhìn thấy mới.
+        Math.abs(bottomInset - lastBottomInset.current) > 8;
 
       if (shouldRecenter) {
+        lastBottomInset.current = bottomInset;
         lastCameraUpdate.current = { lat: location.latitude, lng: location.longitude, time: now };
       }
     }
@@ -266,6 +279,7 @@ export default function RouteMap({
       isPickup,
       routeCoords: routeCoords.map((coord) => [coord.longitude, coord.latitude]),
       upcoming: upcomingStops ?? [],
+      bottomInset,
     });
   }, [
     location?.latitude,
@@ -275,6 +289,7 @@ export default function RouteMap({
     isPickup,
     routeCoords,
     JSON.stringify(upcomingStops ?? []),
+    bottomInset,
   ]);
 
   const handleMessage = () => {

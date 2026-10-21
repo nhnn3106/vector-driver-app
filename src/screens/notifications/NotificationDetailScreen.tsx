@@ -4,6 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View
 import { Ionicons } from '@expo/vector-icons';
 import { AppNotification, notificationApi } from '../../api/notificationApi';
 import { useNotificationStore } from '../../store/useNotificationStore';
+import { pricingButtonLabel, pricingSectionOf } from '../../utils/pricingNotice';
 
 /**
  * Toàn văn một thông báo. Danh sách / push chỉ có tóm tắt; thông báo dài (vd.
@@ -37,7 +38,7 @@ export const NotificationDetailScreen = ({ navigation, route }: any) => {
     };
   }, [notificationId]);
 
-  const isPricing = notification?.type === 'PRICING_CHANGE' || notification?.data?.kind === 'PRICING_CHANGE';
+  const pricingSection = pricingSectionOf(notification);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -65,10 +66,13 @@ export const NotificationDetailScreen = ({ navigation, route }: any) => {
           <Text style={styles.body} selectable>
             {notification.detail || notification.body}
           </Text>
-          {isPricing && (
-            <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.navigate('Pricing')}>
+          {pricingSection && (
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={() => navigation.navigate('Pricing', { section: pricingSection })}
+            >
               <Ionicons name="pricetags-outline" size={18} color="#FFFFFF" />
-              <Text style={styles.primaryButtonText}>Xem bảng giá cước</Text>
+              <Text style={styles.primaryButtonText}>{pricingButtonLabel(pricingSection)}</Text>
             </TouchableOpacity>
           )}
         </ScrollView>

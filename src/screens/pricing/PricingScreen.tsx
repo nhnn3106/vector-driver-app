@@ -1,9 +1,10 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FeePolicyView, PricingTable, PublicPricing, Tier, pricingApi } from '../../api/pricingApi';
 import { ratingApi } from '../../api/ratingApi';
+import { PricingSection } from '../../utils/pricingNotice';
 
 /*
  * Bảng giá cước cho tài xế: giá đang áp dụng, thay đổi sắp tới (báo trước ít
@@ -63,7 +64,14 @@ function formatValue(field: keyof PricingTable, value: unknown): string {
   }
 }
 
-export const PricingScreen = ({ navigation }: any) => {
+export const PricingScreen = ({ navigation, route }: any) => {
+  // Mở từ thông báo đổi giá: cuộn tới mục đó và tô sáng vài giây.
+  const section: PricingSection | undefined = route?.params?.section;
+  const scrollRef = useRef<ScrollView>(null);
+  const sectionY = useRef<Partial<Record<PricingSection, number>>>({});
+  const scrolledTo = useRef<PricingSection | null>(null);
+  const [highlighted, setHighlighted] = useState<PricingSection | null>(null);
+  const [layoutVersion, setLayoutVersion] = useState(0);
   const [pricing, setPricing] = useState<PublicPricing | null>(null);
   const [feeRate, setFeeRate] = useState<number | null>(null);
   const [tierLabel, setTierLabel] = useState<string | null>(null);
@@ -103,6 +111,28 @@ export const PricingScreen = ({ navigation }: any) => {
 
   const changed = new Set(pricing?.upcoming?.changes.map((change) => change.field) ?? []);
 
+  /** Vị trí từng mục (onLayout). Các mục còn xê dịch tới khi tải xong cả 3 API. */
+  const onSectionLayout = (key: PricingSection, y: number) => {
+    if (sectionY.current[key] === y) return;
+    sectionY.current[key] = y;
+    setLayoutVersion((version) => version + 1);
+  };
+
+  // Tải xong và mục được yêu cầu đã có vị trí: cuộn tới một lần rồi tô sáng.
+  useEffect(() => {
+    const y = section ? sectionY.current[section] : undefined;
+    if (!section || isLoading || y === undefined || scrolledTo.current === section) return;
+    scrolledTo.current = section;
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+    setHighlighted(section);
+  }, [section, isLoading, layoutVersion]);
+
+  useEffect(() => {
+    if (!highlighted) return undefined;
+    const timer = setTimeout(() => setHighlighted(null), 3000);
+    return () => clearTimeout(timer);
+  }, [highlighted]);
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
@@ -114,11 +144,16 @@ export const PricingScreen = ({ navigation }: any) => {
       </View>
 
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={load} />}
       >
         {error && <Text style={styles.error}>{error}</Text>}
 
+        <View
+          onLayout={(event) => onSectionLayout('pricing', event.nativeEvent.layout.y)}
+          style={[styles.section, highlighted === 'pricing' && styles.sectionHighlighted]}
+        >
         {pricing?.upcoming && (
           <View style={styles.upcoming}>
             <Text style={styles.upcomingTitle}>Bảng giá mới áp dụng từ 00:00 ngày {day(pricing.upcoming.effectiveAt)}</Text>
@@ -173,8 +208,13 @@ export const PricingScreen = ({ navigation }: any) => {
           </>
         )}
 
+        </View>
+
         {fees && (
-          <View style={styles.card}>
+          <View
+            onLayout={(event) => onSectionLayout('tiers', event.nativeEvent.layout.y)}
+            style={[styles.card, highlighted === 'tiers' && styles.sectionHighlighted]}
+          >
             <Text style={styles.sectionTitle}>Phí nền tảng theo hạng</Text>
             {fees.upcoming && (
               <Text style={styles.sampleNext}>
@@ -240,6 +280,8 @@ const styles = StyleSheet.create({
   upcomingTitle: { fontSize: 14, fontWeight: '800', color: '#78350F' },
   upcomingText: { fontSize: 13, color: '#78350F' },
   upcomingNote: { fontSize: 11, color: '#92400E' },
+  section: { gap: 12, margin: -4, padding: 2, borderRadius: 18, borderWidth: 2, borderColor: 'transparent' },
+  sectionHighlighted: { borderColor: '#F59E0B', backgroundColor: '#FFFBEB' },
   card: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 16, gap: 10 },
   row: { flexDirection: 'row', gap: 12, paddingVertical: 4 },
   rowChanged: { backgroundColor: '#FFFBEB', borderRadius: 8, paddingHorizontal: 6 },

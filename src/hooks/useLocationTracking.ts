@@ -6,6 +6,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { locationSocketService } from '../services/LocationSocketService';
 import { useTaskStore } from '../store/useTaskStore';
 import {
+  ensureForegroundLocationPermission,
   startLocationTracking as startBackgroundLocationTracking,
   stopLocationTracking as stopBackgroundLocationTracking,
 } from '../services/locationService';
@@ -82,15 +83,14 @@ export function useLocationTracking() {
 
   const startLocationTracking = async () => {
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
+      // Đang theo dõi rồi (AppState về active gọi lại) thì giữ nguyên, không
+      // gỡ rồi tạo lại watcher — mỗi lần tạo lại làm icon định vị chớp tắt.
+      // Effect đổi driver/token/status đã tự gỡ watcher ở cleanup.
+      if (locationSubscription.current) return;
+
+      if (!(await ensureForegroundLocationPermission())) {
         console.warn('Quyền truy cập vị trí bị từ chối.');
         return;
-      }
-
-      // Xoá subscription cũ nếu có
-      if (locationSubscription.current) {
-        locationSubscription.current.remove();
       }
 
       // Bắt đầu lắng nghe vị trí thay đổi

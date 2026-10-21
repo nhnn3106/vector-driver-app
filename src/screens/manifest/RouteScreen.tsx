@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
-import { Alert, StyleSheet, View, Text, Platform, TouchableOpacity } from 'react-native';
+import { Alert, StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -48,6 +48,10 @@ export default function RouteScreen({ navigation }: any) {
   const routeRequestVersion = useRef(0);
 
   const [isOutsideGeofence, setIsOutsideGeofence] = useState(false);
+  // Phần bản đồ bị thẻ thông tin che ở đáy — để camera fit tuyến vào vùng còn nhìn thấy.
+  const [containerHeight, setContainerHeight] = useState(0);
+  const [panelTop, setPanelTop] = useState(0);
+  const mapBottomInset = containerHeight > 0 && panelTop > 0 ? Math.max(containerHeight - panelTop, 0) : 0;
 
   // Tài xế phải vào đúng bán kính điểm dừng mới xác nhận đã đến (không còn yêu cầu ngoại lệ).
   useEffect(() => {
@@ -263,13 +267,14 @@ export default function RouteScreen({ navigation }: any) {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}>
       <RouteMap
         location={location}
         currentStop={currentStop}
         routeCoords={displayRouteCoords}
         isPickup={isPickup}
         upcomingStops={upcomingMarkers}
+        bottomInset={mapBottomInset}
       />
 
       {/* Back Button */}
@@ -281,7 +286,7 @@ export default function RouteScreen({ navigation }: any) {
 
       {/* Info Panel Overlaid on Map */}
       <SafeAreaView style={styles.overlayContainer} pointerEvents="box-none">
-        <View style={styles.infoPanel}>
+        <View style={styles.infoPanel} onLayout={(e) => setPanelTop(e.nativeEvent.layout.y)}>
           <View style={styles.badgeRow}>
             <View style={[styles.badge, isPickup ? styles.pickupBadge : styles.deliveryBadge]}>
               <Text style={styles.badgeText}>{stopHeading(currentStop.stopType)}</Text>
@@ -303,32 +308,38 @@ export default function RouteScreen({ navigation }: any) {
           
           <View style={styles.metricsRow}>
             <View style={styles.metricItem}>
-              <Ionicons name="time-outline" size={16} color="#64748B" />
-              <Text style={styles.metricText}>
+              <Ionicons name="time-outline" size={18} color="#64748B" />
+              <Text style={styles.metricText} numberOfLines={1}>
                 {duration > 0 ? `${Math.ceil(duration)} phút` : '--'}
               </Text>
             </View>
+            <View style={styles.metricDivider} />
             <View style={styles.metricItem}>
-              <Ionicons name="navigate-outline" size={16} color="#64748B" />
-              <Text style={styles.metricText}>
+              <Ionicons name="navigate-outline" size={18} color="#64748B" />
+              <Text style={styles.metricText} numberOfLines={1}>
                 {distance > 0 ? `${distance.toFixed(1)} km` : '--'}
               </Text>
             </View>
+          </View>
+
+          {/* Nhắn tin + gọi tách thành hàng riêng, chia đều bề ngang để không tràn khỏi thẻ. */}
+          <View style={styles.contactRow}>
             <TouchableOpacity
               style={styles.chatButton}
               onPress={() =>
                 navigation.navigate('Chat', { orderId: currentStop.orderId, orderCode: currentStop.orderCode })
               }
             >
-              <Ionicons name="chatbubble-ellipses-outline" size={16} color={DriverColors.primary} />
-              <Text style={styles.chatButtonText}>Nhắn tin</Text>
+              <Ionicons name="chatbubble-ellipses-outline" size={18} color={DriverColors.primary} />
+              <Text style={styles.chatButtonText} numberOfLines={1}>Nhắn tin</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.callButton}
               onPress={() => startOrderCall(currentStop.orderId, currentStop.orderCode)}
               accessibilityLabel="Gọi thoại cho doanh nghiệp"
             >
-              <Ionicons name="call" size={16} color="#FFFFFF" />
+              <Ionicons name="call" size={18} color="#FFFFFF" />
+              <Text style={styles.callButtonText} numberOfLines={1}>Gọi</Text>
             </TouchableOpacity>
           </View>
           
@@ -400,7 +411,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 8,
-    marginBottom: Platform.OS === 'ios' ? 80 : 90,
   },
   badgeRow: {
     flexDirection: 'row',
@@ -434,61 +444,84 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   nextStopText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: '#64748B',
-    marginTop: -6,
-    marginBottom: 10,
+    marginTop: 4,
   },
   addressText: {
     fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
-    marginBottom: 12,
     lineHeight: 22,
   },
   metricsRow: {
     flexDirection: 'row',
-    gap: 16,
+    alignItems: 'center',
+    marginTop: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
   },
   metricItem: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingHorizontal: 8,
+  },
+  metricDivider: {
+    width: 1,
+    alignSelf: 'stretch',
+    backgroundColor: '#E2E8F0',
   },
   metricText: {
-    fontSize: 13,
+    flexShrink: 1,
+    fontSize: 15,
     fontWeight: '700',
     color: '#334155',
   },
+  contactRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
   chatButton: {
-    marginLeft: 'auto',
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
+    minHeight: 44,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: 12,
+    borderWidth: 1.5,
     borderColor: DriverColors.primary,
+    backgroundColor: '#FFFFFF',
   },
   callButton: {
-    marginLeft: 8,
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#10B981',
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: '#10B981',
   },
   chatButtonText: {
-    fontSize: 13,
+    flexShrink: 1,
+    fontSize: 14,
     fontWeight: '700',
     color: DriverColors.primary,
+  },
+  callButtonText: {
+    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   backButtonContainer: {
     position: 'absolute',

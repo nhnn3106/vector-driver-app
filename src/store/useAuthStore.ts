@@ -55,6 +55,10 @@ interface AuthState {
   /** Lý do admin từ chối KYC (chỉ có khi verifyStatus = REJECTED). */
   rejectReason: string | null;
   isLoading: boolean;
+  /** True khi initializeAuth đã đọc xong phiên lưu trong AsyncStorage (có hay
+   *  không có token). Trước đó token luôn null nên App giữ splash, tránh chớp
+   *  màn Đăng nhập rồi mới nhảy vào Trang chủ. */
+  isHydrated: boolean;
   /** True once expo-location reports background permission is not granted -
    *  location then only updates while the app is in the foreground. Read by
    *  HomeScreen to warn the driver instead of silently losing tracking. */
@@ -101,6 +105,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   verifyStatus: null,
   rejectReason: null,
   isLoading: false,
+  isHydrated: false,
   backgroundLocationDenied: false,
   forcedLogoutMessage: null,
 
@@ -368,6 +373,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           driver,
           vehicle,
           driverStatus: driver.status || 'AVAILABLE',
+          // Đã đủ token + hồ sơ cache để vào app; phần dưới chỉ làm mới từ server.
+          isHydrated: true,
         });
 
         try {
@@ -413,7 +420,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (e) {
       console.warn('Error loading auth from storage:', e);
     } finally {
-      set({ isLoading: false });
+      set({ isLoading: false, isHydrated: true });
     }
   },
 }));

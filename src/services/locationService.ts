@@ -17,6 +17,30 @@ type LocationPayload = {
   longitude: number;
 };
 
+/**
+ * Chỉ gọi request* khi chưa có quyền. Trên Android, request* luôn mở
+ * GrantPermissionsActivity của hệ thống (kể cả khi đã cấp, nó tự đóng ngay)
+ * -> app bị pause/resume, AppState nhảy background -> active, và thanh trạng
+ * thái đổi màu icon theo cửa sổ đó. useLocationTracking lại gọi start lần nữa
+ * mỗi khi AppState về active, nên xin quyền vô điều kiện thành vòng lặp làm
+ * thanh trạng thái + icon định vị nhấp nháy liên tục.
+ */
+export async function ensureForegroundLocationPermission(): Promise<boolean> {
+  const current = await Location.getForegroundPermissionsAsync();
+  if (current.status === 'granted') return true;
+  if (!current.canAskAgain) return false;
+  const { status } = await Location.requestForegroundPermissionsAsync();
+  return status === 'granted';
+}
+
+async function ensureBackgroundLocationPermission(): Promise<boolean> {
+  const current = await Location.getBackgroundPermissionsAsync();
+  if (current.status === 'granted') return true;
+  if (!current.canAskAgain) return false;
+  const { status } = await Location.requestBackgroundPermissionsAsync();
+  return status === 'granted';
+}
+
 const getPendingLocationKey = (driverId: string) =>
   `${PENDING_LOCATION_KEY_PREFIX}${driverId}`;
 
@@ -177,18 +201,17 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
 });
 
 export const startLocationTracking = async () => {
-  const { status: foregroundStatus } = await Location.requestForegroundPermissionsAsync();
-  if (foregroundStatus !== 'granted') {
+  if (!(await ensureForegroundLocationPermission())) {
     console.log('Foreground location permission denied');
     return;
   }
 
-  const { status: backgroundStatus } = await Location.requestBackgroundPermissionsAsync();
+  const backgroundGranted = await ensureBackgroundLocationPermission();
   // Surface this in the UI (see HomeScreen) instead of only logging it -
   // silently losing tracking the moment the screen locks is easy to miss
   // until an order is already stuck.
-  useAuthStore.getState().setBackgroundLocationDenied(backgroundStatus !== 'granted');
-  if (backgroundStatus !== 'granted') {
+  useAuthStore.getState().setBackgroundLocationDenied(!backgroundGranted);
+  if (!backgroundGranted) {
     console.log('Background location permission denied');
     return;
   }

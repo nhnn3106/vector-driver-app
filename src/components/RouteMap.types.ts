@@ -25,4 +25,6 @@ export interface RouteMapProps {
   routeCoords: RouteCoordinate[];
   isPickup: boolean;
   upcomingStops?: UpcomingStopMarker[];
+  /** Chiều cao (dp) phần đáy bản đồ bị thẻ thông tin che — camera fit tuyến phía trên phần này. */
+  bottomInset?: number;
 }

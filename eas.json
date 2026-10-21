@@ -19,6 +19,13 @@
       },
       "channel": "preview"
     },
+    "preview-sim": {
+      "extends": "preview",
+      "env": {
+        "EXPO_PUBLIC_SIMULATED_LOCATION": "true"
+      },
+      "channel": "preview-sim"
+    },
     "production": {
       "autoIncrement": true,
       "environment": "production",

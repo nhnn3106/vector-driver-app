@@ -22,6 +22,7 @@
     "preview-sim": {
       "extends": "preview",
       "env": {
+        "APP_VARIANT": "sim",
         "EXPO_PUBLIC_SIMULATED_LOCATION": "true"
       },
       "channel": "preview-sim"

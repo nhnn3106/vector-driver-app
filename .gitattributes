@@ -1,0 +1,10 @@
+# Các file văn bản mà fingerprint của expo-updates (runtimeVersion) băm thô:
+# giữ LF trên mọi máy để Windows và CI (Linux) ra cùng một fingerprint,
+# nếu không CI sẽ tưởng phần native đã đổi và chạy build APK mới mỗi lần merge.
+.gitignore text eol=lf
+.gitattributes text eol=lf
+app.json text eol=lf
+eas.json text eol=lf
+google-services.json text eol=lf
+package.json text eol=lf
+package-lock.json text eol=lf

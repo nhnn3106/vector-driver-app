@@ -26,6 +26,25 @@
     },
     {
       "client_info": {
+        "mobilesdk_app_id": "1:994371494603:android:cc44720aa5c09088d9b14e",
+        "android_client_info": {
+          "package_name": "com.nhann.vectordriverapp_sim"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC8_mo5FUtTV7q1guUTuJHqO1DJ3zsp4IY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:994371494603:android:4f9bbb3e0c499b31d9b14e",
         "android_client_info": {
           "package_name": "com.thebao657.vectordriverapp"

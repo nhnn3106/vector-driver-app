@@ -1,0 +1,103 @@
+# Tự cập nhật app tài xế khi merge lên main.
+#
+# Mỗi lần có commit mới trên main:
+#   1. Kiểm tra kiểu (tsc) và chạy test; lỗi thì dừng, không phát hành gì.
+#   2. Tính fingerprint phần native của app (runtimeVersion = fingerprint).
+#      - Đã có bản build preview cùng fingerprint: chỉ phát hành OTA (eas update)
+#        lên kênh preview, điện thoại tự tải ở lần mở app kế tiếp.
+#      - Chưa có (vừa thêm/đổi thư viện native, quyền, cấu hình native): tự chạy
+#        eas build preview mới, rồi vẫn phát hành OTA cho bản build đó. Bản APK mới
+#        phải cài lại tay (lấy link trên expo.dev).
+#   Bước 2 chạy cho cả hai bản preview (song song, bản này lỗi không huỷ bản kia):
+#      - preview     → app "Vector Driver", GPS thật, kênh preview.
+#      - preview-sim → app "Vector Driver (Sim)" (package _sim), vị trí từ
+#        driver-simulator, kênh preview-sim.
+#   APP_VARIANT và EXPO_PUBLIC_SIMULATED_LOCATION phải đặt ở env của job, không
+#   chỉ trong eas.json: fingerprint và bundle OTA tính trên máy CI, không đọc
+#   `env` của build profile. Thiếu thì fingerprint bản sim lệch → build lại mỗi
+#   lần merge, và bundle OTA tắt mất vị trí giả lập.
+#
+# Cần secret EXPO_TOKEN (expo.dev → Account settings → Access tokens) trong
+# GitHub → Settings → Secrets and variables → Actions.
+name: EAS deploy (preview)
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+# Hai lần merge liền nhau: lần sau chờ lần trước xong, không chạy song song.
+concurrency:
+  group: eas-deploy-preview
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx tsx --test src/utils/*.test.ts src/outbox/*.test.ts
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: preview
+            app_variant: ''
+            simulated_location: ''
+          - profile: preview-sim
+            app_variant: sim
+            simulated_location: 'true'
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      APP_VARIANT: ${{ matrix.app_variant }}
+      EXPO_PUBLIC_SIMULATED_LOCATION: ${{ matrix.simulated_location }}
+    steps:
+      - name: Kiểm tra EXPO_TOKEN
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Chưa có secret EXPO_TOKEN trong GitHub → Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: expo/expo-github-action@9.0.0
+        with:
+          eas-version: 25.0.0
+          token: ${{ secrets.EXPO_TOKEN }}
+      - id: deploy
+        uses: expo/expo-github-action/continuous-deploy-fingerprint@9.0.0
+        with:
+          profile: ${{ matrix.profile }}
+          branch: ${{ matrix.profile }}
+          environment: preview
+          platform: android
+      - name: Tóm tắt
+        run: |
+          {
+            echo "### EAS deploy (${{ matrix.profile }})"
+            echo "- Fingerprint Android: \`${{ steps.deploy.outputs.android-fingerprint }}\`"
+            echo "- Bản build khớp: \`${{ steps.deploy.outputs.android-build-id }}\`"
+            if [ "${{ steps.deploy.outputs.android-did-start-new-build }}" = "true" ]; then
+              echo "- **Phần native đã đổi: đã chạy build APK mới — cần tải và cài lại APK từ expo.dev.**"
+            else
+              echo "- Chỉ phát hành OTA: mở lại app (1–2 lần) để nhận bản mới."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

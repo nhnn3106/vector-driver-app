@@ -15,10 +15,17 @@ import {
 import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { documentApi, DriverLicenseFields, VehicleRegistrationFields } from '../../api/documentApi';
+import {
+  documentApi,
+  DriverLicenseFields,
+  isExpiredDocumentError,
+  NationalIdFields,
+  VehicleRegistrationFields,
+} from '../../api/documentApi';
 import { storageApi } from '../../api/storageApi';
 import { useAuthStore } from '../../store/useAuthStore';
 import { persistPickedPhoto } from '../../utils/pickedPhoto';
+import { documentExpiryProblem } from '../../utils/documentExpiry';
 
 const parseOptionalNumber = (value: string): number | undefined => {
   if (value.trim() === '') return undefined;
@@ -30,8 +37,9 @@ const errorMessage = (error: unknown, fallback: string) =>
   (axios.isAxiosError(error) && error.response?.data?.message) || (error instanceof Error && error.message) || fallback;
 
 /**
- * Tài xế bị từ chối KYC nộp lại hồ sơ: chụp lại chân dung, GPLX, giấy đăng kiểm và
- * sửa thông tin sai. Gửi xong hồ sơ quay về "chờ duyệt" (iam-service tự chuyển).
+ * Tài xế bị từ chối KYC (kể cả bị hệ thống thu hồi vì GPLX / đăng kiểm hết hạn) nộp
+ * lại hồ sơ: chụp lại chân dung, CCCD, GPLX, giấy đăng kiểm và sửa thông tin sai.
+ * Gửi xong hồ sơ quay về "chờ duyệt" (iam-service tự chuyển).
  */
 export const ResubmitDocumentsScreen = ({ navigation }: any) => {
   const driver = useAuthStore((state) => state.driver);
@@ -40,15 +48,18 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
   const refreshVerifyStatus = useAuthStore((state) => state.refreshVerifyStatus);
 
   const [portraitUri, setPortraitUri] = useState<string | null>(null);
+  const [nationalIdFrontUri, setNationalIdFrontUri] = useState<string | null>(null);
+  const [nationalIdBackUri, setNationalIdBackUri] = useState<string | null>(null);
   const [licensePhotoUri, setLicensePhotoUri] = useState<string | null>(null);
   const [vehiclePhotoUri, setVehiclePhotoUri] = useState<string | null>(null);
-  const [scanning, setScanning] = useState<'license' | 'vehicle' | null>(null);
+  const [scanning, setScanning] = useState<'nationalIdFront' | 'license' | 'vehicle' | null>(null);
 
   const [fullName, setFullName] = useState(driver?.fullName ?? '');
   const [isNameFromLicense, setIsNameFromLicense] = useState(false);
   const [nationalId, setNationalId] = useState('');
   const [licenseNumber, setLicenseNumber] = useState(driver?.licenseNumber ?? '');
   const [licenseClass, setLicenseClass] = useState(driver?.licenseClass ?? '');
+  const [licenseExpiryDate, setLicenseExpiryDate] = useState('');
 
   const [plateNumber, setPlateNumber] = useState(vehicle?.plateNumber ?? '');
   const [maxWeightKg, setMaxWeightKg] = useState(vehicle?.maxWeight ? String(vehicle.maxWeight) : '');
@@ -78,7 +89,14 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
     setPortraitUri(await persistPickedPhoto(result.assets[0].uri));
   };
 
-  const pickAndScan = (kind: 'license' | 'vehicle') => {
+  /** nationalIdBack: chỉ lấy ảnh, không quét AI. */
+  const pickAndScan = (kind: 'nationalIdFront' | 'nationalIdBack' | 'license' | 'vehicle') => {
+    const setPhoto = {
+      nationalIdFront: setNationalIdFrontUri,
+      nationalIdBack: setNationalIdBackUri,
+      license: setLicensePhotoUri,
+      vehicle: setVehiclePhotoUri,
+    }[kind];
     const run = async (source: 'camera' | 'library') => {
       const permission = source === 'camera'
         ? await ImagePicker.requestCameraPermissionsAsync()
@@ -94,15 +112,20 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
       if (result.canceled || !result.assets?.[0]) return;
 
       const uri = await persistPickedPhoto(result.assets[0].uri);
-      (kind === 'license' ? setLicensePhotoUri : setVehiclePhotoUri)(uri);
+      setPhoto(uri);
+      if (kind === 'nationalIdBack') return;
       setScanning(kind);
       try {
-        if (kind === 'license') {
+        if (kind === 'nationalIdFront') {
+          const fields = await documentApi.scanDocument<NationalIdFields>('NATIONAL_ID', uri);
+          if (fields.nationalId) setNationalId(fields.nationalId);
+        } else if (kind === 'license') {
           const fields = await documentApi.scanDocument<DriverLicenseFields>('DRIVER_LICENSE', uri);
           if (fields.fullName) setFullName(fields.fullName);
           setIsNameFromLicense(!!fields.fullName || isNameFromLicense);
           if (fields.licenseNumber) setLicenseNumber(fields.licenseNumber);
           if (fields.licenseClass) setLicenseClass(fields.licenseClass);
+          if (fields.expiryDate) setLicenseExpiryDate(fields.expiryDate);
         } else {
           const fields = await documentApi.scanDocument<VehicleRegistrationFields>('VEHICLE_REGISTRATION', uri);
           if (fields.plateNumber) setPlateNumber(fields.plateNumber);
@@ -115,6 +138,12 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
           if (fields.inspectionExpiryDate) setInspectionExpiryDate(fields.inspectionExpiryDate);
         }
       } catch (error) {
+        if (isExpiredDocumentError(error)) {
+          // Giấy đã hết hạn không nộp được: bỏ ảnh, không cho tự nhập thay.
+          setPhoto(null);
+          Alert.alert('Giấy tờ đã hết hạn', errorMessage(error, 'Giấy tờ trong ảnh đã hết hạn.'));
+          return;
+        }
         Alert.alert('Không tự điền được', `${errorMessage(error, 'Không đọc được thông tin từ ảnh.')} Bạn vẫn có thể tự nhập bên dưới.`);
       } finally {
         setScanning(null);
@@ -128,8 +157,8 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
   };
 
   const validate = (): boolean => {
-    if (!portraitUri || !licensePhotoUri || !vehiclePhotoUri) {
-      Alert.alert('Thiếu ảnh', 'Vui lòng chụp đủ ảnh chân dung, GPLX và giấy đăng kiểm.');
+    if (!portraitUri || !nationalIdFrontUri || !nationalIdBackUri || !licensePhotoUri || !vehiclePhotoUri) {
+      Alert.alert('Thiếu ảnh', 'Vui lòng chụp đủ ảnh chân dung, CCCD hai mặt, GPLX và giấy đăng kiểm.');
       return false;
     }
     if (!fullName.trim() || !licenseNumber.trim()) {
@@ -150,6 +179,12 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập tải trọng và đủ kích thước thùng hàng.');
       return false;
     }
+    const expiryProblem = documentExpiryProblem(licenseExpiryDate, 'GPLX', true)
+      ?? documentExpiryProblem(inspectionExpiryDate, 'đăng kiểm', false);
+    if (expiryProblem) {
+      Alert.alert('Hạn giấy tờ', expiryProblem);
+      return false;
+    }
     return true;
   };
 
@@ -157,8 +192,10 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
     if (submitStatus || !validate()) return;
     try {
       setSubmitStatus('Đang tải ảnh lên...');
-      const [portraitImageUrl, licenseImageUrl, vehicleImageUrl] = await Promise.all([
+      const [portraitImageUrl, nationalIdFrontImageUrl, nationalIdBackImageUrl, licenseImageUrl, vehicleImageUrl] = await Promise.all([
         storageApi.uploadDriverDocument(portraitUri!, 'portrait', driver?.id),
+        storageApi.uploadDriverDocument(nationalIdFrontUri!, 'national-id', driver?.id),
+        storageApi.uploadDriverDocument(nationalIdBackUri!, 'national-id', driver?.id),
         storageApi.uploadDriverDocument(licensePhotoUri!, 'license', driver?.id),
         storageApi.uploadDriverDocument(vehiclePhotoUri!, 'vehicle-registration', driver?.id),
       ]);
@@ -170,7 +207,10 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
         licenseNumber: licenseNumber.trim(),
         licenseClass: licenseClass.trim() || undefined,
         portraitImageUrl,
+        nationalIdFrontImageUrl,
+        nationalIdBackImageUrl,
         licenseImageUrl,
+        licenseExpiryDate: licenseExpiryDate.trim(),
         vehicleImageUrl,
         vehiclePlateNumber: plateNumber.trim(),
         vehicleType: vehicleType.trim() || undefined,
@@ -179,7 +219,7 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
         vehicleBoxLengthCm: parseOptionalNumber(boxLengthCm),
         vehicleBoxWidthCm: parseOptionalNumber(boxWidthCm),
         vehicleBoxHeightCm: parseOptionalNumber(boxHeightCm),
-        vehicleInspectionExpiryDate: inspectionExpiryDate.trim() || undefined,
+        vehicleInspectionExpiryDate: inspectionExpiryDate.trim(),
       });
       await refreshVerifyStatus();
       navigation.goBack();
@@ -230,6 +270,22 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
         />
         <Input label="Số GPLX" value={licenseNumber} onChangeText={setLicenseNumber} autoCapitalize="characters" />
         <Input label="Hạng GPLX" value={licenseClass} onChangeText={setLicenseClass} autoCapitalize="characters" />
+        <Input label="Hạn GPLX * (dd/MM/yyyy hoặc Không thời hạn)" value={licenseExpiryDate} onChangeText={setLicenseExpiryDate} />
+
+        <Text style={styles.section}>Căn cước công dân</Text>
+        <PhotoCard
+          title="Ảnh CCCD mặt trước *"
+          hint="AI tự điền số CCCD."
+          uri={nationalIdFrontUri}
+          busy={scanning === 'nationalIdFront'}
+          onPress={() => pickAndScan('nationalIdFront')}
+        />
+        <PhotoCard
+          title="Ảnh CCCD mặt sau *"
+          hint="Chụp rõ chữ, không bị loá."
+          uri={nationalIdBackUri}
+          onPress={() => pickAndScan('nationalIdBack')}
+        />
         <Input
           label="Số CCCD (để trống nếu không đổi)"
           value={nationalId}
@@ -252,7 +308,7 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
           <View style={styles.rowItem}><Input label="Rộng (cm)" value={boxWidthCm} onChangeText={setBoxWidthCm} keyboardType="numeric" /></View>
           <View style={styles.rowItem}><Input label="Cao (cm)" value={boxHeightCm} onChangeText={setBoxHeightCm} keyboardType="numeric" /></View>
         </View>
-        <Input label="Hạn đăng kiểm (dd/MM/yyyy)" value={inspectionExpiryDate} onChangeText={setInspectionExpiryDate} />
+        <Input label="Hạn đăng kiểm * (dd/MM/yyyy)" value={inspectionExpiryDate} onChangeText={setInspectionExpiryDate} />
 
         <TouchableOpacity
           style={[styles.submit, !!submitStatus && styles.submitDisabled]}

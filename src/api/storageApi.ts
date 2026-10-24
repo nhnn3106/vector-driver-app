@@ -116,13 +116,13 @@ export const storageApi = {
   },
 
   /**
-   * Uploads a driver's license or vehicle inspection certificate photo,
+   * Uploads a driver's portrait, CCCD, license or vehicle inspection certificate photo,
    * captured during registration, once the driver has a real access token
    * (storage-service requires auth; registration itself runs before login).
    */
   uploadDriverDocument: async (
     uri: string,
-    documentType: 'portrait' | 'license' | 'vehicle-registration',
+    documentType: 'portrait' | 'national-id' | 'license' | 'vehicle-registration',
     driverId?: string,
     /** Token vừa nhận khi đăng ký — lúc này chưa login() nên AsyncStorage chưa có token. */
     accessToken?: string,

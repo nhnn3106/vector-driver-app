@@ -8,6 +8,8 @@ import { useTaskStore } from '../store/useTaskStore';
 import { useWalletStore } from '../store/useWalletStore';
 import { dispatchSocketService } from '../services/DispatchSocketService';
 import { AddonRoutePreview } from './AddonRoutePreview';
+import { RejectReasonSheet } from './RejectReasonSheet';
+import type { RejectionReasonInput } from '../types/rejectionReason';
 
 export function OrderAlertListener() {
   const { driver, driverStatus, token } = useAuthStore();
@@ -24,6 +26,9 @@ export function OrderAlertListener() {
   } = useTaskStore();
   const [isProcessing, setIsProcessing] = useState(false);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
+  // Gắn với offer đang mở: offer khác hoặc hết giờ thì phần chọn lý do tự đóng.
+  const [reasonSheetFor, setReasonSheetFor] = useState<string | null>(null);
+  const [reasonError, setReasonError] = useState<string | null>(null);
   // Phí nền tảng theo hạng thành viên (order-service TierService.platformFeeRateFor),
   // null = chưa tải được -> dùng mức mặc định của backend.
   const [platformFeeRate, setPlatformFeeRate] = useState<number | null>(null);
@@ -167,17 +172,22 @@ export function OrderAlertListener() {
     }
   };
 
-  const handleRejectManifest = async () => {
-    if (!offeredManifest || !driver?.id) return;
+  // Không có reason => gửi ngay như cũ (UNSPECIFIED), không thêm bước cho tài xế vội.
+  const handleRejectManifest = async (reason?: RejectionReasonInput) => {
+    if (!offeredManifest || !driver?.id || isProcessing) return;
     setIsProcessing(true);
+    setReasonError(null);
     try {
-      await dispatchApi.rejectManifest(offeredManifest.id);
+      await dispatchApi.rejectManifest(offeredManifest.id, reason);
       await fetchDriverManifests(driver.id, true);
       setOfferedManifest(null);
     } catch (error) {
       console.error('Reject manifest error', error);
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setOfferedManifest(null);
+      } else if (reason && axios.isAxiosError(error) && error.response?.status === 400) {
+        // Lý do không hợp lệ: offer chưa bị đóng, giữ hộp thoại để sửa.
+        setReasonError(extractErrorMessage(error, 'Lý do không hợp lệ.'));
       } else {
         Alert.alert('Không thể từ chối đơn', extractErrorMessage(error, 'Đã có lỗi xảy ra, vui lòng thử lại.'));
       }
@@ -220,6 +230,7 @@ export function OrderAlertListener() {
   };
 
   const isAddon = !offeredManifest && !!addonOffer;
+  const showReasonSheet = !!offeredManifest && reasonSheetFor === offeredManifest.id;
   if (!offeredManifest && !addonOffer) return null;
 
   // Socket payloads can outlive a backend deployment. Guard every optional
@@ -331,6 +342,16 @@ export function OrderAlertListener() {
               </ScrollView>
               <Text style={styles.countdown}>Hết hạn sau: {secondsRemaining}s</Text>
             </>
+          ) : showReasonSheet ? (
+            <>
+              <RejectReasonSheet
+                isSubmitting={isProcessing}
+                serverError={reasonError}
+                onSubmit={(reason) => void handleRejectManifest(reason)}
+                onCancel={() => setReasonSheetFor(null)}
+              />
+              <Text style={styles.countdown}>Hết hạn sau: {secondsRemaining}s</Text>
+            </>
           ) : (
             <>
               <Text style={styles.title}>ĐƠN HÀNG MỚI!</Text>
@@ -353,10 +374,11 @@ export function OrderAlertListener() {
             </>
           )}
 
+          {!showReasonSheet && (
           <View style={styles.buttonRow}>
             <TouchableOpacity
               style={[styles.button, styles.btnReject]}
-              onPress={isAddon ? handleRejectAddon : handleRejectManifest}
+              onPress={isAddon ? handleRejectAddon : () => void handleRejectManifest()}
               disabled={isProcessing}
             >
               <Text style={[styles.btnText, styles.rejectText]}>Từ chối</Text>
@@ -369,6 +391,15 @@ export function OrderAlertListener() {
               {isProcessing ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Chấp nhận</Text>}
             </TouchableOpacity>
           </View>
+          )}
+          {!isAddon && !showReasonSheet && (
+            <TouchableOpacity onPress={() => {
+                setReasonError(null);
+                setReasonSheetFor(offeredManifest!.id);
+              }} disabled={isProcessing}>
+              <Text style={styles.reasonLink}>Từ chối kèm lý do</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     </Modal>
@@ -453,5 +484,12 @@ const styles = StyleSheet.create({
   },
   rejectText: {
     color: '#334155',
+  },
+  reasonLink: {
+    fontSize: 15,
+    color: '#0056D2',
+    textAlign: 'center',
+    marginTop: 14,
+    textDecorationLine: 'underline',
   },
 });

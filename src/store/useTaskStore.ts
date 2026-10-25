@@ -1,3 +1,4 @@
+import type { RejectionReasonInput } from '../types/rejectionReason';
 import { create } from 'zustand';
 import { Manifest, ManifestAddonOffer, ManifestStop } from '../types';
 import { manifestApi } from '../api/manifestApi';
@@ -111,7 +112,7 @@ interface TaskState {
     details?: { notes?: string; evidenceImageUrl?: string }
   ) => Promise<void>;
   acceptManifest: (id: string) => Promise<void>;
-  rejectManifest: (id: string) => Promise<void>;
+  rejectManifest: (id: string, reason?: RejectionReasonInput) => Promise<void>;
   loadPendingAddonOffer: (driverId: string) => Promise<void>;
   setAddonOffer: (offer: ManifestAddonOffer | null) => void;
   acceptAddonOffer: (id: string, driverId: string) => Promise<void>;
@@ -268,10 +269,10 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     }
   },
 
-  rejectManifest: async (id: string) => {
+  rejectManifest: async (id: string, reason?: RejectionReasonInput) => {
     set({ isLoading: true, error: null });
     try {
-      await manifestApi.rejectManifest(id);
+      await manifestApi.rejectManifest(id, reason);
       
       // Get the driverId from the first manifest to refetch
       const driverId = get().manifests[0]?.driverId;

@@ -18,7 +18,7 @@ import { chatApi, ChatMessage } from '../../api/chatApi';
 import { CONFIG } from '../../constants/config';
 import { DriverColors } from '../../constants/driver-theme';
 import { useAuthStore } from '../../store/useAuthStore';
-import { isCallBusy, startOrderCall, useCallStore } from '../../call/useCallStore';
+import { isCallBusy, startIncidentCall, startOrderCall, useCallStore } from '../../call/useCallStore';
 
 type ConnectionState = 'connecting' | 'joined' | 'error';
 
@@ -26,10 +26,10 @@ function formatDuration(seconds = 0): string {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-function callLogLabel(call: NonNullable<ChatMessage['call']>, isMine: boolean): string {
+function callLogLabel(call: NonNullable<ChatMessage['call']>, isMine: boolean, peer: string): string {
   if (call.status === 'COMPLETED') return `${isMine ? 'Cuộc gọi đi' : 'Cuộc gọi đến'} · ${formatDuration(call.durationSec)}`;
-  if (call.status === 'REJECTED') return isMine ? 'Doanh nghiệp đã từ chối cuộc gọi' : 'Bạn đã từ chối cuộc gọi';
-  return isMine ? 'Doanh nghiệp không nghe máy' : 'Cuộc gọi nhỡ';
+  if (call.status === 'REJECTED') return isMine ? `${peer} đã từ chối cuộc gọi` : 'Bạn đã từ chối cuộc gọi';
+  return isMine ? `${peer} không nghe máy` : 'Cuộc gọi nhỡ';
 }
 
 function formatTime(iso: string): string {
@@ -50,12 +50,21 @@ function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMes
 }
 
 /**
- * Chat theo đơn giữa tài xế và doanh nghiệp đặt đơn (chat-service). Phòng chat
- * gắn với orderId; chat-service tự kiểm tra tài xế có đúng là người đang nhận
- * đơn này không trước khi cho join.
+ * Chat qua chat-service, một trong hai loại hội thoại:
+ * - theo đơn (orderId): với doanh nghiệp đặt đơn; chat-service kiểm tra tài xế
+ *   có đúng là người đang nhận đơn này không trước khi cho join.
+ * - theo sự cố (incidentId): với quản trị viên; doanh nghiệp không thấy, sự cố
+ *   xử lý xong thì chỉ còn để đọc lại.
  */
 export const ChatScreen = ({ navigation, route }: any) => {
-  const { orderId, orderCode } = route.params as { orderId: string; orderCode?: string | null };
+  const { orderId, orderCode, incidentId, incidentCode } = route.params as {
+    orderId?: string;
+    orderCode?: string | null;
+    incidentId?: string;
+    incidentCode?: string | null;
+  };
+  const isIncident = !!incidentId;
+  const peer = isIncident ? 'Quản trị viên' : 'Doanh nghiệp';
   const myUserId = useAuthStore((state) => state.driver?.userId);
   const ensureValidAccessToken = useAuthStore((state) => state.ensureValidAccessToken);
 
@@ -65,32 +74,48 @@ export const ChatScreen = ({ navigation, route }: any) => {
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [closed, setClosed] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const isInCall = useCallStore((store) => isCallBusy(store.state));
   const canCall = useCallStore((store) => !!store.client);
+
+  const markThreadRead = useCallback(
+    () =>
+      (isIncident ? chatApi.markIncidentRead(incidentId as string) : chatApi.markRead(orderId as string)).catch(
+        () => undefined,
+      ),
+    [isIncident, incidentId, orderId],
+  );
 
   const loadHistory = useCallback(async () => {
     setIsLoadingHistory(true);
     setHistoryError(null);
     try {
-      const result = await chatApi.getMessages(orderId);
+      const result = isIncident
+        ? await chatApi.getIncidentMessages(incidentId as string)
+        : await chatApi.getMessages(orderId as string);
       setMessages((current) => mergeMessages(current, result.items ?? []));
-      void chatApi.markRead(orderId).catch(() => undefined);
+      if (result.closed) setClosed(true);
+      void markThreadRead();
     } catch (error: any) {
       const status = error?.response?.status;
       setHistoryError(
         status === 403
-          ? 'Bạn không còn được nhận đơn này nên không thể nhắn tin.'
+          ? isIncident
+            ? 'Bạn không có quyền xem hội thoại của sự cố này.'
+            : 'Bạn không còn được nhận đơn này nên không thể nhắn tin.'
           : 'Không tải được tin nhắn. Kéo xuống hoặc thử lại sau.',
       );
     } finally {
       setIsLoadingHistory(false);
     }
-  }, [orderId]);
+  }, [isIncident, incidentId, orderId, markThreadRead]);
 
   useEffect(() => {
     void loadHistory();
   }, [loadHistory]);
+
+  const threadKey = useMemo(() => (isIncident ? { incidentId } : { orderId }), [isIncident, incidentId, orderId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,9 +139,10 @@ export const ChatScreen = ({ navigation, route }: any) => {
       // phải join lại, và tải lại lịch sử để bù tin đến trong lúc mất kết nối.
       socket.on('connect', () => {
         setConnection('connecting');
-        socket.emit('join_room', { orderId }, (ack: { joined: boolean }) => {
+        socket.emit('join_room', threadKey, (ack: { joined: boolean; closed?: boolean }) => {
           if (cancelled) return;
           setConnection(ack?.joined ? 'joined' : 'error');
+          if (ack?.closed && isIncident) setClosed(true);
         });
       });
       socket.io.on('reconnect', () => {
@@ -126,11 +152,9 @@ export const ChatScreen = ({ navigation, route }: any) => {
         if (!cancelled) setConnection('error');
       });
       socket.on('receive_message', (message: ChatMessage) => {
-        if (message.orderId !== orderId) return;
+        if (isIncident ? message.incidentId !== incidentId : message.orderId !== orderId) return;
         setMessages((current) => mergeMessages(current, [message]));
-        if (message.senderId !== myUserId) {
-          void chatApi.markRead(orderId).catch(() => undefined);
-        }
+        if (message.senderId !== myUserId) void markThreadRead();
       });
     };
 
@@ -141,19 +165,23 @@ export const ChatScreen = ({ navigation, route }: any) => {
       socketRef.current?.disconnect();
       socketRef.current = null;
     };
-  }, [orderId, myUserId, ensureValidAccessToken, loadHistory]);
+  }, [threadKey, isIncident, incidentId, orderId, myUserId, ensureValidAccessToken, loadHistory, markThreadRead]);
 
   const handleSend = () => {
     const content = draft.trim();
     const socket = socketRef.current;
-    if (!content || !socket || connection !== 'joined' || isSending) return;
+    if (!content || !socket || connection !== 'joined' || isSending || closed) return;
 
     setIsSending(true);
     socket.timeout(10_000).emit(
       'send_message',
-      { orderId, content },
+      { ...threadKey, content },
       (timeoutError: Error | null, saved: ChatMessage | { error: string }) => {
         setIsSending(false);
+        if (!timeoutError && saved && 'error' in saved && saved.error === 'CLOSED') {
+          setClosed(true);
+          return;
+        }
         if (timeoutError || !saved || 'error' in saved) {
           setConnection('error');
           return;
@@ -177,7 +205,7 @@ export const ChatScreen = ({ navigation, route }: any) => {
             <View style={[styles.callLogIcon, isMissed ? styles.callLogIconMissed : styles.callLogIconDone]}>
               <Ionicons name={isMissed ? 'call-outline' : 'call'} size={14} color={isMissed ? '#EF4444' : '#059669'} />
             </View>
-            <Text style={styles.callLogText}>{callLogLabel(item.call, isMine)}</Text>
+            <Text style={styles.callLogText}>{callLogLabel(item.call, isMine, peer)}</Text>
             <Text style={styles.bubbleTime}>{formatTime(item.createdAt)}</Text>
           </View>
         </View>
@@ -194,7 +222,7 @@ export const ChatScreen = ({ navigation, route }: any) => {
     );
   };
 
-  const canSend = connection === 'joined' && draft.trim().length > 0 && !isSending;
+  const canSend = !closed && connection === 'joined' && draft.trim().length > 0 && !isSending;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -203,23 +231,28 @@ export const ChatScreen = ({ navigation, route }: any) => {
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
         <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>Nhắn tin doanh nghiệp</Text>
+          <Text style={styles.headerTitle}>{isIncident ? 'Nhắn quản trị viên' : 'Nhắn tin doanh nghiệp'}</Text>
           {orderCode ? <Text style={styles.headerSubtitle}>Đơn {orderCode}</Text> : null}
+          {incidentCode ? <Text style={styles.headerSubtitle}>Sự cố {incidentCode}</Text> : null}
         </View>
         <View style={[styles.statusDot, connection === 'joined' ? styles.statusOnline : styles.statusOffline]} />
-        {canCall && (
+        {canCall && !closed && (
           <TouchableOpacity
-            onPress={() => startOrderCall(orderId, orderCode)}
+            onPress={() =>
+              isIncident
+                ? startIncidentCall(incidentId as string, incidentCode)
+                : startOrderCall(orderId as string, orderCode)
+            }
             disabled={isInCall}
             style={[styles.callButton, isInCall && styles.sendButtonDisabled]}
-            accessibilityLabel="Gọi thoại cho doanh nghiệp"
+            accessibilityLabel={isIncident ? 'Gọi thoại cho quản trị viên' : 'Gọi thoại cho doanh nghiệp'}
           >
             <Ionicons name="call" size={18} color="#FFFFFF" />
           </TouchableOpacity>
         )}
       </View>
 
-      {connection === 'error' && (
+      {connection === 'error' && !closed && (
         <View style={styles.banner}>
           <Ionicons name="cloud-offline-outline" size={16} color="#B45309" />
           <Text style={styles.bannerText}>Mất kết nối chat. Tin nhắn chưa gửi được.</Text>
@@ -246,13 +279,22 @@ export const ChatScreen = ({ navigation, route }: any) => {
               <View style={styles.emptyState}>
                 <Ionicons name="chatbubbles-outline" size={40} color="#94A3B8" />
                 <Text style={styles.emptyText}>
-                  {historyError ?? 'Chưa có tin nhắn. Hãy nhắn cho doanh nghiệp nếu cần hỏi về đơn này.'}
+                  {historyError ??
+                    (isIncident
+                      ? 'Chưa có tin nhắn. Hãy nhắn quản trị viên để được hỗ trợ xử lý sự cố.'
+                      : 'Chưa có tin nhắn. Hãy nhắn cho doanh nghiệp nếu cần hỏi về đơn này.')}
                 </Text>
               </View>
             }
           />
         )}
 
+        {closed ? (
+          <View style={styles.closedNotice}>
+            <Ionicons name="lock-closed-outline" size={14} color="#64748B" />
+            <Text style={styles.closedNoticeText}>Sự cố đã xử lý xong — hội thoại chỉ còn để xem lại.</Text>
+          </View>
+        ) : (
         <View style={styles.composer}>
           <TextInput
             style={styles.input}
@@ -275,6 +317,7 @@ export const ChatScreen = ({ navigation, route }: any) => {
             )}
           </TouchableOpacity>
         </View>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -282,13 +325,29 @@ export const ChatScreen = ({ navigation, route }: any) => {
 
 function senderLabel(role: string): string {
   const normalized = role.replace(/^ROLE_/, '');
-  if (normalized === 'SUPER_ADMIN' || normalized === 'DISPATCHER') return 'Điều phối viên';
+  if (normalized === 'SUPER_ADMIN' || normalized === 'DISPATCHER') return 'Quản trị viên';
   return 'Doanh nghiệp';
 }
 
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
+  },
+  closedNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#F1F5F9',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  closedNoticeText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748B',
   },
   safeArea: {
     flex: 1,

@@ -79,7 +79,7 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         }
       }
 
-      await incidentApi.reportIncident({
+      const created = await incidentApi.reportIncident({
         driverId: driver?.id || 'd-demo',
         vehicleId: vehicle?.id,
         manifestId: activeManifest?.id,
@@ -103,6 +103,22 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
         'Đã gửi báo cáo',
         `Báo cáo ${label} đã được ghi nhận. Các đơn bạn đang chở sẽ được điều phối lại cho tài xế khác — hãy giữ hàng tại chỗ tới khi tài xế mới tới lấy. Điều phối viên sẽ liên hệ hỗ trợ bạn.`,
         [
+          // Bản web chỉ chạy nút cuối ("Đã hiểu"); trang chủ vẫn có thẻ liên hệ quản trị viên.
+          ...(created?.id
+            ? [
+                {
+                  text: 'Nhắn quản trị viên',
+                  onPress: () =>
+                    navigation.reset({
+                      index: 1,
+                      routes: [
+                        { name: 'HomeTabs', params: { screen: 'Home' } },
+                        { name: 'Chat', params: { incidentId: created.id, incidentCode: `INC-${String(created.id).substring(0, 6)}` } },
+                      ],
+                    }),
+                },
+              ]
+            : []),
           {
             text: 'Đã hiểu',
             onPress: () => navigation.reset({ index: 0, routes: [{ name: 'HomeTabs', params: { screen: 'Home' } }] }),

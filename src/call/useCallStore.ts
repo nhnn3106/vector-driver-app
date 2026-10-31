@@ -7,6 +7,8 @@ export const IDLE_CALL_STATE: CallState = {
   callId: null,
   orderId: null,
   orderCode: null,
+  incidentId: null,
+  incidentCode: null,
   direction: null,
   peerName: null,
   connectedAt: null,
@@ -28,4 +30,9 @@ export const isCallBusy = (state: CallState) => state.phase !== 'idle' && state.
 /** Gọi thoại cho doanh nghiệp đặt đơn (chat-service tự xác định người nhận theo đơn). */
 export function startOrderCall(orderId: string, orderCode?: string | null): void {
   void useCallStore.getState().client?.start(orderId, orderCode);
+}
+
+/** Gọi quản trị viên về sự cố — chat-service đổ chuông mọi admin đang mở web, ai nghe trước giữ máy. */
+export function startIncidentCall(incidentId: string, incidentCode?: string | null): void {
+  void useCallStore.getState().client?.startIncident(incidentId, incidentCode, 'Quản trị viên');
 }

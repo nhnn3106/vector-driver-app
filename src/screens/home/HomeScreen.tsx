@@ -23,6 +23,14 @@ import { NotificationBell } from '../../components/NotificationBell';
 import { DriverColors } from '../../constants/driver-theme';
 import { useOutboxStore } from '../../outbox/outboxStore';
 import { CONFIG } from '../../constants/config';
+import { dispatchSocketService } from '../../services/DispatchSocketService';
+
+// Có socket thì chuyến mới/đổi tuyến tới qua sự kiện; hỏi lại server chỉ để dự phòng
+// sự kiện bị lỡ. Mất socket thì hỏi dày như trước (kiểm thử tải 11/11/2026: 200 tài
+// xế hỏi GET /manifests mỗi 10 s, mỗi lần 2 request, là tải lớn nhất của dispatcher).
+const POLL_TICK_MS = 10_000;
+const POLL_WHEN_SOCKET_CONNECTED_MS = 60_000;
+const SOCKET_REFRESH_DEBOUNCE_MS = 500;
 
 export const HomeScreen = ({ navigation }: any) => {
   const { driver, vehicle, driverStatus, setDriverStatus, refreshDriverStatus, backgroundLocationDenied } = useAuthStore();
@@ -51,18 +59,41 @@ export const HomeScreen = ({ navigation }: any) => {
     useCallback(() => {
       if (!driver?.id) return;
 
-      void fetchDriverManifests(driver.id, true);
-      void recoverPendingOffers(driver.id);
-      const shouldPoll = driverStatus === 'AVAILABLE' || Boolean(activeManifest);
-      if (!shouldPoll) return;
-
-      const intervalId = setInterval(() => {
+      let lastRefreshAt = 0;
+      const refresh = () => {
+        lastRefreshAt = Date.now();
         void fetchDriverManifests(driver.id, true);
         // Offer có thể được tạo lúc socket đang rớt; nạp lại để không bỏ lỡ.
         void recoverPendingOffers(driver.id);
-      }, 10000);
+      };
+      refresh();
 
-      return () => clearInterval(intervalId);
+      // Sự kiện socket về chuyến/đơn ghép đã có kết cục, hoặc vừa nối lại socket
+      // (sự kiện lúc rớt không phát lại): nạp lại ngay, gộp các sự kiện dồn dập.
+      let debounceId: ReturnType<typeof setTimeout> | null = null;
+      const refreshSoon = () => {
+        if (debounceId) clearTimeout(debounceId);
+        debounceId = setTimeout(refresh, SOCKET_REFRESH_DEBOUNCE_MS);
+      };
+      const unsubscribers = [
+        dispatchSocketService.onManifestOfferResolved(refreshSoon),
+        dispatchSocketService.onManifestAddonResolved(refreshSoon),
+        dispatchSocketService.onConnected(refreshSoon),
+      ];
+
+      const shouldPoll = driverStatus === 'AVAILABLE' || Boolean(activeManifest);
+      const intervalId = shouldPoll
+        ? setInterval(() => {
+            const due = dispatchSocketService.isConnected() ? POLL_WHEN_SOCKET_CONNECTED_MS : POLL_TICK_MS;
+            if (Date.now() - lastRefreshAt >= due - 500) refresh();
+          }, POLL_TICK_MS)
+        : null;
+
+      return () => {
+        if (intervalId) clearInterval(intervalId);
+        if (debounceId) clearTimeout(debounceId);
+        unsubscribers.forEach((unsubscribe) => unsubscribe());
+      };
     }, [activeManifest?.id, driver?.id, driverStatus, fetchDriverManifests, recoverPendingOffers]),
   );
 

@@ -11,9 +11,15 @@ import {
   stopLocationTracking as stopBackgroundLocationTracking,
 } from '../services/locationService';
 
+// location-service coi tài xế mất kết nối sau 60 s không có vị trí (DRIVER_SOFT_TIMEOUT_MS).
+const LOCATION_HEARTBEAT_MS = 20_000;
+const HEARTBEAT_TICK_MS = 5_000;
+
 export function useLocationTracking() {
   const { driver, driverStatus, token, ensureValidAccessToken } = useAuthStore();
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
+  const heartbeatTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastEmitAt = useRef(0);
 
   useEffect(() => {
     // Chỉ bật socket và tracking khi tài xế đăng nhập và đang ONLINE / AVAILABLE
@@ -93,14 +99,17 @@ export function useLocationTracking() {
         return;
       }
 
-      // Bắt đầu lắng nghe vị trí thay đổi
+      // Bắt đầu lắng nghe vị trí thay đổi. distanceInterval = 0: Android coi đây là
+      // quãng dịch chuyển tối thiểu — đặt > 0 thì máy đứng yên sẽ không có vị trí
+      // mới nào, location-service quá 60 s không thấy GPS và fleet tự tắt nhận chuyến.
       locationSubscription.current = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.High,
           timeInterval: 3000, // Emit every ~3 seconds minimum
-          distanceInterval: 1, // Or when moved 1 meter
+          distanceInterval: 0,
         },
         (location) => {
+          lastEmitAt.current = Date.now();
           // Lưu vào global store để RouteScreen lấy được
           useTaskStore.getState().setLocation({
             latitude: location.coords.latitude,
@@ -117,12 +126,29 @@ export function useLocationTracking() {
           }
         }
       );
+
+      // Lưới an toàn: một số máy vẫn ngừng trả vị trí khi đứng yên (tiết kiệm pin)
+      // dù distanceInterval = 0. Gửi lại vị trí gần nhất để server biết tài xế còn online.
+      if (!heartbeatTimer.current) {
+        heartbeatTimer.current = setInterval(() => {
+          if (Date.now() - lastEmitAt.current < LOCATION_HEARTBEAT_MS) return;
+          const last = useTaskStore.getState().location;
+          const driverId = useAuthStore.getState().driver?.id;
+          if (!last || !driverId) return;
+          lastEmitAt.current = Date.now();
+          locationSocketService.emitLocation(driverId, last.latitude, last.longitude);
+        }, HEARTBEAT_TICK_MS);
+      }
     } catch (error) {
       console.error('Lỗi khi theo dõi vị trí:', error);
     }
   };
 
   const stopLocationTracking = () => {
+    if (heartbeatTimer.current) {
+      clearInterval(heartbeatTimer.current);
+      heartbeatTimer.current = null;
+    }
     if (locationSubscription.current) {
       locationSubscription.current.remove();
       locationSubscription.current = null;

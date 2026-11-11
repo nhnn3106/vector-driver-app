@@ -42,6 +42,8 @@ class DispatchSocketService {
       console.log(`Connected to dispatch-service via WebSocket. Socket ID: ${this.socket?.id}`);
       // Sự kiện phát lúc mất kết nối không được phát lại; báo cho bên dùng để tự nạp lại offer.
       this.connectedListeners.forEach((listener) => listener());
+      // ...kể cả driver.status.changed: đọc lại trạng thái để biết có bị tắt nhận chuyến không.
+      void useAuthStore.getState().refreshDriverStatus();
     });
 
     this.socket.on('disconnect', (reason) => {
@@ -90,10 +92,23 @@ class DispatchSocketService {
       this.manifestUpdatedListeners.forEach((listener) => listener(manifest));
     });
 
+    // fleet-service tự tắt nhận chuyến (mất GPS quá 60 s): không báo thì tài xế vẫn
+    // thấy "đang nhận chuyến" trong khi điều phối đã bỏ qua họ.
+    this.socket.on('driver.status.changed', (payload: { newStatus?: string; reason?: string }) => {
+      if (payload?.newStatus === 'OFFLINE') {
+        void useAuthStore.getState().markOfflineByServer(payload.reason);
+      }
+    });
+
     this.socket.on('accident.check_required', (payload: AccidentCheckRequiredPayload) => {
       console.log('Received accident.check_required event!');
       this.accidentCheckListeners.forEach((listener) => listener(payload));
     });
+  }
+
+  /** Socket đang nhận được sự kiện từ dispatcher (offer, đổi tuyến, ...). */
+  isConnected(): boolean {
+    return Boolean(this.socket?.connected);
   }
 
   disconnect() {

@@ -1,3 +1,4 @@
+import type { RejectionReasonInput } from '../types/rejectionReason';
 import { apiClient } from './client';
 import { Manifest, ManifestAddonOffer, ManifestStop } from '../types';
 import axios from 'axios';
@@ -92,8 +93,8 @@ export const manifestApi = {
   },
 
   // Reject manifest
-  rejectManifest: async (id: string): Promise<Manifest> => {
-    const res = await apiClient.post(`/api/v1/manifests/${id}/reject`);
+  rejectManifest: async (id: string, reason?: RejectionReasonInput): Promise<Manifest> => {
+    const res = await apiClient.post(`/api/v1/manifests/${id}/reject`, reason);
     return res.data?.data || res.data;
   },
 

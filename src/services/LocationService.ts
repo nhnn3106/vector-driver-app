@@ -221,7 +221,9 @@ export const startLocationTracking = async () => {
     await Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, {
       accuracy: Location.Accuracy.Balanced,
       timeInterval: 10000, // Update every 10 seconds
-      distanceInterval: 10, // Or every 10 meters
+      // 0 = không lọc theo quãng đường: đứng yên vẫn gửi mỗi ~10 s, nếu không
+      // location-service quá 60 s không thấy GPS và fleet tự tắt nhận chuyến.
+      distanceInterval: 0,
       showsBackgroundLocationIndicator: true,
       foregroundService: {
         notificationTitle: 'Vector Driver',

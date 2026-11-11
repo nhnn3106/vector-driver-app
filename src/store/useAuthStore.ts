@@ -74,6 +74,8 @@ interface AuthState {
   setDriverStatus: (status: DriverStatus) => Promise<void>;
   /** Re-reads the driver's status from fleet-service and adopts server-driven changes (INCIDENT, BUSY from a trip). */
   refreshDriverStatus: () => Promise<void>;
+  /** Server tự chuyển AVAILABLE -> OFFLINE (vd. quá 60 s không nhận GPS): đổi nút trạng thái và báo tài xế. */
+  markOfflineByServer: (reason?: string) => Promise<void>;
   setBackgroundLocationDenied: (denied: boolean) => void;
   clearForcedLogoutMessage: () => void;
   /** Gọi khi phát hiện session đã bị thu hồi (refresh trả 401, hoặc socket bị server chủ động ngắt). */
@@ -93,6 +95,9 @@ interface AuthState {
   /** Gọi lại /v1/auth/me để kiểm tra admin đã duyệt KYC chưa (màn hình chờ xác minh dùng để "Thử lại"). */
   refreshVerifyStatus: () => Promise<DriverVerifyStatus | null>;
 }
+
+// Đang lưu lệnh bật/tắt của chính tài xế: không để trạng thái server (chưa kịp đổi) đè lên.
+let statusSavesInFlight = 0;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   token: null,
@@ -146,6 +151,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     set({ driverStatus: status });
     if (driver?.id) {
+      statusSavesInFlight += 1;
       try {
         await fleetApi.updateDriverStatus(driver.id, status);
         // Keep the cached driver snapshot in sync so a cold start doesn't
@@ -163,8 +169,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         console.warn('Could not sync status with backend:', e);
         const message = e?.response?.data?.message || 'Không thể đổi trạng thái, vui lòng thử lại.';
         Alert.alert('Không thể đổi trạng thái', message);
+      } finally {
+        statusSavesInFlight -= 1;
       }
     }
+  },
+
+  markOfflineByServer: async (reason?: string) => {
+    // Chỉ AVAILABLE mới bị server tự tắt (mất GPS quá lâu); BUSY/INCIDENT có luồng riêng.
+    if (get().driverStatus !== 'AVAILABLE' || statusSavesInFlight > 0) return;
+    const driver = get().driver;
+    const updatedDriver = driver ? { ...driver, status: 'OFFLINE' as DriverStatus } : driver;
+    set({ driverStatus: 'OFFLINE', driver: updatedDriver });
+    if (updatedDriver) {
+      await AsyncStorage.setItem('driver_profile', JSON.stringify(updatedDriver));
+    }
+    Alert.alert(
+      'Đã tắt nhận chuyến',
+      reason === 'LOCATION_TIMEOUT'
+        ? 'Hệ thống không nhận được vị trí của bạn hơn 1 phút nên đã tạm tắt nhận chuyến. Kiểm tra GPS / mạng rồi bật lại nhận chuyến.'
+        : 'Hệ thống đã tắt nhận chuyến của bạn. Bật lại để tiếp tục nhận chuyến.',
+    );
   },
 
   refreshDriverStatus: async () => {
@@ -186,6 +211,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (statusChanged) {
         set({ driver: fresh, driverStatus: fresh.status });
         await AsyncStorage.setItem('driver_profile', JSON.stringify(fresh));
+      } else if (fresh?.status === 'OFFLINE' && current === 'AVAILABLE') {
+        // Server tự tắt nhận chuyến lúc app không nghe được socket (chạy nền, rớt mạng).
+        await get().markOfflineByServer('LOCATION_TIMEOUT');
       }
     } catch (e) {
       console.warn('Could not refresh driver status:', e);

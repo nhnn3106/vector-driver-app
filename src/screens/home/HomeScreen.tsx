@@ -14,6 +14,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { StatusToggle } from '../../components/StatusToggle';
+import { IncidentSupportCard } from '../../components/IncidentSupportCard';
 import { PhoneVerificationBanner } from '../../components/PhoneVerificationBanner';
 import { usePhoneVerificationStatus } from '../../hooks/usePhoneVerificationStatus';
 import { StopCard } from '../../components/StopCard';
@@ -176,6 +177,13 @@ export const HomeScreen = ({ navigation }: any) => {
 
         {/* Online / Offline Status Toggle */}
         <StatusToggle status={displayedStatus} onStatusChange={setDriverStatus} />
+
+        {driverStatus === 'INCIDENT' && driver?.id && (
+          <IncidentSupportCard
+            driverId={driver.id}
+            onOpenChat={(params) => navigation.navigate('Chat', params)}
+          />
+        )}
 
         {phoneVerified === false && (
           <PhoneVerificationBanner onPress={() => navigation.navigate('PhoneVerification')} />

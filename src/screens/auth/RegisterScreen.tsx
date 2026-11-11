@@ -18,13 +18,23 @@ import * as ImagePicker from 'expo-image-picker';
 
 import { authApi } from '../../api/authApi';
 import { confirmPhoneCode, PhoneAuthError, sendPhoneCode, type PhoneConfirmation } from '../../services/firebasePhoneAuth';
-import { documentApi, DriverLicenseFields, VehicleRegistrationFields } from '../../api/documentApi';
+import {
+  documentApi,
+  DocumentType,
+  DriverLicenseFields,
+  isExpiredDocumentError,
+  NationalIdFields,
+  VehicleRegistrationFields,
+} from '../../api/documentApi';
 import { fleetApi } from '../../api/fleetApi';
 import { storageApi } from '../../api/storageApi';
 import { useAuthStore } from '../../store/useAuthStore';
 import { Driver } from '../../types';
 import { API_CONFIG } from '../../constants/config';
 import { persistPickedPhoto } from '../../utils/pickedPhoto';
+import { documentExpiryProblem } from '../../utils/documentExpiry';
+
+type ScannedFields = NationalIdFields | DriverLicenseFields | VehicleRegistrationFields;
 
 interface RegisterNavigation {
   goBack: () => void;
@@ -94,6 +104,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const [nationalId, setNationalId] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
   const [licenseClass, setLicenseClass] = useState('B2');
+  const [licenseExpiryDate, setLicenseExpiryDate] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -103,6 +114,11 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   // Ảnh chân dung (selfie) bắt buộc: admin đối chiếu với ảnh GPLX khi duyệt, doanh
   // nghiệp thấy khi tài xế nhận đơn của họ.
   const [portraitUri, setPortraitUri] = useState<string | null>(null);
+
+  // Ảnh CCCD hai mặt: admin đối chiếu số CCCD tài xế khai khi duyệt KYC.
+  const [nationalIdFrontUri, setNationalIdFrontUri] = useState<string | null>(null);
+  const [nationalIdBackUri, setNationalIdBackUri] = useState<string | null>(null);
+  const [isScanningNationalId, setIsScanningNationalId] = useState(false);
 
   const [licensePhotoUri, setLicensePhotoUri] = useState<string | null>(null);
   const [isScanningLicense, setIsScanningLicense] = useState(false);
@@ -199,12 +215,13 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     }
   };
 
+  /** documentType null: chỉ lấy ảnh (vd. CCCD mặt sau), không quét AI. */
   const scanDocumentPhoto = async (
     source: 'camera' | 'library',
-    documentType: 'DRIVER_LICENSE' | 'VEHICLE_REGISTRATION',
-    setPhotoUri: (uri: string) => void,
+    documentType: DocumentType | null,
+    setPhotoUri: (uri: string | null) => void,
     setScanning: (value: boolean) => void,
-    applyFields: (fields: DriverLicenseFields | VehicleRegistrationFields) => void,
+    applyFields: (fields: ScannedFields) => void,
   ) => {
     const permission =
       source === 'camera'
@@ -235,6 +252,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
 
     const uri = await persistPickedPhoto(result.assets[0].uri);
     setPhotoUri(uri);
+    if (!documentType) return;
     setScanning(true);
     try {
       const fields = await documentApi.scanDocument(documentType, uri);
@@ -243,6 +261,12 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       const message = axios.isAxiosError(error)
         ? error.response?.data?.message || 'Không đọc được thông tin từ ảnh.'
         : 'Không đọc được thông tin từ ảnh.';
+      if (isExpiredDocumentError(error)) {
+        // Giấy đã hết hạn không dùng để đăng ký được: bỏ ảnh, không cho tự nhập thay.
+        setPhotoUri(null);
+        Alert.alert('Giấy tờ đã hết hạn', message);
+        return;
+      }
       Alert.alert(
         'Không tự điền được',
         `${message} Bạn vẫn có thể tự nhập thông tin bên dưới.`,
@@ -253,10 +277,10 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   };
 
   const pickDocumentPhoto = (
-    documentType: 'DRIVER_LICENSE' | 'VEHICLE_REGISTRATION',
-    setPhotoUri: (uri: string) => void,
+    documentType: DocumentType | null,
+    setPhotoUri: (uri: string | null) => void,
     setScanning: (value: boolean) => void,
-    applyFields: (fields: DriverLicenseFields | VehicleRegistrationFields) => void,
+    applyFields: (fields: ScannedFields) => void,
   ) => {
     Alert.alert('Thêm ảnh giấy tờ', 'Chọn nguồn ảnh', [
       {
@@ -288,6 +312,15 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     setPortraitUri(await persistPickedPhoto(result.assets[0].uri));
   };
 
+  const handleScanNationalIdFront = () =>
+    pickDocumentPhoto('NATIONAL_ID', setNationalIdFrontUri, setIsScanningNationalId, (fields) => {
+      const card = fields as NationalIdFields;
+      if (card.nationalId) setNationalId(card.nationalId);
+    });
+
+  const handlePickNationalIdBack = () =>
+    pickDocumentPhoto(null, setNationalIdBackUri, () => undefined, () => undefined);
+
   const handleScanLicense = () =>
     pickDocumentPhoto('DRIVER_LICENSE', setLicensePhotoUri, setIsScanningLicense, (fields) => {
       const license = fields as DriverLicenseFields;
@@ -295,6 +328,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       setIsNameFromLicense(!!license.fullName || isNameFromLicense);
       if (license.licenseNumber) setLicenseNumber(license.licenseNumber);
       if (license.licenseClass) setLicenseClass(license.licenseClass);
+      if (license.expiryDate) setLicenseExpiryDate(license.expiryDate);
     });
 
   const handleScanVehicle = () =>
@@ -350,8 +384,21 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       Alert.alert('Chưa có họ tên', 'Chưa đọc được họ tên từ GPLX. Vui lòng chụp lại ảnh GPLX rõ nét hơn.');
       return false;
     }
+    if (!nationalIdFrontUri || !nationalIdBackUri) {
+      Alert.alert('Thiếu ảnh CCCD', 'Vui lòng chụp CCCD cả mặt trước và mặt sau.');
+      return false;
+    }
     if (!nationalId.trim() || !licenseNumber.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng điền số CCCD và số giấy phép lái xe.');
+      return false;
+    }
+    if (!/^\d{9,12}$/.test(nationalId.trim())) {
+      Alert.alert('Số CCCD không hợp lệ', 'Số CCCD gồm 12 chữ số.');
+      return false;
+    }
+    const licenseExpiryProblem = documentExpiryProblem(licenseExpiryDate, 'GPLX', true);
+    if (licenseExpiryProblem) {
+      Alert.alert('Hạn GPLX', licenseExpiryProblem);
       return false;
     }
     if (checkDuplicate) {
@@ -391,6 +438,11 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       boxHeight === undefined || boxHeight <= 0
     ) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập đầy đủ kích thước thùng hàng (dài, rộng, cao).');
+      return false;
+    }
+    const inspectionExpiryProblem = documentExpiryProblem(vehicleInspectionExpiryDate, 'đăng kiểm', false);
+    if (inspectionExpiryProblem) {
+      Alert.alert('Hạn đăng kiểm', inspectionExpiryProblem);
       return false;
     }
     return true;
@@ -534,17 +586,22 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     }
   };
 
-  /** Tải ảnh GPLX + đăng kiểm lên S3 rồi lưu vào hồ sơ tài xế (iam-service). */
+  /** Tải ảnh chân dung, CCCD, GPLX, đăng kiểm lên S3 rồi lưu vào hồ sơ tài xế (iam-service). */
   const uploadRegistrationDocuments = async (accessToken: string, driverId?: string) => {
-    const [portraitImageUrl, licenseImageUrl, vehicleImageUrl] = await Promise.all([
+    const [portraitImageUrl, nationalIdFrontImageUrl, nationalIdBackImageUrl, licenseImageUrl, vehicleImageUrl] = await Promise.all([
       portraitUri ? storageApi.uploadDriverDocument(portraitUri, 'portrait', driverId, accessToken) : Promise.resolve(undefined),
+      nationalIdFrontUri ? storageApi.uploadDriverDocument(nationalIdFrontUri, 'national-id', driverId, accessToken) : Promise.resolve(undefined),
+      nationalIdBackUri ? storageApi.uploadDriverDocument(nationalIdBackUri, 'national-id', driverId, accessToken) : Promise.resolve(undefined),
       licensePhotoUri ? storageApi.uploadDriverDocument(licensePhotoUri, 'license', driverId, accessToken) : Promise.resolve(undefined),
       vehiclePhotoUri ? storageApi.uploadDriverDocument(vehiclePhotoUri, 'vehicle-registration', driverId, accessToken) : Promise.resolve(undefined),
     ]);
 
     await documentApi.submitDriverDocuments({
         portraitImageUrl,
+        nationalIdFrontImageUrl,
+        nationalIdBackImageUrl,
         licenseImageUrl,
+        licenseExpiryDate: licenseExpiryDate.trim() || undefined,
         vehicleImageUrl,
         vehiclePlateNumber: vehiclePlateNumber.trim() || undefined,
         vehicleType: vehicleType.trim() || undefined,
@@ -569,7 +626,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
         const retry = await new Promise<boolean>((resolve) => {
           Alert.alert(
             'Chưa tải được giấy tờ',
-            `Tài khoản đã được tạo nhưng ảnh chân dung/GPLX/đăng kiểm chưa lưu được.\n\n${detail}`,
+            `Tài khoản đã được tạo nhưng ảnh chân dung/CCCD/GPLX/đăng kiểm chưa lưu được.\n\n${detail}`,
             [
               { text: 'Để sau', style: 'cancel', onPress: () => resolve(false) },
               { text: 'Thử lại', onPress: () => resolve(true) },
@@ -713,12 +770,27 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
                 // mà không ra tên, để tài xế không bị kẹt.
                 editable={!!licensePhotoUri && !isScanningLicense && !isNameFromLicense}
               />
+              <ScanCard
+                title="Quét CCCD mặt trước bằng AI *"
+                hint="Chụp mặt có ảnh chân dung để tự điền số CCCD bên dưới."
+                photoUri={nationalIdFrontUri}
+                isScanning={isScanningNationalId}
+                onPress={handleScanNationalIdFront}
+              />
+              <ScanCard
+                title="Ảnh CCCD mặt sau *"
+                hint="Chụp mặt sau CCCD, rõ chữ, không bị loá."
+                doneHint="Đã chụp — chạm để chụp lại"
+                photoUri={nationalIdBackUri}
+                isScanning={false}
+                onPress={handlePickNationalIdBack}
+              />
               <Field
                 icon="card-outline"
-                label="Số CCCD"
-                placeholder="Nhập số CCCD"
+                label="Số CCCD *"
+                placeholder={isScanningNationalId ? 'Đang đọc từ CCCD...' : 'Tự điền sau khi chụp CCCD'}
                 value={nationalId}
-                onChangeText={setNationalId}
+                onChangeText={(value) => setNationalId(value.replace(/\D/g, ''))}
                 keyboardType="numeric"
               />
               <Field
@@ -736,6 +808,13 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
                 value={licenseClass}
                 onChangeText={setLicenseClass}
                 autoCapitalize="characters"
+              />
+              <Field
+                icon="calendar-outline"
+                label="Hạn GPLX *"
+                placeholder={isScanningLicense ? 'Đang đọc từ GPLX...' : 'dd/mm/yyyy hoặc Không thời hạn'}
+                value={licenseExpiryDate}
+                onChangeText={setLicenseExpiryDate}
               />
             </>
           )}
@@ -805,7 +884,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               />
               <Field
                 icon="calendar-outline"
-                label="Hạn kiểm định"
+                label="Hạn kiểm định *"
                 placeholder="dd/mm/yyyy"
                 value={vehicleInspectionExpiryDate}
                 onChangeText={setVehicleInspectionExpiryDate}

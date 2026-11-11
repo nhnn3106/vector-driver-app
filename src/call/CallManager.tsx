@@ -11,7 +11,8 @@ import { IDLE_CALL_STATE, useCallStore } from './useCallStore';
 
 /**
  * Giữ một socket chat-service suốt phiên đăng nhập để đổ chuông khi doanh
- * nghiệp gọi tới ở bất kỳ màn hình nào, và hiện màn hình cuộc gọi toàn màn.
+ * nghiệp (theo đơn) hoặc quản trị viên (theo sự cố) gọi tới ở bất kỳ màn hình
+ * nào, và hiện màn hình cuộc gọi toàn màn.
  * App ở nền/đã tắt thì không đổ chuông được (không có VoIP push) — chat-service
  * gửi push "Cuộc gọi nhỡ" thay thế.
  */
@@ -69,6 +70,8 @@ function useElapsed(connectedAt: number | null): string | null {
 
 function CallScreen({ client, state }: { client: CallClient; state: CallState }) {
   const elapsed = useElapsed(state.connectedAt);
+  // Cuộc gọi theo sự cố thì bên kia luôn là quản trị viên.
+  const isAdminCall = !!state.incidentId;
 
   let status: string;
   switch (state.phase) {
@@ -92,13 +95,14 @@ function CallScreen({ client, state }: { client: CallClient; state: CallState })
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.avatar}>
-          <Ionicons name="business" size={44} color="#FFFFFF" />
+          <Ionicons name={isAdminCall ? 'shield-checkmark' : 'business'} size={44} color="#FFFFFF" />
         </View>
-        <Text style={styles.partyLabel}>Doanh nghiệp</Text>
+        <Text style={styles.partyLabel}>{isAdminCall ? 'Hỗ trợ sự cố' : 'Doanh nghiệp'}</Text>
         <Text style={styles.peerName} numberOfLines={2}>
-          {state.peerName || 'Chủ đơn hàng'}
+          {isAdminCall ? 'Quản trị viên' : state.peerName || 'Chủ đơn hàng'}
         </Text>
         {state.orderCode ? <Text style={styles.orderCode}>Đơn {state.orderCode}</Text> : null}
+        {state.incidentCode ? <Text style={styles.orderCode}>Sự cố {state.incidentCode}</Text> : null}
         <Text style={[styles.status, state.phase === 'ended' && styles.statusEnded]}>{status}</Text>
       </View>
 

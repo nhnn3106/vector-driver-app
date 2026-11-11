@@ -1,7 +1,14 @@
+import axios from 'axios';
 import { Platform } from 'react-native';
 import { apiClient } from './client';
 
-export type DocumentType = 'DRIVER_LICENSE' | 'VEHICLE_REGISTRATION';
+export type DocumentType = 'NATIONAL_ID' | 'DRIVER_LICENSE' | 'VEHICLE_REGISTRATION';
+
+export interface NationalIdFields {
+  nationalId: string;
+  fullName: string;
+  dateOfBirth: string;
+}
 
 export interface DriverLicenseFields {
   fullName: string;
@@ -38,7 +45,12 @@ export interface DriverVehicleDocumentSubmission {
   licenseClass?: string;
   /** Ảnh chân dung (selfie) — thành ảnh đại diện của tài xế. */
   portraitImageUrl?: string;
+  /** Ảnh CCCD hai mặt — admin đối chiếu số CCCD khi duyệt KYC. */
+  nationalIdFrontImageUrl?: string;
+  nationalIdBackImageUrl?: string;
   licenseImageUrl?: string;
+  /** Hạn GPLX dd/MM/yyyy hoặc "Không thời hạn". */
+  licenseExpiryDate?: string;
   vehicleImageUrl?: string;
   vehiclePlateNumber?: string;
   vehicleType?: string;
@@ -52,13 +64,15 @@ export interface DriverVehicleDocumentSubmission {
 
 export const documentApi = {
   /**
-   * Sends a photo of a driver's license or vehicle inspection certificate to
-   * iam-service, which reads it with Gemini (Google AI Studio) and returns
-   * structured fields to pre-fill the registration form. Used only by the
-   * driver-app registration flow — the extracted data is a starting point
-   * the driver can still edit, not an authoritative source.
+   * Sends a photo of a CCCD, driver's license or vehicle inspection
+   * certificate to iam-service, which reads it with Gemini (Google AI Studio)
+   * and returns structured fields to pre-fill the registration form. Used only
+   * by the driver-app registration flow — the extracted data is a starting
+   * point the driver can still edit, not an authoritative source. A license or
+   * inspection certificate that has already expired comes back as HTTP 422
+   * (see isExpiredDocumentError).
    */
-  scanDocument: async <T extends DriverLicenseFields | VehicleRegistrationFields>(
+  scanDocument: async <T extends NationalIdFields | DriverLicenseFields | VehicleRegistrationFields>(
     documentType: DocumentType,
     imageUri: string,
   ): Promise<T> => {
@@ -91,3 +105,11 @@ export const documentApi = {
       accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined);
   },
 };
+
+/**
+ * iam-service trả 422 kèm các trường đã đọc khi GPLX / giấy đăng kiểm trong ảnh
+ * đã hết hạn — khác 422 "không đọc rõ ảnh" (không có data). Giấy hết hạn thì
+ * không được dùng để đăng ký, nên màn hình bỏ ảnh đó thay vì cho tự nhập tay.
+ */
+export const isExpiredDocumentError = (error: unknown): boolean =>
+  axios.isAxiosError(error) && error.response?.status === 422 && !!error.response?.data?.data;

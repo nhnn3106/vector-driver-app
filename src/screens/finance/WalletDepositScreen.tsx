@@ -8,14 +8,15 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DriverColors, DriverRadii, DriverShadow } from '../../constants/driver-theme';
+import { formatVnd, formatVndDigits } from '../../utils/money';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
 import { walletApi } from '../../api/walletApi';
@@ -27,9 +28,6 @@ const MIN_AMOUNT = 10000;
 const PRESETS = [100000, 200000, 500000, 1000000];
 const POLL_MS = 4000;
 
-function formatVnd(value: number): string {
-  return value.toLocaleString('vi-VN');
-}
 
 /** Mã lỗi server (403, 5xx...) có message riêng; lỗi mạng thì báo chung. */
 function serverMessage(error: any, fallback: string): string {
@@ -65,7 +63,7 @@ export function WalletDepositScreen() {
   const knownDepositIds = useRef<Set<number> | null>(null);
 
   const amount = Number(rawAmount.replace(/\D/g, '')) || 0;
-  const amountError = amount > 0 && amount < MIN_AMOUNT ? `Số tiền nạp tối thiểu là ${formatVnd(MIN_AMOUNT)} đ.` : null;
+  const amountError = amount > 0 && amount < MIN_AMOUNT ? `Số tiền nạp tối thiểu là ${formatVnd(MIN_AMOUNT)}.` : null;
   const canCreate = amount >= MIN_AMOUNT && !isCreating && !!userId;
 
   useEffect(() => {
@@ -102,7 +100,7 @@ export function WalletDepositScreen() {
 
   const handleAmountChange = (text: string) => {
     const digits = text.replace(/\D/g, '');
-    setRawAmount(digits ? formatVnd(Number(digits)) : '');
+    setRawAmount(digits ? formatVndDigits(Number(digits)) : '');
   };
 
   const handleCreateQr = async () => {
@@ -136,9 +134,9 @@ export function WalletDepositScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={DriverColors.heading} />
-        </TouchableOpacity>
+        </PressableScale>
         <Text style={styles.headerTitle}>Nạp tiền vào ví</Text>
         <View style={styles.headerSpacer} />
       </View>
@@ -147,21 +145,21 @@ export function WalletDepositScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.balanceCard}>
             <Text style={styles.balanceLabel}>Số dư khả dụng</Text>
-            <Text style={styles.balanceAmount}>{formatVnd(balance)} đ</Text>
+            <Text style={styles.balanceAmount}>{formatVnd(balance)}</Text>
           </View>
 
           {creditedAmount !== null ? (
             <View style={styles.successCard}>
               <Ionicons name="checkmark-circle" size={56} color={DriverColors.success} />
               <Text style={styles.successTitle}>Nạp tiền thành công</Text>
-              <Text style={styles.successAmount}>+{formatVnd(creditedAmount)} đ</Text>
+              <Text style={styles.successAmount}>+{formatVnd(creditedAmount)}</Text>
               <Text style={styles.successNote}>Số tiền đã được cộng vào số dư khả dụng.</Text>
-              <TouchableOpacity style={styles.submitBtn} onPress={() => navigation.goBack()}>
+              <PressableScale style={styles.submitBtn} onPress={() => navigation.goBack()}>
                 <Text style={styles.submitText}>Về ví</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.secondaryBtn} onPress={resetToInput}>
+              </PressableScale>
+              <PressableScale style={styles.secondaryBtn} onPress={resetToInput}>
                 <Text style={styles.secondaryText}>Nạp thêm</Text>
-              </TouchableOpacity>
+              </PressableScale>
             </View>
           ) : qrData ? (
             <View style={styles.qrSection}>
@@ -172,7 +170,7 @@ export function WalletDepositScreen() {
 
               {/* Chỉ hiện thông tin chuyển khoản lấy từ server, không bao giờ dùng giá trị mặc định. */}
               <View style={styles.infoCard}>
-                <InfoRow label="Số tiền" value={`${formatVnd(Number(qrData.suggestedAmount) || amount)} đ`} strong />
+                <InfoRow label="Số tiền" value={`${formatVnd(Number(qrData.suggestedAmount) || amount)}`} strong />
                 <InfoRow label="Ngân hàng" value={qrData.bankName} />
                 <InfoRow label="Chủ tài khoản" value={qrData.accountHolder} />
                 <InfoRow label="Số tài khoản" value={qrData.accountNumber} mono />
@@ -201,9 +199,9 @@ export function WalletDepositScreen() {
                 <Text style={styles.waitingText}>Đang chờ tiền về… hệ thống tự ghi nhận vài giây sau khi chuyển.</Text>
               </View>
 
-              <TouchableOpacity style={styles.secondaryBtn} onPress={resetToInput}>
+              <PressableScale style={styles.secondaryBtn} onPress={resetToInput}>
                 <Text style={styles.secondaryText}>Đổi số tiền</Text>
-              </TouchableOpacity>
+              </PressableScale>
             </View>
           ) : (
             <>
@@ -222,15 +220,15 @@ export function WalletDepositScreen() {
 
               <View style={styles.presetRow}>
                 {PRESETS.map((preset) => (
-                  <TouchableOpacity
+                  <PressableScale
                     key={preset}
                     style={[styles.presetChip, amount === preset && styles.presetChipActive]}
-                    onPress={() => setRawAmount(formatVnd(preset))}
+                    onPress={() => setRawAmount(formatVndDigits(preset))}
                   >
                     <Text style={[styles.presetText, amount === preset && styles.presetTextActive]}>
                       {preset >= 1000000 ? `${preset / 1000000}tr` : `${preset / 1000}k`}
                     </Text>
-                  </TouchableOpacity>
+                  </PressableScale>
                 ))}
               </View>
 
@@ -241,7 +239,7 @@ export function WalletDepositScreen() {
                 </View>
               )}
 
-              <TouchableOpacity
+              <PressableScale
                 style={[styles.submitBtn, !canCreate && styles.submitBtnDisabled]}
                 onPress={handleCreateQr}
                 disabled={!canCreate}
@@ -251,7 +249,7 @@ export function WalletDepositScreen() {
                 ) : (
                   <Text style={styles.submitText}>Tạo mã QR</Text>
                 )}
-              </TouchableOpacity>
+              </PressableScale>
 
               <Text style={styles.footerText}>
                 Quét mã bằng ứng dụng ngân hàng, giữ nguyên nội dung chuyển khoản. Tiền nạp vào số dư khả dụng, dùng

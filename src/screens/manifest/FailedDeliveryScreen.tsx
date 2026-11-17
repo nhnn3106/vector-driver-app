@@ -4,13 +4,13 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   Image,
   TextInput,
   ScrollView,
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import axios from 'axios';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -204,10 +204,10 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Không Giao Được Hàng</Text>
+        </PressableScale>
+        <Text style={styles.headerTitle}>Không giao được hàng</Text>
         <View style={{ width: 22 }} />
       </View>
 
@@ -237,7 +237,7 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
           {REASONS.map((item) => {
             const selected = reason === item.value;
             return (
-              <TouchableOpacity
+              <PressableScale
                 key={item.value}
                 activeOpacity={0.85}
                 onPress={() => setReason(item.value)}
@@ -250,25 +250,25 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
                   size={20}
                   color={selected ? '#B91C1C' : '#94A3B8'}
                 />
-              </TouchableOpacity>
+              </PressableScale>
             );
           })}
         </View>
 
-        <Text style={styles.sectionLabel}>ẢNH HIỆN TRƯỜNG *</Text>
+        <Text style={styles.sectionLabel}>Ảnh hiện trường *</Text>
         {imageUri ? (
           <View style={styles.previewContainer}>
             <Image source={{ uri: imageUri }} style={styles.previewImage} />
-            <TouchableOpacity onPress={() => setImageUri(null)} style={styles.removePhotoButton}>
+            <PressableScale onPress={() => setImageUri(null)} style={styles.removePhotoButton}>
               <Ionicons name="trash" size={18} color="#FFFFFF" />
-            </TouchableOpacity>
+            </PressableScale>
           </View>
         ) : (
-          <TouchableOpacity activeOpacity={0.85} onPress={handleTakePhoto} style={styles.photoButton}>
+          <PressableScale activeOpacity={0.85} onPress={handleTakePhoto} style={styles.photoButton}>
             <Ionicons name="camera" size={32} color="#B91C1C" />
-            <Text style={styles.photoButtonText}>Chụp Ảnh Hiện Trường</Text>
+            <Text style={styles.photoButtonText}>Chụp ảnh hiện trường</Text>
             <Text style={styles.photoButtonHint}>Chỉ nhận ảnh chụp trực tiếp tại điểm giao</Text>
-          </TouchableOpacity>
+          </PressableScale>
         )}
 
         <Text style={styles.sectionLabel}>GHI CHÚ{reason === 'OTHER' ? ' *' : ' (NẾU CÓ)'}</Text>
@@ -281,7 +281,7 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
           numberOfLines={3}
         />
 
-        <TouchableOpacity
+        <PressableScale
           activeOpacity={0.85}
           onPress={handleSubmit}
           disabled={!canSubmit}
@@ -292,15 +292,15 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
           ) : waiting ? (
             <>
               <Ionicons name="time-outline" size={20} color="#FFFFFF" />
-              <Text style={styles.submitButtonText}>CHỜ NGƯỜI NHẬN {formatCountdown(remainingSeconds)}</Text>
+              <Text style={styles.submitButtonText}>Chờ người nhận {formatCountdown(remainingSeconds)}</Text>
             </>
           ) : (
             <>
               <Ionicons name="return-down-back" size={20} color="#FFFFFF" />
-              <Text style={styles.submitButtonText}>XÁC NHẬN KHÔNG GIAO ĐƯỢC</Text>
+              <Text style={styles.submitButtonText}>Xác nhận không giao được</Text>
             </>
           )}
-        </TouchableOpacity>
+        </PressableScale>
       </ScrollView>
     </SafeAreaView>
   );

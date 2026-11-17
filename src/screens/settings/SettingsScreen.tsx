@@ -13,9 +13,9 @@ import {
   Switch,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import Constants from 'expo-constants';
@@ -112,10 +112,10 @@ export const SettingsScreen = ({ navigation }: any) => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Cài Đặt</Text>
+        </PressableScale>
+        <Text style={styles.headerTitle}>Cài đặt</Text>
         <View style={styles.backButton} />
       </View>
 
@@ -123,13 +123,13 @@ export const SettingsScreen = ({ navigation }: any) => {
         {/* Account */}
         <Text style={styles.sectionTitle}>TÀI KHOẢN</Text>
         <View style={styles.card}>
-          <TouchableOpacity activeOpacity={0.7} style={styles.row} onPress={() => setPasswordModalVisible(true)}>
+          <PressableScale activeOpacity={0.7} style={styles.row} onPress={() => setPasswordModalVisible(true)}>
             <View style={styles.rowIcon}>
               <Ionicons name="key-outline" size={18} color="#2563EB" />
             </View>
             <Text style={styles.rowLabel}>Đổi mật khẩu</Text>
             <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-          </TouchableOpacity>
+          </PressableScale>
         </View>
 
         {/* Alerts */}
@@ -176,7 +176,7 @@ export const SettingsScreen = ({ navigation }: any) => {
             return (
               <React.Fragment key={option.value}>
                 {index > 0 && <View style={styles.divider} />}
-                <TouchableOpacity
+                <PressableScale
                   activeOpacity={0.7}
                   style={styles.row}
                   onPress={() => void updateSettings({ navigationApp: option.value })}
@@ -190,7 +190,7 @@ export const SettingsScreen = ({ navigation }: any) => {
                     <Text style={styles.rowLabel}>{option.label}</Text>
                     <Text style={styles.rowHint}>{option.hint}</Text>
                   </View>
-                </TouchableOpacity>
+                </PressableScale>
               </React.Fragment>
             );
           })}
@@ -224,10 +224,10 @@ export const SettingsScreen = ({ navigation }: any) => {
             </Text>
           )}
           {Platform.OS !== 'web' && (
-            <TouchableOpacity activeOpacity={0.85} style={styles.secondaryButton} onPress={openSystemSettings}>
+            <PressableScale activeOpacity={0.85} style={styles.secondaryButton} onPress={openSystemSettings}>
               <Ionicons name="settings-outline" size={16} color="#2563EB" />
               <Text style={styles.secondaryButtonText}>Mở cài đặt hệ thống</Text>
-            </TouchableOpacity>
+            </PressableScale>
           )}
         </View>
 
@@ -246,9 +246,9 @@ export const SettingsScreen = ({ navigation }: any) => {
           )}
         </View>
 
-        <TouchableOpacity activeOpacity={0.85} style={styles.resetButton} onPress={handleResetSettings}>
+        <PressableScale activeOpacity={0.85} style={styles.resetButton} onPress={handleResetSettings}>
           <Text style={styles.resetButtonText}>Khôi phục cài đặt mặc định</Text>
-        </TouchableOpacity>
+        </PressableScale>
       </ScrollView>
 
       <ChangePasswordModal
@@ -323,9 +323,9 @@ function ChangePasswordModal({
         <View style={styles.modalSheet}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Đổi mật khẩu</Text>
-            <TouchableOpacity onPress={onClose} disabled={submitting}>
+            <PressableScale onPress={onClose} disabled={submitting}>
               <Ionicons name="close" size={22} color="#64748B" />
-            </TouchableOpacity>
+            </PressableScale>
           </View>
 
           <TextInput
@@ -355,22 +355,22 @@ function ChangePasswordModal({
             onChangeText={setConfirmPassword}
             autoCapitalize="none"
           />
-          <TouchableOpacity style={styles.showPasswordRow} onPress={() => setShowPasswords((v) => !v)}>
+          <PressableScale style={styles.showPasswordRow} onPress={() => setShowPasswords((v) => !v)}>
             <Ionicons name={showPasswords ? 'eye-off-outline' : 'eye-outline'} size={16} color="#64748B" />
             <Text style={styles.showPasswordText}>{showPasswords ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}</Text>
-          </TouchableOpacity>
+          </PressableScale>
 
           {error && <Text style={styles.errorText}>{error}</Text>}
           <Text style={styles.modalNote}>Sau khi đổi, bạn sẽ bị đăng xuất khỏi mọi thiết bị và cần đăng nhập lại.</Text>
 
-          <TouchableOpacity
+          <PressableScale
             activeOpacity={0.85}
             style={[styles.primaryButton, submitting && { opacity: 0.7 }]}
             onPress={handleSubmit}
             disabled={submitting}
           >
             {submitting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Xác nhận đổi mật khẩu</Text>}
-          </TouchableOpacity>
+          </PressableScale>
         </View>
       </KeyboardAvoidingView>
     </Modal>

@@ -4,13 +4,13 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   Image,
   TextInput,
   ScrollView,
   Alert,
-  ActivityIndicator
+  ActivityIndicator,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import axios from 'axios';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -244,7 +244,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
 
       notify('Thành công', isPickup ? 'Đã xác nhận lấy hàng thành công!' : isReturn ? 'Đã xác nhận hoàn hàng về điểm lấy!' : 'Đã xác nhận giao hàng thành công!', [
         {
-          text: isPickup ? 'Bắt đầu Lộ Trình' : 'Về Trang Chủ',
+          text: isPickup ? 'Bắt đầu lộ trình' : 'Về trang chủ',
           onPress: () => {
             if (isPickup) {
               // Return to the existing route instead of stacking another map
@@ -285,10 +285,10 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{isPickup ? 'Bằng Chứng Lấy Hàng' : isReturn ? 'Bằng Chứng Hoàn Hàng' : 'Bằng Chứng Giao Hàng (POD)'}</Text>
+        </PressableScale>
+        <Text style={styles.headerTitle}>{isPickup ? 'Bằng chứng lấy hàng' : isReturn ? 'Bằng chứng hoàn hàng' : 'Bằng chứng giao hàng'}</Text>
         <View style={{ width: 22 }} />
       </View>
 
@@ -299,25 +299,25 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         </View>
 
         {/* Photo Upload Area */}
-        <Text style={styles.sectionLabel}>ẢNH CHỤP KIỆN HÀNG / NGƯỜI NHẬN *</Text>
+        <Text style={styles.sectionLabel}>Ảnh chụp kiện hàng / người nhận *</Text>
         {imageUri ? (
           <View style={styles.previewContainer}>
             <Image source={{ uri: imageUri }} style={styles.previewImage} />
-            <TouchableOpacity onPress={() => setImageUri(null)} style={styles.removePhotoButton}>
+            <PressableScale onPress={() => setImageUri(null)} style={styles.removePhotoButton}>
               <Ionicons name="trash" size={18} color="#FFFFFF" />
-            </TouchableOpacity>
+            </PressableScale>
           </View>
         ) : (
           <View style={styles.photoActionsRow}>
-            <TouchableOpacity activeOpacity={0.85} onPress={handleTakePhoto} style={styles.photoButton}>
+            <PressableScale activeOpacity={0.85} onPress={handleTakePhoto} style={styles.photoButton}>
               <Ionicons name="camera" size={32} color="#2563EB" />
-              <Text style={styles.photoButtonText}>Chụp Ảnh Mới</Text>
-            </TouchableOpacity>
+              <Text style={styles.photoButtonText}>Chụp ảnh mới</Text>
+            </PressableScale>
 
-            <TouchableOpacity activeOpacity={0.85} onPress={handlePickPhoto} style={styles.photoButton}>
+            <PressableScale activeOpacity={0.85} onPress={handlePickPhoto} style={styles.photoButton}>
               <Ionicons name="images" size={32} color="#4B5563" />
-              <Text style={styles.photoButtonText}>Chọn Từ Thư Viện</Text>
-            </TouchableOpacity>
+              <Text style={styles.photoButtonText}>Chọn từ thư viện</Text>
+            </PressableScale>
           </View>
         )}
 
@@ -338,11 +338,11 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
           <>
             <Text style={styles.sectionLabel}>
               {collectsShippingFeeOnly
-                ? `THU PHÍ SHIP (${VND_FORMATTER.format(shippingFee)}đ)`
-                : `THU TIỀN HÀNG (${VND_FORMATTER.format(codAmount)}đ)`}
+                ? `Thu phí ship (${VND_FORMATTER.format(shippingFee)}đ)`
+                : `Thu tiền hàng (${VND_FORMATTER.format(codAmount)}đ)`}
             </Text>
             <View style={styles.collectionRow}>
-              <TouchableOpacity
+              <PressableScale
                 activeOpacity={0.85}
                 onPress={() => setCollectionMethod('CASH')}
                 style={[styles.collectionButton, collectionMethod === 'CASH' && styles.collectionButtonActive]}
@@ -351,8 +351,8 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
                 <Text style={[styles.collectionButtonText, collectionMethod === 'CASH' && styles.collectionButtonTextActive]}>
                   Khách trả tiền mặt
                 </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </PressableScale>
+              <PressableScale
                 activeOpacity={0.85}
                 onPress={() => handleChooseQr()}
                 style={[styles.collectionButton, collectionMethod === 'QR' && styles.collectionButtonActive]}
@@ -361,7 +361,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
                 <Text style={[styles.collectionButtonText, collectionMethod === 'QR' && styles.collectionButtonTextActive]}>
                   Khách chuyển khoản
                 </Text>
-              </TouchableOpacity>
+              </PressableScale>
             </View>
 
             {collectionMethod === 'QR' && (
@@ -409,7 +409,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
                           <Text style={styles.qrExpiredText}>
                             Mã đã hết hạn. Tạo mã mới trước khi khách chuyển khoản.
                           </Text>
-                          <TouchableOpacity
+                          <PressableScale
                             activeOpacity={0.85}
                             onPress={() => handleChooseQr(true)}
                             disabled={isLoadingQr}
@@ -417,7 +417,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
                           >
                             <Ionicons name="refresh" size={16} color="#FFFFFF" />
                             <Text style={styles.qrRegenerateText}>Tạo mã mới</Text>
-                          </TouchableOpacity>
+                          </PressableScale>
                         </>
                       ) : (
                         <Text style={styles.qrExpiryText}>
@@ -468,7 +468,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
             poll ở trên xác nhận webhook Sepay đã khớp giao dịch (isQrPaid).
             Tài xế vẫn có thể đổi lại "Khách trả tiền mặt" bất cứ lúc nào nếu
             khách không chuyển khoản được, để không bị kẹt màn hình. */}
-        <TouchableOpacity
+        <PressableScale
           activeOpacity={0.85}
           onPress={handleSubmitPOD}
           disabled={isSubmitting || isLoadingQr || !imageUri || (needsCollection && !collectionMethod) || waitingForQrPayment}
@@ -479,10 +479,10 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
           ) : (
             <>
               <Ionicons name="checkmark-done" size={20} color="#FFFFFF" />
-              <Text style={styles.submitButtonText}>{isPickup ? 'HOÀN TẤT & XÁC NHẬN LẤY HÀNG' : isReturn ? 'HOÀN TẤT & XÁC NHẬN HOÀN HÀNG' : 'HOÀN TẤT & XÁC NHẬN GIAO HÀNG'}</Text>
+              <Text style={styles.submitButtonText}>{isPickup ? 'Hoàn tất và xác nhận lấy hàng' : isReturn ? 'Hoàn tất và xác nhận hoàn hàng' : 'Hoàn tất và xác nhận giao hàng'}</Text>
             </>
           )}
-        </TouchableOpacity>
+        </PressableScale>
 
         {waitingForQrPayment && (
           <Text style={styles.waitingHint}>
@@ -492,7 +492,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
 
         {/* Khách đã chuyển khoản tiền hàng thì không thể là "không có người nhận". */}
         {isCodEligible && !isQrPaid && (
-          <TouchableOpacity
+          <PressableScale
             activeOpacity={0.85}
             onPress={() => navigation.navigate('FailedDelivery', { stop })}
             disabled={isSubmitting}
@@ -500,7 +500,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
           >
             <Ionicons name="close-circle-outline" size={18} color="#B91C1C" />
             <Text style={styles.failedLinkText}>Không giao được (không có người nhận...)</Text>
-          </TouchableOpacity>
+          </PressableScale>
         )}
       </ScrollView>
     </SafeAreaView>

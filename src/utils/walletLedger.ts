@@ -1,5 +1,6 @@
 import { PaymentTransaction } from '../types';
 import { parseServerDate } from './serverDate';
+import { formatVnd } from './money';
 
 /**
  * Diễn giải các bút toán ví của MỘT đơn thành thứ tài xế đọc được.
@@ -55,7 +56,7 @@ const match = (text: string | undefined, re: RegExp) => (text ? text.match(re)?.
 export const extractOrderCode = (tx: PaymentTransaction): string | undefined =>
   tx.description?.match(ORDER_CODE_RE)?.[0];
 
-export const formatVnd = (amount: number) => `${Math.round(amount).toLocaleString('vi-VN')} đ`;
+export { formatVnd };
 
 export const summarizeOrderLedger = (items: PaymentTransaction[]): OrderLedgerSummary => {
   const sorted = [...items].sort(

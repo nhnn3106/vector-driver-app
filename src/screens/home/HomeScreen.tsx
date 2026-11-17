@@ -6,9 +6,10 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
-  RefreshControl
+  RefreshControl,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { Reveal } from '@/components/motion/Reveal';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTaskStore } from '../../store/useTaskStore';
@@ -145,22 +146,22 @@ export const HomeScreen = ({ navigation }: any) => {
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={handleRefresh} />}
       >
         {/* Driver Header */}
-        <View style={styles.header}>
+        <Reveal style={styles.header}>
           <View style={styles.headerTop}>
             <View style={styles.headerName}>
               <Text style={styles.greeting}>Xin chào,</Text>
-              <Text style={styles.driverName} numberOfLines={1}>{driver?.fullName || 'Tài Xế'}</Text>
+              <Text style={styles.driverName} numberOfLines={1}>{driver?.fullName || 'Tài xế'}</Text>
             </View>
             <View style={styles.headerRight}>
               <NotificationBell onPress={() => navigation.navigate('Notifications')} />
-              <TouchableOpacity
+              <PressableScale
                 style={styles.incidentButton}
                 activeOpacity={0.8}
                 onPress={() => navigation.navigate('ReportIncident')}
               >
                 <Ionicons name="warning" size={14} color="#DC2626" />
                 <Text style={styles.incidentButtonText}>Sự cố</Text>
-              </TouchableOpacity>
+              </PressableScale>
             </View>
           </View>
 
@@ -168,15 +169,17 @@ export const HomeScreen = ({ navigation }: any) => {
             <View style={styles.vehicleBadge}>
               <Ionicons name="car-sharp" size={14} color={DriverColors.primary} />
               <Text style={styles.vehicleText} numberOfLines={1}>
-                Xe: <Text style={{fontWeight: 'bold'}}>{vehicle?.plateNumber || '51K-123.45'}</Text> ({vehicle?.vehicleType || 'Xe tải'})
+                Xe: <Text style={{fontWeight: 'bold'}}>{vehicle?.plateNumber || '—'}</Text> ({vehicle?.vehicleType || 'chưa rõ loại xe'})
               </Text>
             </View>
             <WalletWidget />
           </View>
-        </View>
+        </Reveal>
 
         {/* Online / Offline Status Toggle */}
-        <StatusToggle status={displayedStatus} onStatusChange={setDriverStatus} />
+        <Reveal index={1}>
+          <StatusToggle status={displayedStatus} onStatusChange={setDriverStatus} />
+        </Reveal>
 
         {driverStatus === 'INCIDENT' && driver?.id && (
           <IncidentSupportCard
@@ -224,7 +227,7 @@ export const HomeScreen = ({ navigation }: any) => {
 
         {/* Active Trip / Manifest Card */}
         {activeManifest ? (
-          <View style={styles.manifestCard}>
+          <Reveal index={2} style={styles.manifestCard}>
             <View style={styles.manifestHeader}>
               <View>
                 <View style={styles.manifestCodeRow}>
@@ -233,37 +236,37 @@ export const HomeScreen = ({ navigation }: any) => {
                     <Text style={styles.manifestStatusText}>{manifestStatusLabel}</Text>
                   </View>
                 </View>
-                <Text style={styles.zoneText}>Khu vực: {activeManifest.zoneId || 'HCM-ALL'}</Text>
+                <Text style={styles.zoneText}>Khu vực: {activeManifest.zoneId || '—'}</Text>
               </View>
 
-              <TouchableOpacity
+              <PressableScale
                 onPress={() => navigation.navigate('ManifestDetail', { manifestId: activeManifest.id })}
                 style={styles.viewRouteButton}
               >
-                <Text style={styles.viewRouteText}>Xem Tuyến</Text>
+                <Text style={styles.viewRouteText}>Xem tuyến</Text>
                 <Ionicons name="chevron-forward" size={16} color="#2563EB" />
-              </TouchableOpacity>
+              </PressableScale>
             </View>
 
             {/* Trip Metrics */}
             <View style={styles.metricsRow}>
               <View style={styles.metricItem}>
-                <Ionicons name="cube-outline" size={18} color="#2563EB" />
+                <Ionicons name="cube-outline" size={18} color="#64748B" />
                 <Text style={styles.metricValue}>{activeManifest.totalOrders} đơn</Text>
                 <Text style={styles.metricLabel}>Quy mô</Text>
               </View>
               <View style={styles.metricItem}>
-                <Ionicons name="navigate-outline" size={18} color="#059669" />
+                <Ionicons name="navigate-outline" size={18} color="#64748B" />
                 <Text style={styles.metricValue}>{activeManifest.totalDistanceKm?.toFixed(1) || 0} km</Text>
                 <Text style={styles.metricLabel}>Quãng đường</Text>
               </View>
               <View style={styles.metricItem}>
-                <Ionicons name="time-outline" size={18} color="#EA580C" />
+                <Ionicons name="time-outline" size={18} color="#64748B" />
                 <Text style={styles.metricValue}>{Math.round(activeManifest.estimatedDurationMinutes || 0)} p</Text>
                 <Text style={styles.metricLabel}>Ước tính</Text>
               </View>
               <View style={styles.metricItem}>
-                <Ionicons name="checkmark-done-outline" size={18} color="#7C3AED" />
+                <Ionicons name="checkmark-done-outline" size={18} color="#64748B" />
                 <Text style={styles.metricValue}>
                   {completedStops}/{totalStops}
                 </Text>
@@ -274,14 +277,14 @@ export const HomeScreen = ({ navigation }: any) => {
             {/* Current Step / Stop Target */}
             {currentStop ? (
               <View style={styles.currentStopContainer}>
-                <Text style={styles.sectionTitle}>CHẶNG CẦN THỰC HIỆN TIẾP THEO:</Text>
+                <Text style={styles.sectionTitle}>Chặng tiếp theo</Text>
                 <StopCard
                   stop={currentStop}
                   isCurrent={true}
                   changeBadge={recentlyChangedStops[currentStop.id]}
                   onPress={() => navigation.navigate('StopDetail', { stop: currentStop })}
                 />
-                <TouchableOpacity
+                <PressableScale
                   activeOpacity={0.85}
                   onPress={() =>
                     currentStop.status === 'ARRIVED'
@@ -293,20 +296,20 @@ export const HomeScreen = ({ navigation }: any) => {
                   <Ionicons name={currentStop.status === 'ARRIVED' ? 'checkmark-circle' : 'navigate'} size={18} color="#FFFFFF" />
                   <Text style={styles.actionButtonText}>
                     {currentStop.status === 'ARRIVED'
-                      ? 'TIẾP TỤC XÁC NHẬN TẠI ĐIỂM DỪNG'
+                      ? 'Tiếp tục xác nhận tại điểm dừng'
                       : currentStop.stopType === 'PICKUP'
-                        ? 'BẮT ĐẦU ĐI LẤY HÀNG'
+                        ? 'Bắt đầu đi lấy hàng'
                         : currentStop.stopType === 'RETURN'
-                          ? 'BẮT ĐẦU ĐI HOÀN HÀNG'
-                          : 'BẮT ĐẦU ĐI GIAO HÀNG'}
+                          ? 'Bắt đầu đi hoàn hàng'
+                          : 'Bắt đầu đi giao hàng'}
                   </Text>
-                </TouchableOpacity>
+                </PressableScale>
 
                 {upcomingStops.length > 0 && (
                   <View style={styles.upcomingBox}>
-                    <Text style={styles.sectionTitle}>CÁC ĐIỂM DỪNG TIẾP THEO ({upcomingStops.length}):</Text>
+                    <Text style={styles.sectionTitle}>Các điểm dừng sau ({upcomingStops.length})</Text>
                     {upcomingStops.slice(0, 3).map((stop) => (
-                      <TouchableOpacity
+                      <PressableScale
                         key={stop.id}
                         activeOpacity={0.8}
                         style={styles.upcomingRow}
@@ -323,12 +326,12 @@ export const HomeScreen = ({ navigation }: any) => {
                             {recentlyChangedStops[stop.id] === 'NEW' ? 'MỚI' : 'ĐỔI THỨ TỰ'}
                           </Text>
                         )}
-                      </TouchableOpacity>
+                      </PressableScale>
                     ))}
                     {upcomingStops.length > 3 && (
-                      <TouchableOpacity onPress={() => navigation.navigate('ManifestDetail', { manifestId: activeManifest.id })}>
+                      <PressableScale onPress={() => navigation.navigate('ManifestDetail', { manifestId: activeManifest.id })}>
                         <Text style={styles.upcomingMore}>Xem tất cả {upcomingStops.length} điểm dừng</Text>
-                      </TouchableOpacity>
+                      </PressableScale>
                     )}
                   </View>
                 )}
@@ -339,23 +342,23 @@ export const HomeScreen = ({ navigation }: any) => {
                 <Text style={styles.allDoneText}>Bạn đã hoàn tất tất cả điểm dừng trong chuyến này!</Text>
               </View>
             )}
-          </View>
+          </Reveal>
         ) : (
-          <View style={styles.emptyCard}>
-            <Ionicons name="bicycle-outline" size={48} color="#94A3B8" />
-            <Text style={styles.emptyTitle}>Chưa Có Chuyến Hàng Nào</Text>
+          <Reveal index={2} style={styles.emptyCard}>
+            <Ionicons name="cube-outline" size={40} color="#94A3B8" />
+            <Text style={styles.emptyTitle}>Chưa có chuyến hàng nào</Text>
             <Text style={styles.emptyDesc}>
-              Hãy giữ trạng thái TRỰC TUYẾN. Khi có đơn phù hợp, hệ thống sẽ tự chào đơn bằng hộp thoại nhận đơn kèm thông báo đẩy — bạn chỉ có vài chục giây để nhận. Chuyến đã nhận sẽ hiển thị ở đây.
+              Giữ trạng thái trực tuyến. Khi có đơn phù hợp, app sẽ hiện hộp thoại nhận đơn kèm thông báo — bạn có vài chục giây để nhận. Chuyến đã nhận hiển thị ở đây.
             </Text>
-            <TouchableOpacity onPress={handleRefresh} style={styles.refreshButton}>
+            <PressableScale onPress={handleRefresh} style={styles.refreshButton}>
               <Ionicons name="refresh" size={16} color="#2563EB" />
               <Text style={styles.refreshButtonText}>Kiểm tra chuyến mới</Text>
-            </TouchableOpacity>
-          </View>
+            </PressableScale>
+          </Reveal>
         )}
 
         {/* Quick Stats Footer */}
-        <View style={styles.quickStatsRow}>
+        <Reveal index={3} style={styles.quickStatsRow}>
           <View style={styles.statBox}>
             <Text style={styles.statBoxValue}>{completedStops}</Text>
             <Text style={styles.statBoxLabel}>Điểm dừng xong</Text>
@@ -368,7 +371,7 @@ export const HomeScreen = ({ navigation }: any) => {
             <Text style={styles.statBoxValue}>{openStops.length}</Text>
             <Text style={styles.statBoxLabel}>Điểm dừng còn lại</Text>
           </View>
-        </View>
+        </Reveal>
       </ScrollView>
     </SafeAreaView>
   );
@@ -651,19 +654,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#2563EB',
   },
+  // Một dải số liệu, các ô chia bằng đường kẻ mảnh (không phải ba thẻ rời).
   quickStatsRow: {
     flexDirection: 'row',
-    gap: 10,
     marginTop: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
   },
   statBox: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: '#E2E8F0',
   },
   statBoxValue: {
     fontSize: 16,
@@ -671,7 +678,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   statBoxLabel: {
-    fontSize: 10,
+    fontSize: 11,
     color: '#64748B',
     marginTop: 2,
   },

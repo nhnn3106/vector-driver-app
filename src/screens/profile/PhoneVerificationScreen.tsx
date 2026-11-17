@@ -9,9 +9,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -121,27 +121,27 @@ export const PhoneVerificationScreen = ({ navigation }: any) => {
                 autoFocus
               />
             </View>
-            <TouchableOpacity
+            <PressableScale
               style={styles.resendButton}
               onPress={sendCode}
               disabled={isSubmitting || resendIn > 0}>
               <Text style={[styles.resendText, (isSubmitting || resendIn > 0) && styles.resendTextDisabled]}>
                 {resendIn > 0 ? `Gửi lại mã (${resendIn}s)` : 'Gửi lại mã'}
               </Text>
-            </TouchableOpacity>
+            </PressableScale>
           </>
         )}
 
-        <TouchableOpacity
+        <PressableScale
           style={[styles.primaryButton, isSubmitting && styles.primaryButtonDisabled]}
           onPress={codeSent ? confirmCode : sendCode}
           disabled={isSubmitting}>
           {isSubmitting ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={styles.primaryButtonText}>{codeSent ? 'XÁC NHẬN MÃ' : 'GỬI MÃ XÁC THỰC'}</Text>
+            <Text style={styles.primaryButtonText}>{codeSent ? 'Xác nhận mã' : 'Gửi mã xác thực'}</Text>
           )}
-        </TouchableOpacity>
+        </PressableScale>
       </View>
     );
   };
@@ -149,10 +149,10 @@ export const PhoneVerificationScreen = ({ navigation }: any) => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Xác Minh Số Điện Thoại</Text>
+        </PressableScale>
+        <Text style={styles.headerTitle}>Xác minh số điện thoại</Text>
         <View style={styles.backButton} />
       </View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>

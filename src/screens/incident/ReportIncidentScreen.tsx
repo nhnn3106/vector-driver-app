@@ -4,12 +4,12 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   TextInput,
   ScrollView,
   Alert,
-  ActivityIndicator
+  ActivityIndicator,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -141,10 +141,10 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Báo Cáo Sự Cố</Text>
+        </PressableScale>
+        <Text style={styles.headerTitle}>Báo cáo sự cố</Text>
         <View style={{ width: 22 }} />
       </View>
 
@@ -156,12 +156,12 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
           </Text>
         </View>
 
-        <Text style={styles.label}>1. LOẠI SỰ CỐ *</Text>
+        <Text style={styles.label}>1. Loại sự cố *</Text>
         <View style={styles.typeRow}>
           {INCIDENT_OPTIONS.map((option) => {
             const selected = option.type === incidentType;
             return (
-              <TouchableOpacity
+              <PressableScale
                 key={option.type}
                 activeOpacity={0.85}
                 onPress={() => setIncidentType(option.type)}
@@ -172,12 +172,12 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
                 <Ionicons name={option.icon} size={20} color={selected ? '#DC2626' : '#64748B'} />
                 <Text style={[styles.typeOptionText, selected && styles.typeOptionTextSelected]}>{option.label}</Text>
                 <Text style={styles.typeOptionHint}>{option.hint}</Text>
-              </TouchableOpacity>
+              </PressableScale>
             );
           })}
         </View>
 
-        <Text style={styles.label}>2. MÔ TẢ CHI TIẾT *</Text>
+        <Text style={styles.label}>2. Mô tả chi tiết *</Text>
         <TextInput
           style={styles.textInput}
           placeholder={incidentType === 'BREAKDOWN'
@@ -189,15 +189,15 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
           numberOfLines={4}
         />
 
-        <Text style={styles.label}>3. HÌNH ẢNH HIỆN TRƯỜNG (NẾU CÓ)</Text>
-        <TouchableOpacity onPress={handlePickPhoto} style={styles.cameraBox}>
+        <Text style={styles.label}>3. Hình ảnh hiện trường (nếu có)</Text>
+        <PressableScale onPress={handlePickPhoto} style={styles.cameraBox}>
           <Ionicons name="camera-outline" size={28} color="#64748B" />
           <Text style={styles.cameraBoxText}>
             {imageUri ? 'Đã đính kèm ảnh (Chạm để chụp lại)' : 'Chụp ảnh hiện trường'}
           </Text>
-        </TouchableOpacity>
+        </PressableScale>
 
-        <TouchableOpacity
+        <PressableScale
           activeOpacity={0.85}
           onPress={handleSubmit}
           disabled={isSubmitting}
@@ -208,10 +208,10 @@ export const ReportIncidentScreen = ({ route, navigation }: any) => {
           ) : (
             <>
               <Ionicons name="warning" size={20} color="#FFFFFF" />
-              <Text style={styles.submitButtonText}>GỬI BÁO CÁO CHO ĐIỀU PHỐI VIÊN</Text>
+              <Text style={styles.submitButtonText}>Gửi báo cáo cho điều phối viên</Text>
             </>
           )}
-        </TouchableOpacity>
+        </PressableScale>
       </ScrollView>
     </SafeAreaView>
   );

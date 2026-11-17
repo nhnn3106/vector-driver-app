@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { authApi } from '../../api/authApi';
 import { confirmPhoneCode, sendPhoneCode, type PhoneConfirmation } from '../../services/firebasePhoneAuth';
@@ -82,7 +83,7 @@ export const ForgotPasswordScreen = ({ navigation }: any) => {
           {requestStep && <>
             <Label text="Số điện thoại" />
             <Field icon="call-outline" placeholder="Nhập số điện thoại đã đăng ký" value={username} onChangeText={setUsername} autoCapitalize="none" autoComplete="tel" keyboardType="phone-pad" />
-            <PrimaryButton label="GỬI MÃ XÁC THỰC" loading={isLoading} onPress={requestCode} />
+            <PrimaryButton label="Gửi mã xác thực" loading={isLoading} onPress={requestCode} />
           </>}
           {step === 'reset' && <>
             <Label text="Mã xác thực" />
@@ -91,12 +92,12 @@ export const ForgotPasswordScreen = ({ navigation }: any) => {
             <Field icon="lock-closed-outline" placeholder="Nhập mật khẩu mới" value={newPassword} onChangeText={setNewPassword} secureTextEntry autoComplete="new-password" />
             <Label text="Xác nhận mật khẩu mới" />
             <Field icon="lock-closed-outline" placeholder="Nhập lại mật khẩu mới" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoComplete="new-password" />
-            <PrimaryButton label="ĐỔI MẬT KHẨU" loading={isLoading} onPress={submitReset} />
-            <TouchableOpacity onPress={() => setStep('request')} style={styles.secondaryAction}><Text style={styles.secondaryText}>Dùng tài khoản khác</Text></TouchableOpacity>
+            <PrimaryButton label="Đổi mật khẩu" loading={isLoading} onPress={submitReset} />
+            <PressableScale onPress={() => setStep('request')} style={styles.secondaryAction}><Text style={styles.secondaryText}>Dùng tài khoản khác</Text></PressableScale>
           </>}
-          {step === 'complete' && <PrimaryButton label="QUAY LẠI ĐĂNG NHẬP" loading={false} onPress={() => navigation.replace('Login')} />}
+          {step === 'complete' && <PrimaryButton label="Quay lại đăng nhập" loading={false} onPress={() => navigation.replace('Login')} />}
         </View>
-        {step !== 'complete' && <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}><Text style={styles.secondaryText}>Quay lại đăng nhập</Text></TouchableOpacity>}
+        {step !== 'complete' && <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}><Text style={styles.secondaryText}>Quay lại đăng nhập</Text></PressableScale>}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -104,7 +105,7 @@ export const ForgotPasswordScreen = ({ navigation }: any) => {
 
 const Label = ({ text }: { text: string }) => <Text style={styles.inputLabel}>{text}</Text>;
 const Field = ({ icon, ...props }: any) => <View style={styles.inputWrapper}><Ionicons name={icon} size={20} color="#6B7280" style={styles.inputIcon} /><TextInput style={styles.input} {...props} /></View>;
-const PrimaryButton = ({ label, loading, onPress }: { label: string; loading: boolean; onPress: () => void }) => <TouchableOpacity activeOpacity={0.85} onPress={onPress} disabled={loading} style={[styles.primaryButton, loading && styles.disabledButton]}>{loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>{label}</Text>}</TouchableOpacity>;
+const PrimaryButton = ({ label, loading, onPress }: { label: string; loading: boolean; onPress: () => void }) => <PressableScale activeOpacity={0.85} onPress={onPress} disabled={loading} style={[styles.primaryButton, loading && styles.disabledButton]}>{loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>{label}</Text>}</PressableScale>;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' }, scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 }, header: { alignItems: 'center', marginBottom: 32 },

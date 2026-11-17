@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 
 import { DriverColors } from '../constants/driver-theme';
 import type { DemandHeatmapMapProps } from './DemandHeatmapMap.types';
@@ -15,7 +16,7 @@ export default function DemandHeatmapMap({ cells, onSelectCell }: DemandHeatmapM
       <Text style={styles.title}>Bản đồ heatmap có trên ứng dụng di động</Text>
       <ScrollView style={styles.list}>
         {cells.map((cell) => (
-          <TouchableOpacity
+          <PressableScale
             key={`${cell.lat},${cell.lng}`}
             style={styles.row}
             onPress={() => onSelectCell(cell)}
@@ -25,7 +26,7 @@ export default function DemandHeatmapMap({ cells, onSelectCell }: DemandHeatmapM
               {cell.lat.toFixed(3)}, {cell.lng.toFixed(3)} · {cell.orders} đơn · {cell.drivers} tài xế
             </Text>
             <Text style={styles.rowLevel}>{LEVEL_LABEL[cell.level]}</Text>
-          </TouchableOpacity>
+          </PressableScale>
         ))}
       </ScrollView>
     </View>

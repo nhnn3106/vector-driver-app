@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
+import { TabIcon } from '../components/motion/TabIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuthStore } from '../store/useAuthStore';
@@ -41,6 +42,8 @@ import { OutboxCoordinator } from '../outbox/OutboxCoordinator';
 import { OutboxSyncLabScreen } from '../screens/dev/OutboxSyncLabScreen';
 import { CallManager } from '../call/CallManager';
 
+const SHEET_SCREEN = { animation: 'slide_from_bottom' } as const;
+
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
@@ -50,6 +53,8 @@ function HomeTabs() {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
+        // Đổi tab: nội dung trượt nhẹ sang ngang thay vì bật ra tức thì.
+        animation: 'shift',
         tabBarActiveTintColor: '#2563EB',
         tabBarInactiveTintColor: '#94A3B8',
         tabBarStyle: {
@@ -63,8 +68,8 @@ function HomeTabs() {
           fontSize: 10,
           fontWeight: '700',
         },
-        tabBarIcon: ({ focused, color, size }) => {
-          let iconName: any = 'home';
+        tabBarIcon: ({ focused, color }) => {
+          let iconName: keyof typeof Ionicons.glyphMap = 'home';
           if (route.name === 'Home') {
             iconName = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Discovery') {
@@ -78,15 +83,15 @@ function HomeTabs() {
           } else if (route.name === 'Profile') {
             iconName = focused ? 'person' : 'person-outline';
           }
-          return <Ionicons name={iconName} size={20} color={color} />;
+          return <TabIcon name={iconName} color={color} focused={focused} />;
         },
       })}
     >
-      <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Trang Chủ' }} />
-      <Tab.Screen name="Demand" component={DemandScreen} options={{ tabBarLabel: 'Nhu Cầu' }} />
-      <Tab.Screen name="Wallet" component={WalletScreen} options={{ tabBarLabel: 'Ví & Thanh toán' }} />
-      <Tab.Screen name="History" component={HistoryScreen} options={{ tabBarLabel: 'Lịch Sử' }} />
-      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Hồ Sơ' }} />
+      <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Trang chủ' }} />
+      <Tab.Screen name="Demand" component={DemandScreen} options={{ tabBarLabel: 'Nhu cầu' }} />
+      <Tab.Screen name="Wallet" component={WalletScreen} options={{ tabBarLabel: 'Ví' }} />
+      <Tab.Screen name="History" component={HistoryScreen} options={{ tabBarLabel: 'Lịch sử' }} />
+      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Hồ sơ' }} />
     </Tab.Navigator>
   );
 }
@@ -120,7 +125,9 @@ export function AppNavigator() {
   return (
     <>
     <OutboxCoordinator />
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
+    {/* Màn hình thường trượt từ phải; màn hình là một việc làm xong rồi đóng (báo sự cố,
+        nạp / rút tiền) trượt từ dưới lên như một tấm phủ. */}
+    <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       {!token ? (
         <>
           <Stack.Screen name="Login" component={LoginScreen} />
@@ -139,10 +146,10 @@ export function AppNavigator() {
           <Stack.Screen name="StopDetail" component={StopDetailScreen} />
           <Stack.Screen name="ProofOfDelivery" component={ProofOfDeliveryScreen} />
           <Stack.Screen name="FailedDelivery" component={FailedDeliveryScreen} />
-          <Stack.Screen name="ReportIncident" component={ReportIncidentScreen} />
+          <Stack.Screen name="ReportIncident" component={ReportIncidentScreen} options={SHEET_SCREEN} />
           <Stack.Screen name="Route" component={RouteScreen} />
-          <Stack.Screen name="WalletDeposit" component={WalletDepositScreen} />
-          <Stack.Screen name="Withdraw" component={WithdrawScreen} />
+          <Stack.Screen name="WalletDeposit" component={WalletDepositScreen} options={SHEET_SCREEN} />
+          <Stack.Screen name="Withdraw" component={WithdrawScreen} options={SHEET_SCREEN} />
           <Stack.Screen name="BankAccounts" component={BankAccountsScreen} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
           <Stack.Screen name="NotificationDetail" component={NotificationDetailScreen} />

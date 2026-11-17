@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { DriverColors, DriverRadii, DriverShadow } from '../../constants/driver-theme';
 import { useNavigation } from '@react-navigation/native';
@@ -7,6 +8,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
+import { Reveal } from '@/components/motion/Reveal';
+import { CountUpText } from '@/components/motion/CountUpText';
+import { formatVnd } from '../../utils/money';
 
 export function WalletScreen() {
   const navigation = useNavigation<any>();
@@ -35,7 +39,7 @@ export function WalletScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-    <ScreenHeader title="Ví & Thanh Toán" />
+    <ScreenHeader title="Ví" />
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.contentContainer}
@@ -43,51 +47,48 @@ export function WalletScreen() {
     >
       
       {/* Wallet Balance Card */}
-      <View style={styles.balanceCard}>
+      <Reveal style={styles.balanceCard}>
         <View style={styles.balanceHeader}>
           <Text style={styles.balanceLabel}>Số dư khả dụng</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('History')} style={styles.historyBtn}>
+          <PressableScale onPress={() => navigation.navigate('History')} style={styles.historyBtn}>
             <Ionicons name="time-outline" size={16} color="#FFF" />
             <Text style={styles.historyText}>Lịch sử</Text>
-          </TouchableOpacity>
+          </PressableScale>
         </View>
-        <Text style={styles.balanceAmount}>{balance.toLocaleString('vi-VN')} đ</Text>
+        <CountUpText value={balance} format={formatVnd} style={styles.balanceAmount} />
 
         <View style={styles.actionRow}>
-          <TouchableOpacity 
+          <PressableScale 
             style={[styles.actionBtn, styles.withdrawBtn]} 
             onPress={() => navigation.navigate('Withdraw')}
           >
             <Ionicons name="arrow-up" size={18} color={DriverColors.primary} />
             <Text style={styles.withdrawBtnText}>Rút tiền</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
+          </PressableScale>
+          <PressableScale
             style={[styles.actionBtn, styles.depositBtn]}
             onPress={() => navigation.navigate('WalletDeposit')}
           >
             <Ionicons name="arrow-down" size={18} color="#FFF" />
             <Text style={styles.depositBtnText}>Nạp tiền</Text>
-          </TouchableOpacity>
+          </PressableScale>
         </View>
-      </View>
+      </Reveal>
 
       {/* Services */}
-      <Text style={styles.sectionTitle}>Dịch vụ thanh toán</Text>
-      <View style={styles.serviceRow}>
-        <TouchableOpacity style={styles.serviceItem} onPress={() => navigation.navigate('History')}>
-          <View style={[styles.serviceIconWrap, { backgroundColor: '#F0F6FF' }]}>
-            <Ionicons name="receipt-outline" size={24} color={DriverColors.primary} />
-          </View>
+      <Reveal index={1} style={styles.serviceList}>
+        <PressableScale style={styles.serviceRow} scaleTo={0.98} onPress={() => navigation.navigate('History')}>
+          <Ionicons name="receipt-outline" size={20} color={DriverColors.body} />
           <Text style={styles.serviceLabel}>Lịch sử giao dịch</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.serviceItem} onPress={() => navigation.navigate('BankAccounts')}>
-          <View style={[styles.serviceIconWrap, { backgroundColor: '#F0FFF4' }]}>
-            <Ionicons name="card-outline" size={24} color={DriverColors.success} />
-          </View>
-          <Text style={styles.serviceLabel}>Ngân hàng</Text>
-        </TouchableOpacity>
-      </View>
+          <Ionicons name="chevron-forward" size={18} color={DriverColors.muted} />
+        </PressableScale>
+        <View style={styles.serviceDivider} />
+        <PressableScale style={styles.serviceRow} scaleTo={0.98} onPress={() => navigation.navigate('BankAccounts')}>
+          <Ionicons name="card-outline" size={20} color={DriverColors.body} />
+          <Text style={styles.serviceLabel}>Tài khoản ngân hàng</Text>
+          <Ionicons name="chevron-forward" size={18} color={DriverColors.muted} />
+        </PressableScale>
+      </Reveal>
 
     </ScrollView>
     </SafeAreaView>
@@ -176,33 +177,30 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: 'bold',
   },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: DriverColors.heading,
-    marginBottom: 12,
+  // Danh sách thao tác: một khối, các dòng chia bằng đường kẻ (không phải ô icon tô nền).
+  serviceList: {
+    backgroundColor: DriverColors.background,
+    borderRadius: DriverRadii.medium,
+    borderWidth: 1,
+    borderColor: DriverColors.border,
+    overflow: 'hidden',
   },
   serviceRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-  },
-  serviceItem: {
     alignItems: 'center',
-    width: '30%',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
   },
-  serviceIconWrap: {
-    width: 60,
-    height: 60,
-    borderRadius: DriverRadii.medium,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
+  serviceDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 48,
+    backgroundColor: DriverColors.border,
   },
   serviceLabel: {
-    fontSize: 12,
-    color: DriverColors.body,
+    flex: 1,
+    fontSize: 15,
+    color: DriverColors.heading,
     fontWeight: '600',
-    textAlign: 'center',
   },
 });

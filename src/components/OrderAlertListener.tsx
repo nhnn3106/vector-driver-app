@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import axios from 'axios';
 import { dispatchApi } from '../api/dispatchApi';
+import { formatVnd } from '../utils/money';
 import { ratingApi } from '../api/ratingApi';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTaskStore } from '../store/useTaskStore';
@@ -289,7 +291,6 @@ export function OrderAlertListener() {
   const effectiveFeeRate = platformFeeRate ?? DEFAULT_PLATFORM_FEE_RATE;
   const estimatedDriverEarning = Math.round(totalShippingFee * (1 - effectiveFeeRate));
   const feeRateLabel = `${Math.round(effectiveFeeRate * 100)}%`;
-  const formatVnd = (value: number) => `${value.toLocaleString('vi-VN')}đ`;
 
   return (
     <Modal visible transparent animationType="slide">
@@ -297,7 +298,7 @@ export function OrderAlertListener() {
         <View style={styles.container}>
           {isAddon ? (
             <>
-              <Text style={styles.title}>{firstStopChanged ? 'ĐƠN GHÉP MỚI · ĐỔI ĐIỂM ĐANG ĐI' : 'ĐƠN GHÉP MỚI'}</Text>
+              <Text style={styles.title}>{firstStopChanged ? 'Đơn ghép mới · đổi điểm đang đi' : 'Đơn ghép mới'}</Text>
               <ScrollView style={styles.addonScroll} showsVerticalScrollIndicator>
               <Text style={styles.text}>
                 {newOrderIds.length} đơn ghép mới vào lộ trình hiện tại của bạn.
@@ -354,7 +355,7 @@ export function OrderAlertListener() {
             </>
           ) : (
             <>
-              <Text style={styles.title}>ĐƠN HÀNG MỚI!</Text>
+              <Text style={styles.title}>Đơn hàng mới</Text>
               <Text style={styles.text}>Mã lộ trình: {offeredManifest!.manifestCode}</Text>
               <Text style={styles.text}>
                 {offeredUnitCount} kiện · {offeredStopCount} điểm dừng
@@ -376,29 +377,29 @@ export function OrderAlertListener() {
 
           {!showReasonSheet && (
           <View style={styles.buttonRow}>
-            <TouchableOpacity
+            <PressableScale
               style={[styles.button, styles.btnReject]}
               onPress={isAddon ? handleRejectAddon : () => void handleRejectManifest()}
               disabled={isProcessing}
             >
               <Text style={[styles.btnText, styles.rejectText]}>Từ chối</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+            </PressableScale>
+            <PressableScale
               style={[styles.button, styles.btnAccept]}
               onPress={isAddon ? handleAcceptAddon : handleAcceptManifest}
               disabled={isProcessing}
             >
               {isProcessing ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Chấp nhận</Text>}
-            </TouchableOpacity>
+            </PressableScale>
           </View>
           )}
           {!isAddon && !showReasonSheet && (
-            <TouchableOpacity onPress={() => {
+            <PressableScale onPress={() => {
                 setReasonError(null);
                 setReasonSheetFor(offeredManifest!.id);
               }} disabled={isProcessing}>
               <Text style={styles.reasonLink}>Từ chối kèm lý do</Text>
-            </TouchableOpacity>
+            </PressableScale>
           )}
         </View>
       </View>

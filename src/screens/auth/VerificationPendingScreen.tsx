@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 
@@ -63,18 +64,18 @@ export const VerificationPendingScreen = ({ navigation }: any) => {
               <Text style={styles.reasonLabel}>Lý do từ chối</Text>
               <Text style={styles.reasonText}>{rejectReason || 'Không có lý do cụ thể.'}</Text>
             </View>
-            <TouchableOpacity
+            <PressableScale
               activeOpacity={0.85}
               onPress={() => navigation.navigate('ResubmitDocuments')}
               style={styles.resubmitButton}
             >
               <Ionicons name="document-text-outline" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
               <Text style={styles.retryButtonText}>Nộp lại hồ sơ</Text>
-            </TouchableOpacity>
+            </PressableScale>
           </>
         )}
 
-        <TouchableOpacity
+        <PressableScale
           activeOpacity={0.85}
           onPress={handleRetry}
           disabled={isChecking}
@@ -88,15 +89,15 @@ export const VerificationPendingScreen = ({ navigation }: any) => {
               <Text style={styles.retryButtonText}>Kiểm tra lại</Text>
             </>
           )}
-        </TouchableOpacity>
+        </PressableScale>
 
-        <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
+        <PressableScale onPress={handleLogout} style={styles.logoutButton}>
           <Text style={styles.logoutButtonText}>Đăng xuất</Text>
-        </TouchableOpacity>
+        </PressableScale>
       </View>
 
       <View style={styles.footer}>
-        <Text style={styles.footerText}>Hệ Thống Phân Chuyến & Gom Đơn Tự Động Vector</Text>
+        <Text style={styles.footerText}>Hệ thống phân chuyến và gom đơn tự động Vector</Text>
       </View>
     </ScrollView>
   );

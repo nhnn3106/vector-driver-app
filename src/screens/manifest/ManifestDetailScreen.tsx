@@ -5,8 +5,8 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  TouchableOpacity
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
 import { StopCard } from '../../components/StopCard';
@@ -119,11 +119,11 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
       {/* Header Info */}
       <View style={styles.header}>
         <View style={styles.headerTitleRow}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
             <Ionicons name="arrow-back" size={22} color="#0F172A" />
-          </TouchableOpacity>
+          </PressableScale>
           <View>
-            <Text style={styles.title}>{manifest?.manifestCode || 'Chi Tiết Chuyến'}</Text>
+            <Text style={styles.title}>{manifest?.manifestCode || 'Chi tiết chuyến'}</Text>
             <Text style={styles.subtitle}>
               Lộ trình tuần tự tối ưu bởi AI ({stopGroups.length} điểm dừng)
             </Text>
@@ -134,11 +134,11 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
         <View style={styles.legendRow}>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: '#10B981' }]} />
-            <Text style={styles.legendText}>Lấy Hàng (PICKUP)</Text>
+            <Text style={styles.legendText}>Lấy hàng</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: '#F97316' }]} />
-            <Text style={styles.legendText}>Giao Hàng (DELIVERY)</Text>
+            <Text style={styles.legendText}>Giao hàng</Text>
           </View>
         </View>
       </View>
@@ -153,7 +153,7 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
           const isExpanded = item.stops.length === 1 || isCurrentGroup || expandedGroupKeys.has(item.key);
           return (
             <View style={[styles.stopGroup, isCurrentGroup && styles.stopGroupCurrent]}>
-              <TouchableOpacity
+              <PressableScale
                 style={styles.stopGroupHeader}
                 activeOpacity={0.8}
                 onPress={() => toggleStopGroup(item)}
@@ -170,7 +170,7 @@ export const ManifestDetailScreen = ({ route, navigation }: any) => {
                 {item.stops.length > 1 && (
                   <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={20} color="#64748B" />
                 )}
-              </TouchableOpacity>
+              </PressableScale>
               {isExpanded && (
                 <View style={styles.stopGroupChildren}>
                   {item.stops.map((stop) => (

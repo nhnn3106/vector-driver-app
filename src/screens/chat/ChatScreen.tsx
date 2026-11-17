@@ -7,9 +7,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { io, Socket } from 'socket.io-client';
@@ -227,9 +227,9 @@ export const ChatScreen = ({ navigation, route }: any) => {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
+        </PressableScale>
         <View style={styles.headerText}>
           <Text style={styles.headerTitle}>{isIncident ? 'Nhắn quản trị viên' : 'Nhắn tin doanh nghiệp'}</Text>
           {orderCode ? <Text style={styles.headerSubtitle}>Đơn {orderCode}</Text> : null}
@@ -237,7 +237,7 @@ export const ChatScreen = ({ navigation, route }: any) => {
         </View>
         <View style={[styles.statusDot, connection === 'joined' ? styles.statusOnline : styles.statusOffline]} />
         {canCall && !closed && (
-          <TouchableOpacity
+          <PressableScale
             onPress={() =>
               isIncident
                 ? startIncidentCall(incidentId as string, incidentCode)
@@ -248,7 +248,7 @@ export const ChatScreen = ({ navigation, route }: any) => {
             accessibilityLabel={isIncident ? 'Gọi thoại cho quản trị viên' : 'Gọi thoại cho doanh nghiệp'}
           >
             <Ionicons name="call" size={18} color="#FFFFFF" />
-          </TouchableOpacity>
+          </PressableScale>
         )}
       </View>
 
@@ -305,7 +305,7 @@ export const ChatScreen = ({ navigation, route }: any) => {
             multiline
             maxLength={1000}
           />
-          <TouchableOpacity
+          <PressableScale
             style={[styles.sendButton, !canSend && styles.sendButtonDisabled]}
             onPress={handleSend}
             disabled={!canSend}
@@ -315,7 +315,7 @@ export const ChatScreen = ({ navigation, route }: any) => {
             ) : (
               <Ionicons name="send" size={18} color="#FFFFFF" />
             )}
-          </TouchableOpacity>
+          </PressableScale>
         </View>
         )}
       </KeyboardAvoidingView>

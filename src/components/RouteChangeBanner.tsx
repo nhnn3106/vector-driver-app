@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, TouchableOpacity, Vibration, View } from 'react-native';
+import { StyleSheet, Text, Vibration, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../store/useTaskStore';
@@ -31,7 +32,7 @@ export function RouteChangeBanner() {
 
   return (
     <View pointerEvents="box-none" style={[styles.host, { top: insets.top + 68 }]}>
-      <TouchableOpacity activeOpacity={0.9} onPress={dismiss} style={styles.banner}>
+      <PressableScale activeOpacity={0.9} onPress={dismiss} style={styles.banner}>
         <Ionicons name="swap-vertical" size={22} color="#92400E" />
         <View style={styles.body}>
           <Text style={styles.title}>Điểm tiếp theo đã đổi</Text>
@@ -41,7 +42,7 @@ export function RouteChangeBanner() {
           </Text>
         </View>
         <Ionicons name="close" size={18} color="#92400E" />
-      </TouchableOpacity>
+      </PressableScale>
     </View>
   );
 }

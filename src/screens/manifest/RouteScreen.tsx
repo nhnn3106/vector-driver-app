@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
-import { Alert, StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { Alert, StyleSheet, View, Text } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -279,9 +280,9 @@ export default function RouteScreen({ navigation }: any) {
 
       {/* Back Button */}
       <SafeAreaView style={styles.backButtonContainer} pointerEvents="box-none">
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <PressableScale style={styles.backButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color="#0F172A" />
-        </TouchableOpacity>
+        </PressableScale>
       </SafeAreaView>
 
       {/* Info Panel Overlaid on Map */}
@@ -324,7 +325,7 @@ export default function RouteScreen({ navigation }: any) {
 
           {/* Nhắn tin + gọi tách thành hàng riêng, chia đều bề ngang để không tràn khỏi thẻ. */}
           <View style={styles.contactRow}>
-            <TouchableOpacity
+            <PressableScale
               style={styles.chatButton}
               onPress={() =>
                 navigation.navigate('Chat', { orderId: currentStop.orderId, orderCode: currentStop.orderCode })
@@ -332,20 +333,20 @@ export default function RouteScreen({ navigation }: any) {
             >
               <Ionicons name="chatbubble-ellipses-outline" size={18} color={DriverColors.primary} />
               <Text style={styles.chatButtonText} numberOfLines={1}>Nhắn tin</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+            </PressableScale>
+            <PressableScale
               style={styles.callButton}
               onPress={() => startOrderCall(currentStop.orderId, currentStop.orderCode)}
               accessibilityLabel="Gọi thoại cho doanh nghiệp"
             >
               <Ionicons name="call" size={18} color="#FFFFFF" />
               <Text style={styles.callButtonText} numberOfLines={1}>Gọi</Text>
-            </TouchableOpacity>
+            </PressableScale>
           </View>
           
           {/* Action Button */}
           {distanceToStop !== null && distanceToStop < 20 && (
-            <TouchableOpacity 
+            <PressableScale 
               style={[
                 styles.actionButton,
                 isPickup ? styles.pickupAction : styles.deliveryAction,
@@ -358,7 +359,7 @@ export default function RouteScreen({ navigation }: any) {
               <Text style={styles.actionButtonText}>
                 {stopActionLabel(currentStop.stopType, hasArrived)}
               </Text>
-            </TouchableOpacity>
+            </PressableScale>
           )}
 
           {isOutsideGeofence && !hasArrived && (

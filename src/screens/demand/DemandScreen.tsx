@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
@@ -70,13 +71,13 @@ export const DemandScreen = () => {
             {heatmap ? `Cập nhật lúc ${formatTime(heatmap.generatedAt)}` : 'Đang chờ dữ liệu'}
           </Text>
         </View>
-        <TouchableOpacity style={styles.iconButton} onPress={load} disabled={isLoading || !hasLocation}>
+        <PressableScale style={styles.iconButton} onPress={load} disabled={isLoading || !hasLocation}>
           {isLoading ? (
             <ActivityIndicator size="small" color={DriverColors.primary} />
           ) : (
             <Ionicons name="refresh" size={20} color={DriverColors.primary} />
           )}
-        </TouchableOpacity>
+        </PressableScale>
       </View>
 
       <View style={styles.mapWrap}>
@@ -104,9 +105,9 @@ export const DemandScreen = () => {
           </View>
         )}
 
-        <TouchableOpacity style={styles.locateButton} onPress={() => setRecenterKey((key) => key + 1)}>
+        <PressableScale style={styles.locateButton} onPress={() => setRecenterKey((key) => key + 1)}>
           <Ionicons name="locate" size={22} color={DriverColors.primary} />
-        </TouchableOpacity>
+        </PressableScale>
 
         <View style={styles.legend}>
           {(['LOW', 'MEDIUM', 'HIGH'] as DemandLevel[]).map((level) => (
@@ -122,9 +123,9 @@ export const DemandScreen = () => {
             <View style={styles.sheetHeader}>
               <View style={[styles.legendDot, { backgroundColor: LEVEL_META[selected.level].color }]} />
               <Text style={styles.sheetTitle}>Mức nhu cầu: {LEVEL_META[selected.level].label}</Text>
-              <TouchableOpacity onPress={() => setSelected(null)}>
+              <PressableScale onPress={() => setSelected(null)}>
                 <Ionicons name="close" size={20} color={DriverColors.muted} />
-              </TouchableOpacity>
+              </PressableScale>
             </View>
             <View style={styles.statsRow}>
               <View style={styles.stat}>

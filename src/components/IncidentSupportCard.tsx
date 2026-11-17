@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 
 import { incidentApi } from '../api/incidentApi';
@@ -49,16 +50,16 @@ export function IncidentSupportCard({ driverId, onOpenChat }: {
         Giữ hàng tại chỗ tới khi tài xế mới tới lấy. Cần hỗ trợ thì nhắn hoặc gọi quản trị viên.
       </Text>
       <View style={styles.actions}>
-        <TouchableOpacity
+        <PressableScale
           style={[styles.button, styles.chatButton]}
           activeOpacity={0.8}
           onPress={() => onOpenChat({ incidentId, incidentCode: code })}
         >
           <Ionicons name="chatbubbles" size={16} color="#1D4ED8" />
           <Text style={[styles.buttonText, styles.chatButtonText]}>Nhắn tin</Text>
-        </TouchableOpacity>
+        </PressableScale>
         {canCall && (
-          <TouchableOpacity
+          <PressableScale
             style={[styles.button, styles.callButton, isInCall && styles.disabled]}
             activeOpacity={0.8}
             disabled={isInCall}
@@ -66,7 +67,7 @@ export function IncidentSupportCard({ driverId, onOpenChat }: {
           >
             <Ionicons name="call" size={16} color="#FFFFFF" />
             <Text style={[styles.buttonText, styles.callButtonText]}>Gọi</Text>
-          </TouchableOpacity>
+          </PressableScale>
         )}
       </View>
     </View>

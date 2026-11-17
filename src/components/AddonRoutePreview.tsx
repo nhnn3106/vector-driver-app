@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { ManifestAddonOfferMetrics, ManifestAddonOfferStop, ManifestStop } from '../types';
 import { DriverColors, DriverRadii } from '../constants/driver-theme';
 import { diffRoute } from '../utils/routeDiff';
@@ -35,7 +36,7 @@ export function AddonRoutePreview({ currentStops, proposedStops, metrics }: Addo
 
   return (
     <View style={styles.wrapper}>
-      <Text style={styles.heading}>LỘ TRÌNH MỚI ({diff.stops.length} điểm dừng còn lại)</Text>
+      <Text style={styles.heading}>Lộ trình mới ({diff.stops.length} điểm dừng còn lại)</Text>
 
       {firstStopChanged && newFirst && (
         <View style={styles.warning}>
@@ -91,9 +92,9 @@ export function AddonRoutePreview({ currentStops, proposedStops, metrics }: Addo
       })}
 
       {(hidden > 0 || expanded) && diff.stops.length > COLLAPSED_COUNT && (
-        <TouchableOpacity onPress={() => setExpanded((value) => !value)} style={styles.toggle}>
+        <PressableScale onPress={() => setExpanded((value) => !value)} style={styles.toggle}>
           <Text style={styles.toggleText}>{expanded ? 'Thu gọn' : `Xem tất cả (+${hidden})`}</Text>
-        </TouchableOpacity>
+        </PressableScale>
       )}
     </View>
   );

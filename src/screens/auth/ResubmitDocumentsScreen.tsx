@@ -9,9 +9,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -234,10 +234,10 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.back} disabled={!!submitStatus}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.back} disabled={!!submitStatus}>
           <Ionicons name="chevron-back" size={20} color="#0056D2" />
           <Text style={styles.backText}>Quay lại</Text>
-        </TouchableOpacity>
+        </PressableScale>
         <Text style={styles.title}>Nộp lại hồ sơ</Text>
         {rejectReason ? (
           <View style={styles.reasonBox}>
@@ -310,7 +310,7 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
         </View>
         <Input label="Hạn đăng kiểm * (dd/MM/yyyy)" value={inspectionExpiryDate} onChangeText={setInspectionExpiryDate} />
 
-        <TouchableOpacity
+        <PressableScale
           style={[styles.submit, !!submitStatus && styles.submitDisabled]}
           onPress={submit}
           disabled={!!submitStatus}
@@ -322,9 +322,9 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
               <Text style={styles.submitText}>{submitStatus}</Text>
             </View>
           ) : (
-            <Text style={styles.submitText}>GỬI LẠI HỒ SƠ</Text>
+            <Text style={styles.submitText}>Gửi lại hồ sơ</Text>
           )}
-        </TouchableOpacity>
+        </PressableScale>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -333,7 +333,7 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
 const PhotoCard = ({ title, hint, uri, busy = false, onPress }: {
   title: string; hint: string; uri: string | null; busy?: boolean; onPress: () => void;
 }) => (
-  <TouchableOpacity style={styles.photoCard} onPress={onPress} disabled={busy} activeOpacity={0.85}>
+  <PressableScale style={styles.photoCard} onPress={onPress} disabled={busy} activeOpacity={0.85}>
     {uri ? <Image source={{ uri }} style={styles.thumb} /> : (
       <View style={styles.photoIcon}><Ionicons name="camera-outline" size={22} color="#0056D2" /></View>
     )}
@@ -342,7 +342,7 @@ const PhotoCard = ({ title, hint, uri, busy = false, onPress }: {
       <Text style={styles.photoHint}>{busy ? 'Đang đọc thông tin từ ảnh...' : uri ? 'Đã chụp — chạm để chụp lại' : hint}</Text>
     </View>
     {busy ? <ActivityIndicator color="#0056D2" /> : <Ionicons name="chevron-forward" size={18} color="#94A3B8" />}
-  </TouchableOpacity>
+  </PressableScale>
 );
 
 const Input = ({ label, editable = true, ...props }: {

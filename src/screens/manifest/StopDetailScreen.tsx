@@ -5,10 +5,10 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
   Linking,
   Alert,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useTaskStore } from '../../store/useTaskStore';
@@ -148,10 +148,10 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Chi Tiết Điểm Dừng #{stop.sequenceOrder}</Text>
+        </PressableScale>
+        <Text style={styles.headerTitle}>Chi tiết điểm dừng {stop.sequenceOrder}</Text>
         <View style={{ width: 22 }} />
       </View>
 
@@ -165,9 +165,9 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
                 Lộ trình vừa thay đổi. Hãy đi tới Trạm #{currentTarget.sequenceOrder}
                 {currentTarget.address ? ` — ${currentTarget.address}` : ''} trước.
               </Text>
-              <TouchableOpacity onPress={handleGoToCurrentTarget} style={styles.warningButton}>
+              <PressableScale onPress={handleGoToCurrentTarget} style={styles.warningButton}>
                 <Text style={styles.warningButtonText}>Đi tới điểm hiện tại</Text>
-              </TouchableOpacity>
+              </PressableScale>
             </View>
           </View>
         )}
@@ -178,14 +178,14 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             <View
               style={[
                 styles.typeBadge,
-                isPickup ? { backgroundColor: '#10B981' } : isReturn ? { backgroundColor: '#7C3AED' } : { backgroundColor: '#F97316' },
+                isPickup ? { backgroundColor: '#10B981' } : isReturn ? { backgroundColor: '#475569' } : { backgroundColor: '#F97316' },
               ]}
             >
               <Text style={styles.typeBadgeText}>
-                {isPickup ? '📦 ĐIỂM LẤY HÀNG (PICKUP)' : isReturn ? '↩️ ĐIỂM HOÀN HÀNG (RETURN)' : '🏠 ĐIỂM GIAO HÀNG (DELIVERY)'}
+                {isPickup ? 'Điểm lấy hàng' : isReturn ? 'Điểm hoàn hàng' : 'Điểm giao hàng'}
               </Text>
             </View>
-            <Text style={styles.sequenceTag}>Thứ tự: Stop #{stop.sequenceOrder}</Text>
+            <Text style={styles.sequenceTag}>Điểm dừng số {stop.sequenceOrder}</Text>
           </View>
 
           {stop.orderCode && (
@@ -196,15 +196,15 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
 
           {distanceToStop !== null && (
             <Text style={{ marginTop: 8, fontSize: 13, color: '#475569', fontWeight: '600' }}>
-              📍 Cách bạn: {distanceToStop < 1000 ? `${Math.round(distanceToStop)}m` : `${(distanceToStop / 1000).toFixed(1)}km`}
+              Cách bạn: {distanceToStop < 1000 ? `${Math.round(distanceToStop)}m` : `${(distanceToStop / 1000).toFixed(1)}km`}
             </Text>
           )}
 
           {/* Map Navigate Button */}
-          <TouchableOpacity activeOpacity={0.85} onPress={handleOpenMaps} style={styles.navButton}>
+          <PressableScale activeOpacity={0.85} onPress={handleOpenMaps} style={styles.navButton}>
             <Ionicons name="navigate" size={18} color="#2563EB" />
-            <Text style={styles.navButtonText}>Mở Bản Đồ Chỉ Đường (GPS Navigation)</Text>
-          </TouchableOpacity>
+            <Text style={styles.navButtonText}>Mở bản đồ chỉ đường</Text>
+          </PressableScale>
         </View>
 
         {/* Tổng tiền cần thu — hiện xuyên suốt, kể cả sau khi đã giao xong để đối chiếu;
@@ -247,37 +247,37 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.contactName}>
-                {stop.customerName || (isPickup ? 'Người Gửi Hàng' : 'Người Nhận Hàng')}
+                {stop.customerName || (isPickup ? 'Người gửi hàng' : 'Người nhận hàng')}
               </Text>
               <Text style={styles.contactPhone}>{stop.customerPhone || 'Chưa có số điện thoại'}</Text>
             </View>
-            <TouchableOpacity
+            <PressableScale
               onPress={handleCall}
               style={[styles.callButton, !stop.customerPhone && styles.callButtonDisabled]}
               disabled={!stop.customerPhone}
             >
               <Ionicons name="call" size={18} color={stop.customerPhone ? '#10B981' : '#94A3B8'} />
-            </TouchableOpacity>
+            </PressableScale>
           </View>
           {/* Liên hệ doanh nghiệp đặt đơn trong app (không lộ số/alias riêng của doanh nghiệp). */}
           {stop.orderId ? (
             <View style={styles.businessRow}>
               <Text style={styles.businessLabel}>Doanh nghiệp đặt đơn</Text>
-              <TouchableOpacity
+              <PressableScale
                 onPress={() => navigation.navigate('Chat', { orderId: stop.orderId, orderCode: stop.orderCode ?? null })}
                 style={styles.businessButton}
               >
                 <Ionicons name="chatbubble-ellipses-outline" size={16} color="#2563EB" />
                 <Text style={styles.businessButtonText}>Nhắn tin</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </PressableScale>
+              <PressableScale
                 onPress={() => startOrderCall(stop.orderId, stop.orderCode)}
                 style={[styles.businessButton, styles.businessCallButton]}
                 accessibilityLabel="Gọi thoại cho doanh nghiệp"
               >
                 <Ionicons name="call" size={16} color="#FFFFFF" />
                 <Text style={[styles.businessButtonText, styles.businessCallText]}>Gọi thoại</Text>
-              </TouchableOpacity>
+              </PressableScale>
             </View>
           ) : null}
         </View>
@@ -295,7 +295,7 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Text style={styles.failedBannerText}>Giao không thành công — hàng đang được hoàn về điểm lấy.</Text>
             </View>
           ) : hasArrived ? (
-            <TouchableOpacity
+            <PressableScale
               activeOpacity={0.85}
               onPress={handleProceedToPOD}
               style={styles.primaryActionButton}
@@ -303,14 +303,14 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               <Ionicons name="camera-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
                 {isPickup
-                  ? 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN LẤY HÀNG'
+                  ? 'Chụp ảnh và xác nhận lấy hàng'
                   : isReturn
-                    ? 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN HOÀN HÀNG'
-                    : 'CHỤP ẢNH BẰNG CHỨNG & XÁC NHẬN GIAO HÀNG'}
+                    ? 'Chụp ảnh và xác nhận hoàn hàng'
+                    : 'Chụp ảnh và xác nhận giao hàng'}
               </Text>
-            </TouchableOpacity>
+            </PressableScale>
           ) : (
-            <TouchableOpacity
+            <PressableScale
               activeOpacity={0.85}
               onPress={handleConfirmArrival}
               disabled={isLoading || isStale}
@@ -318,9 +318,9 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
             >
               <Ionicons name="location-sharp" size={20} color="#FFFFFF" />
               <Text style={styles.primaryActionText}>
-                {isPickup ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM LẤY' : isReturn ? 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM HOÀN HÀNG' : 'XÁC NHẬN ĐÃ ĐẾN ĐIỂM GIAO'}
+                {isPickup ? 'Xác nhận đã đến điểm lấy' : isReturn ? 'Xác nhận đã đến điểm hoàn hàng' : 'Xác nhận đã đến điểm giao'}
               </Text>
-            </TouchableOpacity>
+            </PressableScale>
           )}
 
           {isOutsideGeofence && !hasArrived && !isCompleted && !isFailed && (
@@ -330,24 +330,24 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
           )}
 
           {isDelivery && hasArrived && (
-            <TouchableOpacity
+            <PressableScale
               activeOpacity={0.85}
               onPress={() => navigation.navigate('FailedDelivery', { stop })}
               style={styles.failedActionButton}
             >
               <Ionicons name="close-circle-outline" size={18} color="#B91C1C" />
-              <Text style={styles.failedActionText}>KHÔNG GIAO ĐƯỢC (KHÔNG CÓ NGƯỜI NHẬN...)</Text>
-            </TouchableOpacity>
+              <Text style={styles.failedActionText}>Không giao được (không có người nhận…)</Text>
+            </PressableScale>
           )}
 
-          <TouchableOpacity
+          <PressableScale
             activeOpacity={0.8}
             onPress={() => navigation.navigate('ReportIncident', { stop })}
             style={styles.incidentLinkButton}
           >
             <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
             <Text style={styles.incidentLinkText}>Báo tai nạn / hỏng xe</Text>
-          </TouchableOpacity>
+          </PressableScale>
         </View>
       </ScrollView>
 

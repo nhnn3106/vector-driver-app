@@ -1,6 +1,7 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { AppNotification, notificationApi } from '../../api/notificationApi';
 import { useNotificationStore } from '../../store/useNotificationStore';
@@ -43,10 +44,10 @@ export const NotificationDetailScreen = ({ navigation, route }: any) => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Chi Tiết Thông Báo</Text>
+        </PressableScale>
+        <Text style={styles.headerTitle}>Chi tiết thông báo</Text>
         <View style={{ width: 30 }} />
       </View>
 
@@ -67,13 +68,13 @@ export const NotificationDetailScreen = ({ navigation, route }: any) => {
             {notification.detail || notification.body}
           </Text>
           {pricingSection && (
-            <TouchableOpacity
+            <PressableScale
               style={styles.primaryButton}
               onPress={() => navigation.navigate('Pricing', { section: pricingSection })}
             >
               <Ionicons name="pricetags-outline" size={18} color="#FFFFFF" />
               <Text style={styles.primaryButtonText}>{pricingButtonLabel(pricingSection)}</Text>
-            </TouchableOpacity>
+            </PressableScale>
           )}
         </ScrollView>
       )}

@@ -1,8 +1,10 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { FeePolicyView, PricingTable, PublicPricing, Tier, pricingApi } from '../../api/pricingApi';
+import { formatVnd } from '../../utils/money';
 import { ratingApi } from '../../api/ratingApi';
 import { PricingSection } from '../../utils/pricingNotice';
 
@@ -29,7 +31,7 @@ const TIERS: { key: Tier; label: string }[] = [
   { key: 'KIM_CUONG', label: 'Kim cương' },
 ];
 
-const vnd = (amount: number) => `${Math.round(amount).toLocaleString('vi-VN')}đ`;
+const vnd = formatVnd;
 const decimal = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 const percent = (rate: number) => `${decimal(rate * 100)}%`;
 const day = (iso: string) => new Date(iso).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -136,10 +138,10 @@ export const PricingScreen = ({ navigation, route }: any) => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Bảng Giá Cước</Text>
+        </PressableScale>
+        <Text style={styles.headerTitle}>Bảng giá cước</Text>
         <View style={{ width: 30 }} />
       </View>
 

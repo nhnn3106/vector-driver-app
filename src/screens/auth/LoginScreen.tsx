@@ -4,7 +4,6 @@ import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
   Alert,
@@ -13,6 +12,7 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { authApi } from '../../api/authApi';
@@ -121,7 +121,7 @@ export const LoginScreen = ({ navigation }: any) => {
             accessibilityLabel="Vector"
           />
           <Text style={styles.title}>Vector Driver</Text>
-          <Text style={styles.subtitle}>Ứng dụng dành riêng cho Tài Xế & Điều Vận</Text>
+          <Text style={styles.subtitle}>Ứng dụng dành cho tài xế</Text>
         </View>
 
         <View style={styles.card}>
@@ -150,15 +150,15 @@ export const LoginScreen = ({ navigation }: any) => {
             />
           </View>
 
-          <TouchableOpacity
+          <PressableScale
             onPress={() => navigation.navigate("ForgotPassword")}
             style={styles.forgotPasswordButton}
             accessibilityRole="button"
           >
             <Text style={styles.forgotPasswordText}>Quên mật khẩu?</Text>
-          </TouchableOpacity>
+          </PressableScale>
 
-          <TouchableOpacity
+          <PressableScale
             activeOpacity={0.85}
             onPress={handleLogin}
             disabled={isLoading}
@@ -167,9 +167,9 @@ export const LoginScreen = ({ navigation }: any) => {
             {isLoading ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.loginButtonText}>ĐĂNG NHẬP VÀO CA LÀM</Text>
+              <Text style={styles.loginButtonText}>Đăng nhập</Text>
             )}
-          </TouchableOpacity>
+          </PressableScale>
         </View>
 
         <View style={styles.demoCard}>
@@ -181,24 +181,24 @@ export const LoginScreen = ({ navigation }: any) => {
             {DEMO_DRIVER_CREDENTIALS.label} · {DEMO_DRIVER_CREDENTIALS.username}
           </Text>
           <Text style={styles.demoText}>Mật khẩu: {DEMO_DRIVER_CREDENTIALS.password}</Text>
-          <TouchableOpacity
+          <PressableScale
             style={styles.demoButton}
             onPress={() => {
               setUsername(DEMO_DRIVER_CREDENTIALS.username);
               setPassword(DEMO_DRIVER_CREDENTIALS.password);
             }}>
             <Text style={styles.demoButtonText}>Điền tài khoản mẫu</Text>
-          </TouchableOpacity>
+          </PressableScale>
         </View>
 
-        <TouchableOpacity style={styles.registerLink} onPress={() => navigation.navigate('Register')}>
+        <PressableScale style={styles.registerLink} onPress={() => navigation.navigate('Register')}>
           <Text style={styles.registerText}>
             Chưa có tài khoản? <Text style={styles.registerTextStrong}>Đăng ký tài xế</Text>
           </Text>
-        </TouchableOpacity>
+        </PressableScale>
 
         <View style={styles.footer}>
-          <Text style={styles.footerText}>Hệ Thống Phân Chuyến & Gom Đơn Tự Động Vector</Text>
+          <Text style={styles.footerText}>Hệ thống phân chuyến và gom đơn tự động Vector</Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

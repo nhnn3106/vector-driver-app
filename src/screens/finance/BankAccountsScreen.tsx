@@ -8,9 +8,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,7 +24,7 @@ import { useWalletStore } from '../../store/useWalletStore';
  * payment-service dùng khi dựng link QR.
  */
 const BANKS = [
-  { code: 'MB', name: 'MBBank (Ngân Hàng Quân Đội)' },
+  { code: 'MB', name: 'MBBank (Ngân hàng Quân đội)' },
   { code: 'VCB', name: 'Vietcombank' },
   { code: 'TCB', name: 'Techcombank' },
   { code: 'ACB', name: 'ACB' },
@@ -74,9 +74,9 @@ export function BankAccountsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={DriverColors.heading} />
-        </TouchableOpacity>
+        </PressableScale>
         <Text style={styles.headerTitle}>Tài khoản nhận tiền</Text>
         <View style={styles.headerSpacer} />
       </View>
@@ -115,13 +115,13 @@ export function BankAccountsScreen() {
             {BANKS.map((bank) => {
               const active = bank.code === selectedBank.code;
               return (
-                <TouchableOpacity
+                <PressableScale
                   key={bank.code}
                   style={[styles.bankChip, active && styles.bankChipActive]}
                   onPress={() => setSelectedBank(bank)}
                 >
                   <Text style={[styles.bankChipText, active && styles.bankChipTextActive]}>{bank.code}</Text>
-                </TouchableOpacity>
+                </PressableScale>
               );
             })}
           </ScrollView>
@@ -148,13 +148,13 @@ export function BankAccountsScreen() {
           />
           <Text style={styles.helper}>Tên phải khớp với tên đăng ký tại ngân hàng, không dấu.</Text>
 
-          <TouchableOpacity
+          <PressableScale
             style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]}
             onPress={handleSave}
             disabled={!canSave}
           >
             {isSaving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.saveText}>Lưu tài khoản</Text>}
-          </TouchableOpacity>
+          </PressableScale>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

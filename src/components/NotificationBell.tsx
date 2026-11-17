@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotificationStore } from '../store/useNotificationStore';
 
@@ -7,14 +8,14 @@ export function NotificationBell({ onPress }: { onPress: () => void }) {
   const unreadCount = useNotificationStore((state) => state.unreadCount);
 
   return (
-    <TouchableOpacity activeOpacity={0.8} onPress={onPress} style={styles.button}>
+    <PressableScale activeOpacity={0.8} onPress={onPress} style={styles.button}>
       <Ionicons name="notifications-outline" size={18} color="#0F172A" />
       {unreadCount > 0 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
         </View>
       )}
-    </TouchableOpacity>
+    </PressableScale>
   );
 }
 

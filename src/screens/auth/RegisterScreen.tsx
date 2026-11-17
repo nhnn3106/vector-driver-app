@@ -10,9 +10,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -670,10 +670,10 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}>
       <View style={styles.topBar}>
-        <TouchableOpacity style={styles.backButton} onPress={handleBack} disabled={isSubmitting}>
+        <PressableScale style={styles.backButton} onPress={handleBack} disabled={isSubmitting}>
           <Ionicons name="arrow-back" size={20} color="#0056D2" />
           <Text style={styles.backText}>{currentStep === 0 ? 'Đăng nhập' : 'Quay lại'}</Text>
-        </TouchableOpacity>
+        </PressableScale>
         <StepIndicator currentStep={currentStep} />
       </View>
 
@@ -714,11 +714,11 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
                   />
                   <View style={styles.otpMetaRow}>
                     <Text style={styles.otpMetaText}>Mã đã gửi tới {otpSentTo}</Text>
-                    <TouchableOpacity onPress={sendRegistrationOtp} disabled={isSubmitting || resendIn > 0}>
+                    <PressableScale onPress={sendRegistrationOtp} disabled={isSubmitting || resendIn > 0}>
                       <Text style={[styles.resendText, (isSubmitting || resendIn > 0) && styles.resendTextDisabled]}>
                         {resendIn > 0 ? `Gửi lại mã (${resendIn}s)` : 'Gửi lại mã'}
                       </Text>
-                    </TouchableOpacity>
+                    </PressableScale>
                   </View>
                 </>
               ) : (
@@ -901,14 +901,14 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
 
           <View style={styles.footerRow}>
             {currentStep > 0 && (
-              <TouchableOpacity
+              <PressableScale
                 style={[styles.secondaryButton, isSubmitting && styles.submitButtonDisabled]}
                 onPress={handleBack}
                 disabled={isSubmitting}>
                 <Text style={styles.secondaryButtonText}>Quay lại</Text>
-              </TouchableOpacity>
+              </PressableScale>
             )}
-            <TouchableOpacity
+            <PressableScale
               style={[styles.submitButton, isSubmitting && styles.submitButtonDisabled]}
               onPress={handleNext}
               disabled={isSubmitting}>
@@ -924,13 +924,13 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
               ) : (
                 <Text style={styles.submitText}>
                   {isLastStep
-                    ? 'TẠO HỒ SƠ TÀI XẾ'
+                    ? 'Tạo hồ sơ tài xế'
                     : currentStep === STEP.account && !isPhoneVerified
-                      ? isOtpPending ? 'XÁC NHẬN MÃ' : 'GỬI MÃ XÁC THỰC'
+                      ? isOtpPending ? 'Xác nhận mã' : 'Gửi mã xác thực'
                       : 'TIẾP TỤC'}
                 </Text>
               )}
-            </TouchableOpacity>
+            </PressableScale>
           </View>
         </View>
       </ScrollView>
@@ -1019,7 +1019,7 @@ interface ScanCardProps {
 }
 
 const ScanCard = ({ title, hint, doneHint = 'Đã quét — chạm để chọn ảnh khác', photoUri, isScanning, onPress }: ScanCardProps) => (
-  <TouchableOpacity style={styles.scanCard} onPress={onPress} disabled={isScanning} activeOpacity={0.85}>
+  <PressableScale style={styles.scanCard} onPress={onPress} disabled={isScanning} activeOpacity={0.85}>
     {photoUri ? (
       <Image source={{ uri: photoUri }} style={styles.scanThumbnail} />
     ) : (
@@ -1038,7 +1038,7 @@ const ScanCard = ({ title, hint, doneHint = 'Đã quét — chạm để chọn 
     ) : (
       <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
     )}
-  </TouchableOpacity>
+  </PressableScale>
 );
 
 const styles = StyleSheet.create({

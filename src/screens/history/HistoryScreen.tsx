@@ -5,9 +5,11 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  TouchableOpacity,
   RefreshControl,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
+import { Reveal } from '@/components/motion/Reveal';
+import { SegmentedTabs } from '@/components/motion/SegmentedTabs';
 import { Ionicons } from '@expo/vector-icons';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -34,6 +36,11 @@ const deliveredOrderIds = (manifest: Manifest): string[] => [...new Set(
     .filter((stop) => stop.stopType === 'DELIVERY' && ['COMPLETED', 'SUCCESS'].includes(stop.status as string))
     .map((stop) => stop.orderId),
 )];
+
+const HISTORY_TABS = [
+  { key: 'trips', label: 'Chuyến hàng', icon: 'map-outline' },
+  { key: 'wallet', label: 'Giao dịch ví', icon: 'wallet-outline' },
+] as const;
 
 export const HistoryScreen = ({ navigation, route }: any) => {
   const initialTab = route?.params?.tab === 'transactions' ? 'wallet' : 'trips';
@@ -235,7 +242,7 @@ export const HistoryScreen = ({ navigation, route }: any) => {
       ? tripRatings.reduce((sum, rating) => sum + rating.stars, 0) / tripRatings.length
       : null;
     return (
-      <TouchableOpacity
+      <PressableScale
         activeOpacity={0.85}
         onPress={() => navigation.navigate('ManifestDetail', { manifestId: item.id })}
         style={styles.card}
@@ -277,7 +284,7 @@ export const HistoryScreen = ({ navigation, route }: any) => {
             </Text>
           </View>
         )}
-      </TouchableOpacity>
+      </PressableScale>
     );
   };
 
@@ -285,48 +292,18 @@ export const HistoryScreen = ({ navigation, route }: any) => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader title="Lịch Sử Hoạt Động" />
+      <ScreenHeader title="Lịch sử hoạt động" />
 
       {/* Tab Switcher */}
       <View style={styles.tabContainer}>
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'trips' && styles.tabButtonActive]}
-          onPress={() => setActiveTab('trips')}
-        >
-          <Ionicons
-            name="map-outline"
-            size={16}
-            color={activeTab === 'trips' ? '#2563EB' : '#64748B'}
-          />
-          <Text
-            style={[styles.tabText, activeTab === 'trips' && styles.tabTextActive]}
-          >
-            Chuyến Hàng
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'wallet' && styles.tabButtonActive]}
-          onPress={() => setActiveTab('wallet')}
-        >
-          <Ionicons
-            name="wallet-outline"
-            size={16}
-            color={activeTab === 'wallet' ? '#2563EB' : '#64748B'}
-          />
-          <Text
-            style={[styles.tabText, activeTab === 'wallet' && styles.tabTextActive]}
-          >
-            Giao Dịch Ví
-          </Text>
-        </TouchableOpacity>
+        <SegmentedTabs tabs={HISTORY_TABS} value={activeTab} onChange={setActiveTab} />
       </View>
 
       {activeTab === 'trips' ? (
         <FlatList
           data={manifests}
           keyExtractor={(item) => item.id}
-          renderItem={renderManifestItem}
+          renderItem={({ item, index }) => <Reveal index={index}>{renderManifestItem({ item })}</Reveal>}
           contentContainerStyle={styles.list}
           refreshControl={
             <RefreshControl refreshing={isLoading} onRefresh={handleRefresh} />
@@ -342,9 +319,11 @@ export const HistoryScreen = ({ navigation, route }: any) => {
         <FlatList
           data={walletListItems}
           keyExtractor={(item) => item.key}
-          renderItem={({ item }) =>
-            item.kind === 'order' ? renderOrderReceipt(item) : renderTransactionItem({ item: item.tx })
-          }
+          renderItem={({ item, index }) => (
+            <Reveal index={index}>
+              {item.kind === 'order' ? renderOrderReceipt(item) : renderTransactionItem({ item: item.tx })}
+            </Reveal>
+          )}
           contentContainerStyle={styles.list}
           refreshControl={
             <RefreshControl refreshing={isLoading} onRefresh={handleRefresh} />
@@ -475,35 +454,12 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
   },
   tabContainer: {
-    flexDirection: 'row',
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     paddingBottom: 10,
     paddingTop: 10,
-    gap: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
-  },
-  tabButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: '#F1F5F9',
-    gap: 6,
-  },
-  tabButtonActive: {
-    backgroundColor: '#DBEAFE',
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#64748B',
-  },
-  tabTextActive: {
-    color: '#2563EB',
   },
   txRow: {
     flexDirection: 'row',

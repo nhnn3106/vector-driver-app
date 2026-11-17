@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { DriverRatingReceived, ManifestStop } from '../types';
 import { StarRow } from './StarRow';
@@ -24,7 +25,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, changeBadge
   const isCanceled = stop.status === 'CANCELED';
 
   return (
-    <TouchableOpacity
+    <PressableScale
       activeOpacity={0.85}
       onPress={onPress}
       style={[
@@ -59,7 +60,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, changeBadge
                   isPickup ? styles.typePickup : styles.typeDelivery,
                 ]}
               >
-                {isPickup ? '📦 LẤY HÀNG (PICKUP)' : isReturn ? '↩️ HOÀN HÀNG (RETURN)' : '🏠 GIAO HÀNG (DELIVERY)'}
+                {isPickup ? 'Lấy hàng' : isReturn ? 'Hoàn hàng' : 'Giao hàng'}
               </Text>
               {isCurrent && (
                 <View style={styles.currentBadge}>
@@ -145,7 +146,7 @@ export const StopCard: React.FC<StopCardProps> = ({ stop, isCurrent, changeBadge
           </Text>
         </View>
       </View>
-    </TouchableOpacity>
+    </PressableScale>
   );
 };
 

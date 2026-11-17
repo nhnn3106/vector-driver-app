@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 
 interface PhoneVerificationBannerProps {
@@ -8,14 +9,14 @@ interface PhoneVerificationBannerProps {
 
 export function PhoneVerificationBanner({ onPress }: PhoneVerificationBannerProps) {
   return (
-    <TouchableOpacity style={styles.banner} activeOpacity={0.85} onPress={onPress}>
+    <PressableScale style={styles.banner} activeOpacity={0.85} onPress={onPress}>
       <Ionicons name="shield-outline" size={18} color="#B45309" />
       <View style={styles.textGroup}>
         <Text style={styles.title}>Số điện thoại chưa được xác minh</Text>
         <Text style={styles.hint}>Xác minh bằng mã OTP để bảo vệ tài khoản của bạn.</Text>
       </View>
       <Text style={styles.action}>Xác minh</Text>
-    </TouchableOpacity>
+    </PressableScale>
   );
 }
 

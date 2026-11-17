@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   Easing,
@@ -13,6 +14,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useAuthStore } from '../store/useAuthStore';
 import { useWalletStore, WalletPulse } from '../store/useWalletStore';
 import { DriverColors, DriverRadii } from '../constants/driver-theme';
+import { formatVnd } from '../utils/money';
 
 const POLL_INTERVAL_MS = 20_000;
 const FLOAT_DURATION_MS = 1400;
@@ -22,9 +24,6 @@ const PULSE_MAX_AGE_MS = 15_000;
 const CREDIT_COLOR = '#059669';
 const DEBIT_COLOR = '#DC2626';
 
-function fmtVnd(amount: number) {
-  return `${amount.toLocaleString('vi-VN')} đ`;
-}
 
 export function WalletWidget() {
   const navigation = useNavigation<any>();
@@ -126,7 +125,7 @@ export function WalletWidget() {
 
   return (
     <View style={styles.wrapper}>
-      <TouchableOpacity activeOpacity={0.8} onPress={() => navigation.navigate('Wallet')}>
+      <PressableScale activeOpacity={0.8} onPress={() => navigation.navigate('Wallet')}>
         <Animated.View style={[styles.pill, pillStyle]}>
           <Animated.View
             style={[
@@ -138,10 +137,10 @@ export function WalletWidget() {
           />
           <Ionicons name="wallet" size={14} color="#FFFFFF" />
           <Text style={styles.balanceText} numberOfLines={1}>
-            {fmtVnd(balance)}
+            {formatVnd(balance)}
           </Text>
         </Animated.View>
-      </TouchableOpacity>
+      </PressableScale>
 
       {shown && (
         <Animated.Text
@@ -154,7 +153,7 @@ export function WalletWidget() {
           pointerEvents="none"
         >
           {shown.isCredit ? '+' : '-'}
-          {fmtVnd(shown.amount)}
+          {formatVnd(shown.amount)}
         </Animated.Text>
       )}
     </View>

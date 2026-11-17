@@ -1,6 +1,7 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, FlatList, RefreshControl } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { AppNotification } from '../../api/notificationApi';
@@ -23,7 +24,7 @@ export const NotificationsScreen = ({ navigation }: any) => {
   }, []);
 
   const renderItem = ({ item }: { item: AppNotification }) => (
-    <TouchableOpacity
+    <PressableScale
       activeOpacity={0.85}
       // Danh sách chỉ có tóm tắt: bấm để đọc toàn văn (màn chi tiết tự đánh dấu đã đọc).
       onPress={() => navigation.navigate('NotificationDetail', { notificationId: item._id })}
@@ -37,19 +38,19 @@ export const NotificationsScreen = ({ navigation }: any) => {
         </Text>
         <Text style={styles.time}>{formatRelativeTime(item.createdAt)}</Text>
       </View>
-    </TouchableOpacity>
+    </PressableScale>
   );
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Thông Báo</Text>
-        <TouchableOpacity onPress={() => markAllAsRead()}>
+        </PressableScale>
+        <Text style={styles.headerTitle}>Thông báo</Text>
+        <PressableScale onPress={() => markAllAsRead()}>
           <Text style={styles.markAllText}>Đọc tất cả</Text>
-        </TouchableOpacity>
+        </PressableScale>
       </View>
 
       <FlatList

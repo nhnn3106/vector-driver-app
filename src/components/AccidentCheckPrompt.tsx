@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
 import { useAuthStore } from '../store/useAuthStore';
@@ -152,7 +153,7 @@ export function AccidentCheckPrompt() {
           ) : (
             <Text style={styles.countdown}>Còn {secondsRemaining}s để xác nhận</Text>
           )}
-          <TouchableOpacity
+          <PressableScale
             activeOpacity={0.85}
             onPress={handleConfirmSafe}
             disabled={isConfirming || timedOut}
@@ -163,7 +164,7 @@ export function AccidentCheckPrompt() {
             ) : (
               <Text style={styles.confirmButtonText}>TÔI VẪN AN TOÀN</Text>
             )}
-          </TouchableOpacity>
+          </PressableScale>
         </View>
       </View>
     </Modal>

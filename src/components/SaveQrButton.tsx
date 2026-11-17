@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { saveQrImageToLibrary } from '../utils/saveQrImage';
 
@@ -19,14 +20,14 @@ export const SaveQrButton = ({ qrImageUrl, name }: { qrImageUrl?: string | null;
   };
 
   return (
-    <TouchableOpacity activeOpacity={0.85} onPress={handlePress} disabled={isSaving} style={styles.button}>
+    <PressableScale activeOpacity={0.85} onPress={handlePress} disabled={isSaving} style={styles.button}>
       {isSaving ? (
         <ActivityIndicator size="small" color="#2563EB" />
       ) : (
         <Ionicons name="download-outline" size={16} color="#2563EB" />
       )}
       <Text style={styles.text}>{isSaving ? 'Đang lưu...' : 'Lưu mã QR vào máy'}</Text>
-    </TouchableOpacity>
+    </PressableScale>
   );
 };
 

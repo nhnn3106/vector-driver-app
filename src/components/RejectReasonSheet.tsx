@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import {
   REJECTION_NOTE_MAX_LENGTH,
   REJECTION_REASON_CODES,
@@ -43,7 +44,7 @@ export function RejectReasonSheet({ isSubmitting, serverError, onSubmit, onCance
       <Text style={styles.title}>Lý do từ chối</Text>
       <ScrollView style={styles.list}>
         {REJECTION_REASON_CODES.filter((code) => code !== 'UNSPECIFIED').map((code) => (
-          <TouchableOpacity
+          <PressableScale
             key={code}
             style={[styles.option, reasonCode === code && styles.optionSelected]}
             onPress={() => {
@@ -55,7 +56,7 @@ export function RejectReasonSheet({ isSubmitting, serverError, onSubmit, onCance
             <Text style={[styles.optionText, reasonCode === code && styles.optionTextSelected]}>
               {REJECTION_REASON_LABELS[code]}
             </Text>
-          </TouchableOpacity>
+          </PressableScale>
         ))}
       </ScrollView>
       <TextInput
@@ -72,12 +73,12 @@ export function RejectReasonSheet({ isSubmitting, serverError, onSubmit, onCance
       </Text>
       {error && <Text style={styles.error}>{error}</Text>}
       <View style={styles.row}>
-        <TouchableOpacity style={[styles.button, styles.back]} onPress={onCancel} disabled={isSubmitting}>
+        <PressableScale style={[styles.button, styles.back]} onPress={onCancel} disabled={isSubmitting}>
           <Text style={styles.backText}>Quay lại</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.button, styles.send]} onPress={submit} disabled={isSubmitting}>
+        </PressableScale>
+        <PressableScale style={[styles.button, styles.send]} onPress={submit} disabled={isSubmitting}>
           {isSubmitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.sendText}>Gửi từ chối</Text>}
-        </TouchableOpacity>
+        </PressableScale>
       </View>
     </View>
   );

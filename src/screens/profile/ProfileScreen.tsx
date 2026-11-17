@@ -4,10 +4,10 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
-  Alert
+  Alert,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { authApi } from '../../api/authApi';
@@ -73,7 +73,7 @@ export const ProfileScreen = ({ navigation }: any) => {
     Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn kết thúc ca làm việc và đăng xuất?', [
       { text: 'Hủy', style: 'cancel' },
       {
-        text: 'Đăng Xuất',
+        text: 'Đăng xuất',
         style: 'destructive',
         onPress: async () => {
           await logout();
@@ -84,7 +84,7 @@ export const ProfileScreen = ({ navigation }: any) => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader title="Hồ Sơ Tài Xế" />
+      <ScreenHeader title="Hồ sơ tài xế" />
       <ScrollView contentContainerStyle={styles.container}>
         {/* Profile Card */}
         <View style={styles.profileCard}>
@@ -100,11 +100,11 @@ export const ProfileScreen = ({ navigation }: any) => {
             </View>
           )}
           {phoneVerified === false && (
-            <TouchableOpacity style={styles.phoneStatusRow} onPress={() => navigation.navigate('PhoneVerification')}>
+            <PressableScale style={styles.phoneStatusRow} onPress={() => navigation.navigate('PhoneVerification')}>
               <Ionicons name="alert-circle" size={14} color="#B45309" />
               <Text style={styles.phoneUnverifiedText}>Chưa xác minh · </Text>
               <Text style={styles.phoneVerifyLink}>Xác minh ngay</Text>
-            </TouchableOpacity>
+            </PressableScale>
           )}
 
           <View style={styles.badge}>
@@ -160,7 +160,7 @@ export const ProfileScreen = ({ navigation }: any) => {
 
         {/* Settings */}
         <Text style={styles.sectionTitle}>ỨNG DỤNG</Text>
-        <TouchableOpacity activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Pricing')}>
+        <PressableScale activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Pricing')}>
           <View style={styles.menuIcon}>
             <Ionicons name="pricetags-outline" size={18} color="#2563EB" />
           </View>
@@ -169,8 +169,8 @@ export const ProfileScreen = ({ navigation }: any) => {
             <Text style={styles.menuHint}>Giá đang áp dụng, thay đổi sắp tới và thu nhập ước tính</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-        </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Settings')}>
+        </PressableScale>
+        <PressableScale activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Settings')}>
           <View style={styles.menuIcon}>
             <Ionicons name="settings-outline" size={18} color="#2563EB" />
           </View>
@@ -179,22 +179,22 @@ export const ProfileScreen = ({ navigation }: any) => {
             <Text style={styles.menuHint}>Mật khẩu, thông báo, app chỉ đường, quyền truy cập</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-        </TouchableOpacity>
+        </PressableScale>
 
         {/* Logout Button */}
         {__DEV__ && (
-          <TouchableOpacity
+          <PressableScale
             onPress={() => navigation.navigate('OutboxSyncLab')}
             style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, padding: 14 }}
           >
             <Text style={{ color: '#0F172A', fontSize: 14, fontWeight: '700' }}>Developer · Outbox Sync Lab</Text>
             <Text style={{ color: '#64748B', fontSize: 12, marginTop: 3 }}>Xem queue thật, lỗi và thử đồng bộ lại</Text>
-          </TouchableOpacity>
+          </PressableScale>
         )}
-        <TouchableOpacity activeOpacity={0.85} onPress={handleLogout} style={styles.logoutButton}>
+        <PressableScale activeOpacity={0.85} onPress={handleLogout} style={styles.logoutButton}>
           <Ionicons name="log-out-outline" size={20} color="#DC2626" />
-          <Text style={styles.logoutButtonText}>KẾT THÚC CA & ĐĂNG XUẤT</Text>
-        </TouchableOpacity>
+          <Text style={styles.logoutButtonText}>Kết thúc ca và đăng xuất</Text>
+        </PressableScale>
       </ScrollView>
     </SafeAreaView>
   );

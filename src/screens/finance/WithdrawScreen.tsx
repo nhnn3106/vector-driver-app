@@ -8,14 +8,15 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DriverColors, DriverRadii } from '../../constants/driver-theme';
+import { formatVnd, formatVndDigits } from '../../utils/money';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useWalletStore } from '../../store/useWalletStore';
 import { BankAccount, WithdrawalRequest } from '../../types';
@@ -30,9 +31,6 @@ const STATUS_LABEL: Record<string, { text: string; color: string; bg: string }> 
   REJECTED: { text: 'Bị từ chối', color: '#B91C1C', bg: '#FEE2E2' },
 };
 
-function formatVnd(value: number): string {
-  return value.toLocaleString('vi-VN');
-}
 
 export function WithdrawScreen() {
   const navigation = useNavigation<any>();
@@ -89,7 +87,7 @@ export function WithdrawScreen() {
   const blockReason = (() => {
     if (!selectedAccount) return 'Bạn chưa thêm tài khoản ngân hàng nhận tiền.';
     if (pending) return `Lệnh ${pending.requestCode} đang chờ duyệt. Vui lòng đợi xử lý xong.`;
-    if (amount > 0 && amount < MIN_AMOUNT) return `Số tiền rút tối thiểu là ${formatVnd(MIN_AMOUNT)} đ.`;
+    if (amount > 0 && amount < MIN_AMOUNT) return `Số tiền rút tối thiểu là ${formatVnd(MIN_AMOUNT)}.`;
     if (amount > available) return 'Số dư khả dụng không đủ.';
     return null;
   })();
@@ -98,12 +96,12 @@ export function WithdrawScreen() {
 
   const handleAmountChange = (text: string) => {
     const digits = text.replace(/\D/g, '');
-    setRawAmount(digits ? formatVnd(Number(digits)) : '');
+    setRawAmount(digits ? formatVndDigits(Number(digits)) : '');
   };
 
   const handleWithdrawAll = () => {
     if (available <= 0) return;
-    setRawAmount(formatVnd(Math.floor(available)));
+    setRawAmount(formatVndDigits(Math.floor(available)));
   };
 
   const handleSubmit = async () => {
@@ -117,7 +115,7 @@ export function WithdrawScreen() {
       setRawAmount('');
       Alert.alert(
         'Đã gửi lệnh rút',
-        `Lệnh ${request.requestCode} đang chờ duyệt.\nSố thực nhận: ${formatVnd(request.netAmount)} đ.`,
+        `Lệnh ${request.requestCode} đang chờ duyệt.\nSố thực nhận: ${formatVnd(request.netAmount)}.`,
       );
     } catch (error: any) {
       Alert.alert('Không rút được', error.message);
@@ -129,9 +127,9 @@ export function WithdrawScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={DriverColors.heading} />
-        </TouchableOpacity>
+        </PressableScale>
         <Text style={styles.headerTitle}>Rút tiền về ngân hàng</Text>
         <View style={styles.headerSpacer} />
       </View>
@@ -145,20 +143,20 @@ export function WithdrawScreen() {
             <Text style={styles.bankCardLabel}>Tài khoản nhận</Text>
             {selectedAccount ? (
               <>
-                <TouchableOpacity
+                <PressableScale
                   style={styles.bankCardInner}
                   onPress={() => setIsPickingAccount((open) => !open)}
                 >
                   <BankAccountInfo account={selectedAccount} />
                   <Text style={styles.changeAccountText}>{isPickingAccount ? 'Đóng' : 'Đổi'}</Text>
-                </TouchableOpacity>
+                </PressableScale>
 
                 {isPickingAccount && (
                   <View style={styles.accountList}>
                     {bankAccounts.map((account) => {
                       const isSelected = account.id === selectedAccount.id;
                       return (
-                        <TouchableOpacity
+                        <PressableScale
                           key={account.id}
                           style={[styles.accountOption, isSelected && styles.accountOptionSelected]}
                           onPress={() => {
@@ -170,10 +168,10 @@ export function WithdrawScreen() {
                           {isSelected && (
                             <Ionicons name="checkmark-circle" size={20} color={DriverColors.primary} />
                           )}
-                        </TouchableOpacity>
+                        </PressableScale>
                       );
                     })}
-                    <TouchableOpacity
+                    <PressableScale
                       style={styles.addAccountBtn}
                       onPress={() => {
                         setIsPickingAccount(false);
@@ -182,18 +180,18 @@ export function WithdrawScreen() {
                     >
                       <Ionicons name="add-circle-outline" size={18} color={DriverColors.primary} />
                       <Text style={styles.addAccountText}>Thêm tài khoản khác</Text>
-                    </TouchableOpacity>
+                    </PressableScale>
                   </View>
                 )}
               </>
             ) : (
-              <TouchableOpacity
+              <PressableScale
                 style={styles.addAccountBtn}
                 onPress={() => navigation.navigate('BankAccounts')}
               >
                 <Ionicons name="add-circle-outline" size={18} color={DriverColors.primary} />
                 <Text style={styles.addAccountText}>Thêm tài khoản ngân hàng</Text>
-              </TouchableOpacity>
+              </PressableScale>
             )}
           </View>
 
@@ -214,22 +212,22 @@ export function WithdrawScreen() {
             <Text style={styles.balanceText}>
               Khả dụng:{' '}
               <Text style={styles.balanceHighlight}>
-                {isLoading && !wallet ? '…' : `${formatVnd(available)} đ`}
+                {isLoading && !wallet ? '…' : `${formatVnd(available)}`}
               </Text>
             </Text>
-            <TouchableOpacity style={styles.withdrawAllBtn} onPress={handleWithdrawAll}>
+            <PressableScale style={styles.withdrawAllBtn} onPress={handleWithdrawAll}>
               <Text style={styles.withdrawAllText}>Rút toàn bộ</Text>
-            </TouchableOpacity>
+            </PressableScale>
           </View>
 
           <View style={styles.feeCard}>
             <View style={styles.feeRow}>
               <Text style={styles.feeLabel}>Phí giao dịch</Text>
-              <Text style={styles.feeValue}>{fee ? `${formatVnd(fee)} đ` : 'Miễn phí'}</Text>
+              <Text style={styles.feeValue}>{fee ? `${formatVnd(fee)}` : 'Miễn phí'}</Text>
             </View>
             <View style={[styles.feeRow, styles.feeRowLast]}>
               <Text style={styles.feeLabelStrong}>Thực nhận</Text>
-              <Text style={styles.feeValueStrong}>{formatVnd(netAmount)} đ</Text>
+              <Text style={styles.feeValueStrong}>{formatVnd(netAmount)}</Text>
             </View>
           </View>
 
@@ -240,7 +238,7 @@ export function WithdrawScreen() {
             </View>
           )}
 
-          <TouchableOpacity
+          <PressableScale
             style={[styles.submitBtn, !canSubmit && styles.submitBtnDisabled]}
             onPress={handleSubmit}
             disabled={!canSubmit}
@@ -250,7 +248,7 @@ export function WithdrawScreen() {
             ) : (
               <Text style={styles.submitText}>Gửi lệnh rút</Text>
             )}
-          </TouchableOpacity>
+          </PressableScale>
 
           {withdrawals.length > 0 && (
             <View style={styles.historySection}>
@@ -298,7 +296,7 @@ function WithdrawalRow({ item }: { item: WithdrawalRequest }) {
         )}
       </View>
       <View style={styles.historyRight}>
-        <Text style={styles.historyAmount}>{formatVnd(item.netAmount)} đ</Text>
+        <Text style={styles.historyAmount}>{formatVnd(item.netAmount)}</Text>
         <View style={[styles.statusPill, { backgroundColor: status.bg }]}>
           <Text style={[styles.statusText, { color: status.color }]}>{status.text}</Text>
         </View>

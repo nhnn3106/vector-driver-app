@@ -1,6 +1,39 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { DriverStatus } from '../types';
+import { timing } from '@/constants/motion';
+
+/** Vòng sóng toả ra quanh chấm xanh khi đang trực tuyến — báo "đang nhận đơn" mà không cần đọc chữ. */
+function OnlinePulse() {
+  const progress = useSharedValue(0);
+
+  useEffect(() => {
+    // Mỗi vòng tự đặt lại về 0 rồi mới toả ra: withRepeat không đảo chiều chỉ lặp lại đoạn
+    // "từ giá trị hiện tại tới 1", nên thiếu bước này vòng thứ hai trở đi đứng yên.
+    progress.value = withRepeat(
+      withSequence(withTiming(0, { duration: 0 }), withTiming(1, timing(1600))),
+      -1,
+      false,
+    );
+    return () => cancelAnimation(progress);
+  }, [progress]);
+
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: 0.45 * (1 - progress.value),
+    transform: [{ scale: 1 + progress.value * 1.6 }],
+  }));
+
+  return <Animated.View pointerEvents="none" style={[styles.dot, styles.dotOnline, styles.pulseRing, ringStyle]} />;
+}
 
 interface StatusToggleProps {
   status: DriverStatus;
@@ -23,8 +56,8 @@ export const StatusToggle: React.FC<StatusToggleProps> = ({ status, onStatusChan
     return (
       <View style={styles.container}>
         <View style={[styles.button, styles.buttonBusy]}>
-          <View style={[styles.dot, styles.dotBusy]} />
-          <Text style={[styles.text, styles.textBusy]}>ĐANG CHẠY CHUYẾN (TẠM NGƯNG NHẬN ĐƠN MỚI)</Text>
+          <View style={[styles.dot, styles.dotStatic, styles.dotBusy]} />
+          <Text style={[styles.text, styles.textBusy]}>Đang chạy chuyến · tạm ngưng nhận đơn mới</Text>
         </View>
       </View>
     );
@@ -34,9 +67,9 @@ export const StatusToggle: React.FC<StatusToggleProps> = ({ status, onStatusChan
     return (
       <View style={styles.container}>
         <View style={[styles.button, styles.buttonIncident]}>
-          <View style={[styles.dot, styles.dotIncident]} />
+          <View style={[styles.dot, styles.dotStatic, styles.dotIncident]} />
           <Text style={[styles.text, styles.textIncident]}>
-            ĐANG XỬ LÝ SỰ CỐ — LIÊN HỆ TỔNG ĐÀI ĐỂ MỞ LẠI
+            Đang xử lý sự cố — liên hệ tổng đài để mở lại
           </Text>
         </View>
       </View>
@@ -45,16 +78,19 @@ export const StatusToggle: React.FC<StatusToggleProps> = ({ status, onStatusChan
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity
+      <PressableScale
         activeOpacity={0.8}
         onPress={() => onStatusChange(isOnline ? 'OFFLINE' : 'AVAILABLE')}
         style={[styles.button, isOnline ? styles.buttonOnline : styles.buttonOffline]}
       >
-        <View style={[styles.dot, isOnline ? styles.dotOnline : styles.dotOffline]} />
+        <View style={styles.dotWrap}>
+          {isOnline && <OnlinePulse />}
+          <View style={[styles.dot, isOnline ? styles.dotOnline : styles.dotOffline]} />
+        </View>
         <Text style={[styles.text, isOnline ? styles.textOnline : styles.textOffline]}>
-          {isOnline ? 'ĐANG TRỰC TUYẾN (SẴN SÀNG NHẬN ĐƠN)' : 'ĐANG NGHỈ (CHƯA NHẬN ĐƠN)'}
+          {isOnline ? 'Đang trực tuyến · sẵn sàng nhận đơn' : 'Đang nghỉ · chưa nhận đơn'}
         </Text>
-      </TouchableOpacity>
+      </PressableScale>
     </View>
   );
 };
@@ -88,11 +124,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
     borderColor: '#EF4444',
   },
+  dotWrap: {
+    width: 10,
+    height: 10,
+    marginRight: 8,
+  },
   dot: {
     width: 10,
     height: 10,
     borderRadius: 5,
+  },
+  dotStatic: {
     marginRight: 8,
+  },
+  pulseRing: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
   },
   dotOnline: {
     backgroundColor: '#10B981',
@@ -107,9 +155,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#EF4444',
   },
   text: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
-    letterSpacing: 0.5,
   },
   textOnline: {
     color: '#065F46',

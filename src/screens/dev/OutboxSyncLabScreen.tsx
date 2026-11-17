@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -23,9 +24,9 @@ function Row({ label, value, copy }: { label: string; value?: string | number; c
   return (
     <View style={styles.detailRow}>
       <Text style={styles.detailLabel}>{label}</Text>
-      <TouchableOpacity disabled={!copy || content === '—'} onPress={() => void Clipboard.setStringAsync(content)}>
+      <PressableScale disabled={!copy || content === '—'} onPress={() => void Clipboard.setStringAsync(content)}>
         <Text selectable style={[styles.detailValue, copy && styles.copyValue]}>{content}{copy && content !== '—' ? '  ·  Copy' : ''}</Text>
-      </TouchableOpacity>
+      </PressableScale>
     </View>
   );
 }
@@ -56,7 +57,7 @@ export function OutboxSyncLabScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => selected ? setSelectedId(null) : navigation.goBack()}><Text style={styles.link}>‹ Quay lại</Text></TouchableOpacity>
+        <PressableScale onPress={() => selected ? setSelectedId(null) : navigation.goBack()}><Text style={styles.link}>‹ Quay lại</Text></PressableScale>
         <Text style={styles.title}>Outbox Sync Lab</Text>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
@@ -66,12 +67,12 @@ export function OutboxSyncLabScreen({ navigation }: any) {
           <Text style={styles.subtle}>User {driver?.userId || '—'} · Driver {driver?.id || '—'}</Text>
         </View>
         <View style={styles.controls}>
-          <TouchableOpacity onPress={() => void useOutboxStore.getState().refreshNetwork()}><Text style={styles.link}>Refresh</Text></TouchableOpacity>
-          <TouchableOpacity onPress={() => retry()}><Text style={styles.link}>Retry now</Text></TouchableOpacity>
-          <TouchableOpacity onPress={() => useOutboxStore.getState().pause(!paused)}><Text style={styles.link}>{paused ? 'Resume' : 'Pause'} auto-sync</Text></TouchableOpacity>
+          <PressableScale onPress={() => void useOutboxStore.getState().refreshNetwork()}><Text style={styles.link}>Refresh</Text></PressableScale>
+          <PressableScale onPress={() => retry()}><Text style={styles.link}>Retry now</Text></PressableScale>
+          <PressableScale onPress={() => useOutboxStore.getState().pause(!paused)}><Text style={styles.link}>{paused ? 'Resume' : 'Pause'} auto-sync</Text></PressableScale>
         </View>
         {currentStop?.status === 'PENDING' && (
-          <TouchableOpacity
+          <PressableScale
             style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: '#E2E8F0' }}
             onPress={() => Alert.alert(
               'Tạo status thật?',
@@ -83,7 +84,7 @@ export function OutboxSyncLabScreen({ navigation }: any) {
             )}
           >
             <Text style={styles.link}>QA action · Queue IN_PROGRESS for current stop</Text>
-          </TouchableOpacity>
+          </PressableScale>
         )}
 
         {selected ? (
@@ -107,26 +108,26 @@ export function OutboxSyncLabScreen({ navigation }: any) {
             <Row label="Last error" value={selected.lastError} />
             <Row label="Server response" value={selected.lastServerResponse} />
             {selected.state !== 'SYNCED' && selected.state !== 'NEEDS_USER_ACTION' && (
-              <TouchableOpacity style={styles.retryButton} onPress={() => retry(selected.id)}><Text style={styles.retryText}>Retry this item</Text></TouchableOpacity>
+              <PressableScale style={styles.retryButton} onPress={() => retry(selected.id)}><Text style={styles.retryText}>Retry this item</Text></PressableScale>
             )}
           </View>
         ) : (
           <>
             <View style={styles.tabs}>
               {(['Pending', 'Failed', 'Synced'] as Filter[]).map((tab) => (
-                <TouchableOpacity key={tab} onPress={() => setFilter(tab)} style={[styles.tab, filter === tab && styles.activeTab]}>
+                <PressableScale key={tab} onPress={() => setFilter(tab)} style={[styles.tab, filter === tab && styles.activeTab]}>
                   <Text style={[styles.tabText, filter === tab && styles.activeTabText]}>{tab}</Text>
-                </TouchableOpacity>
+                </PressableScale>
               ))}
             </View>
             {list.length === 0 ? <Text style={styles.empty}>Không có item trong nhóm này.</Text> : list.map((record) => (
-              <TouchableOpacity key={record.id} style={styles.item} onPress={() => setSelectedId(record.id)}>
+              <PressableScale key={record.id} style={styles.item} onPress={() => setSelectedId(record.id)}>
                 <Text style={styles.operation}>{record.operationType} · {record.targetStatus}</Text>
                 <Text style={styles.itemId}>Stop {record.stopId.slice(0, 12)} · Manifest {record.manifestId.slice(0, 12)}</Text>
                 <Text style={styles.subtle}>{record.state} · upload {record.uploadedEvidenceUrl ? 'đã xong' : record.evidenceLocalUri ? 'chưa xong' : 'không có POD'}</Text>
                 <Text style={styles.subtle}>Attempt {record.attemptCount} · retry {formatTime(record.nextRetryAt)}</Text>
                 {!!record.lastError && <Text style={styles.error} numberOfLines={2}>{record.lastError}</Text>}
-              </TouchableOpacity>
+              </PressableScale>
             ))}
           </>
         )}

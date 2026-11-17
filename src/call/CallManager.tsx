@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, StyleSheet, Text, View } from 'react-native';
+import { PressableScale } from '@/components/motion/PressableScale';
 import { Ionicons } from '@expo/vector-icons';
 import { io } from 'socket.io-client';
 
@@ -157,14 +158,14 @@ function CallButton({
 }) {
   return (
     <View style={styles.buttonWrap}>
-      <TouchableOpacity
+      <PressableScale
         style={[styles.button, { backgroundColor: color }]}
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={label}
       >
         <Ionicons name={icon} size={30} color={iconColor} style={rotateIcon ? styles.hangupIcon : undefined} />
-      </TouchableOpacity>
+      </PressableScale>
       <Text style={styles.buttonLabel}>{label}</Text>
     </View>
   );

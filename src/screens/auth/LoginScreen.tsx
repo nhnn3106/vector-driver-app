@@ -20,28 +20,80 @@ import { fleetApi } from '../../api/fleetApi';
 import { API_CONFIG } from '../../constants/config';
 import { DEMO_DRIVER_CREDENTIALS } from '../../constants/demoCredentials';
 
-const getLoginErrorMessage = (error: unknown) => {
+type LoginErrorNotice = { title: string; message: string };
+
+/** Lỗi do chính màn đăng nhập tạo ra (khác lỗi HTTP), mang sẵn tiêu đề + nội dung. */
+class LoginNoticeError extends Error {
+  constructor(readonly notice: LoginErrorNotice) {
+    super(notice.message);
+  }
+}
+
+const NOT_A_DRIVER_NOTICE: LoginErrorNotice = {
+  title: 'Không phải tài khoản tài xế',
+  message:
+    'Ứng dụng này chỉ dành cho tài xế. Tài khoản doanh nghiệp vui lòng đăng nhập trên web Vector; muốn chạy xe, hãy đăng ký tài khoản tài xế bằng số điện thoại khác.',
+};
+
+const getLoginErrorNotice = (error: unknown): LoginErrorNotice => {
+  if (error instanceof LoginNoticeError) {
+    return error.notice;
+  }
   if (!axios.isAxiosError(error)) {
-    return 'Không thể đăng nhập lúc này. Vui lòng thử lại.';
+    return { title: 'Đăng nhập thất bại', message: 'Đã có lỗi không mong muốn. Vui lòng thử lại.' };
   }
 
   if (!error.response) {
-    return 'Không kết nối được API Gateway. Kiểm tra EXPO_PUBLIC_API_GATEWAY_URL trong bản build Preview.';
+    return {
+      title: 'Không có kết nối',
+      message: __DEV__
+        ? 'Không kết nối được API Gateway. Kiểm tra EXPO_PUBLIC_API_GATEWAY_URL và tunnel ngrok.'
+        : 'Không kết nối được máy chủ Vector. Kiểm tra Wi-Fi hoặc dữ liệu di động rồi thử lại.',
+    };
   }
 
-  if (error.response.status === 401) {
-    return 'Số điện thoại hoặc mật khẩu không đúng.';
-  }
+  const { status, data } = error.response;
+  const code: string | undefined = data?.data?.code;
+  const serverMessage: string | undefined = data?.message;
 
-  if ([502, 503, 504].includes(error.response.status)) {
-    return `API Gateway chưa thể kết nối IAM (${error.response.status}). Kiểm tra Docker và tunnel ngrok, sau đó build lại Preview.`;
+  if (code === 'WRONG_APP') {
+    return { ...NOT_A_DRIVER_NOTICE, message: serverMessage || NOT_A_DRIVER_NOTICE.message };
   }
-
-  if (error.response.status === 404) {
-    return 'Hồ sơ tài xế đang được tạo. Vui lòng thử lại sau vài giây.';
+  if (code === 'ACCOUNT_LOCKED') {
+    return { title: 'Tài khoản bị khoá', message: serverMessage || 'Tài khoản đã bị quản trị viên khoá. Vui lòng liên hệ hỗ trợ Vector.' };
   }
-
-  return error.response.data?.message || 'Hệ thống chưa thể xử lý đăng nhập.';
+  if (code === 'ACCOUNT_TEMP_LOCKED' || status === 403) {
+    return {
+      title: 'Tài khoản tạm khoá',
+      message: serverMessage && /[à-ỹ]/i.test(serverMessage)
+        ? serverMessage
+        : 'Bạn đã nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 15 phút hoặc dùng "Quên mật khẩu".',
+    };
+  }
+  if (status === 401) {
+    return {
+      title: 'Sai thông tin đăng nhập',
+      message: 'Số điện thoại hoặc mật khẩu không đúng. Lưu ý: nhập sai 5 lần liên tiếp, tài khoản sẽ bị tạm khoá 15 phút.',
+    };
+  }
+  if (status === 404) {
+    return {
+      title: 'Chưa có hồ sơ tài xế',
+      message: 'Hồ sơ tài xế của bạn đang được đồng bộ sau khi đăng ký. Vui lòng thử lại sau ít phút; nếu vẫn lỗi, liên hệ hỗ trợ Vector.',
+    };
+  }
+  if (status === 429) {
+    return { title: 'Thử lại sau', message: 'Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi đăng nhập lại.' };
+  }
+  if (status >= 500) {
+    return {
+      title: 'Máy chủ đang bận',
+      message: __DEV__
+        ? `API Gateway/IAM lỗi (${status}). Kiểm tra Docker và tunnel ngrok.`
+        : `Hệ thống Vector đang gặp sự cố (mã ${status}). Vui lòng thử lại sau ít phút.`,
+    };
+  }
+  return { title: 'Đăng nhập thất bại', message: serverMessage || 'Hệ thống chưa thể xử lý đăng nhập. Vui lòng thử lại.' };
 };
 
 export const LoginScreen = ({ navigation }: any) => {
@@ -60,23 +112,30 @@ export const LoginScreen = ({ navigation }: any) => {
     }
 
     if (!username.trim() || !password) {
-      Alert.alert('Lỗi', 'Vui lòng nhập số điện thoại và mật khẩu');
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập số điện thoại và mật khẩu.');
       return;
     }
 
     setIsLoading(true);
     try {
       // Authenticate with IAM
-      const res = await authApi.login({ username: username.trim(), password });
+      const res = await authApi.login({ username: username.trim(), password, requiredRole: 'DRIVER' });
       const token = res.accessToken;
 
       // Lấy profile driver thực tế
       const currentUser = await authApi.getCurrentUser(token);
+      // Dự phòng cho iam-service cũ chưa hiểu requiredRole: vẫn chặn tài khoản không phải tài xế.
+      const roles = (currentUser.roles ?? []).map((role) => role.replace(/^ROLE_/, ''));
+      if (!roles.includes('DRIVER')) {
+        throw new LoginNoticeError(NOT_A_DRIVER_NOTICE);
+      }
       const driver = await authApi.getDriverProfile(currentUser.id, token);
-      
+
       if (!driver) {
-        Alert.alert('Lỗi', 'Không tìm thấy thông tin tài xế của bạn.');
-        return;
+        throw new LoginNoticeError({
+          title: 'Chưa có hồ sơ tài xế',
+          message: 'Không tìm thấy hồ sơ tài xế của tài khoản này. Nếu bạn vừa đăng ký, vui lòng thử lại sau ít phút.',
+        });
       }
 
       // Lấy thông tin xe đang được gán
@@ -100,7 +159,8 @@ export const LoginScreen = ({ navigation }: any) => {
       );
     } catch (error: unknown) {
       console.warn('Đăng nhập thất bại:', error);
-      Alert.alert('Đăng nhập thất bại', getLoginErrorMessage(error));
+      const notice = getLoginErrorNotice(error);
+      Alert.alert(notice.title, notice.message);
     } finally {
       setIsLoading(false);
     }

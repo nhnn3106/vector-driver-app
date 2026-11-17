@@ -5,6 +5,11 @@ import type { Driver, DriverVerifyStatus } from '../types';
 export interface DriverLoginRequest {
   username: string;
   password: string;
+  /**
+   * iam-service từ chối (403, data.code = WRONG_APP) tài khoản không có vai trò này
+   * TRƯỚC khi tạo phiên, nên đăng nhập nhầm không đá văng phiên web của doanh nghiệp.
+   */
+  requiredRole?: 'DRIVER';
 }
 
 export interface DriverLoginResponse {

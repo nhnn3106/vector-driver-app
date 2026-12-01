@@ -1,108 +1,122 @@
-# 🚀 Hướng Dẫn Chạy App Bằng 4G (Thực Địa)
+# Vector Driver App
 
-Để chạy app ngoài đường bằng mạng 4G (không dùng chung WiFi với máy tính), hãy làm đúng theo checklist sau:
+App di động cho tài xế của **Vector**, nền tảng điều phối vận tải hàng hoá nội thành. Tài xế đăng ký và nộp giấy tờ, bật trạng thái nhận chuyến, nhận chuyến do hệ thống chào, đi theo tuyến đã tối ưu, chụp ảnh giao hàng và thu COD.
 
-### Bước 1: Mở Port cho API Gateway (Backend)
-1. Đảm bảo API Gateway của backend đang chạy (ví dụ cổng `8080`).
-2. Mở một terminal mới, chạy lệnh sau để expose cổng 8080 ra internet:
-   ```bash
-   npx localtunnel --port 8080
-   ```
-   *(Khuyên dùng `localtunnel` cho backend để nhường `ngrok` cho Expo ở Bước 2)*
-3. Copy link localtunnel vừa tạo (Ví dụ: `https://...loca.lt`).
-4. Mở file `.env.local`, cập nhật biến môi trường:
-   `EXPO_PUBLIC_API_GATEWAY_URL=https://...loca.lt`
+Đây là một trong ba repo của dự án:
 
-### Bước 2: Khởi động App (Frontend)
-1. Ở terminal của thư mục `vector-driver-app`, **tắt app đang chạy (nếu có)** bằng `Ctrl+C`.
-2. Chạy lệnh sau (Bắt buộc có `--clear` để app nạp lại link backend mới ở Bước 1, và `--tunnel` để tạo link cho điện thoại):
-   ```bash
-   npx expo start --dev-client --port 3000 --clear --tunnel
-   ```
-3. Đợi một lát, trên màn hình Terminal sẽ hiện ra mã QR và 1 dòng link Tunnel có đuôi `.exp.direct` (Ví dụ: `exp://tjw9n78-nhann-3000.exp.direct`).
+| Repo | Vai trò |
+| :--- | :--- |
+| [vector-backend](https://github.com/nhnn3106/vector-backend) | Microservice, API Gateway, hạ tầng |
+| [vector-admin-web](https://github.com/nhnn3106/vector-admin-web) | Web cho doanh nghiệp và quản trị viên |
+| **vector-driver-app** (repo này) | App tài xế |
 
-### Bước 3: Mở App trên điện thoại
-1. Tắt WiFi trên điện thoại, bật 4G.
-2. Mở ứng dụng **dev-client riêng của Vector Driver** đã cài trên máy (icon "vector-driver-app", KHÔNG PHẢI app Expo Go tải từ Play Store — Expo Go không hỗ trợ push notification và các native module tự build của app này).
-   - Nếu chưa cài dev-client, xem [Bước 0: Build dev-client](#bước-0-build-dev-client-chỉ-cần-làm-1-lần-hoặc-khi-thêm-native-module-mới) bên dưới.
-3. Trong dev-client, chọn **Enter URL manually** và nhập chính xác đường link `.exp.direct` ở Bước 2 vào (Hoặc đơn giản nhất là dùng camera quét mã QR).
+## Chức năng chính
 
-### Bước 0: Build dev-client (chỉ cần làm 1 lần, hoặc khi thêm native module mới)
-Dev-client là bản build riêng của app (khác Expo Go), bắt buộc phải build lại mỗi khi bạn thêm/nâng cấp một package có native code (vd `expo-notifications`, `expo-location`...), hoặc khi bản cài trên máy bị lệch SDK so với `node_modules/expo` hiện tại.
-```bash
-npx expo run:android   # cắm điện thoại qua USB, bật USB debugging, rồi chạy lệnh này
+- **Tài khoản:** đăng ký, chụp CCCD 2 mặt, GPLX, giấy tờ xe; chờ duyệt KYC, nộp lại khi bị từ chối; xác minh SĐT qua Firebase.
+- **Nhận chuyến:** nhận lời chào chuyến realtime, xem trước tuyến và đơn ghép thêm, từ chối kèm lý do.
+- **Giao hàng:** danh sách điểm dừng, bản đồ tuyến, chụp ảnh POD, thu COD (tiền mặt hoặc QR), giao thất bại khi không có người nhận.
+- **Sự cố:** báo hỏng xe hoặc tai nạn, chat và gọi với quản trị viên.
+- **Ví:** số dư, nạp tiền, rút về tài khoản ngân hàng, ký quỹ theo đơn.
+- **Khác:** bản đồ nhiệt nhu cầu, bảng giá, lịch sử chuyến, thông báo push, chat và gọi thoại với doanh nghiệp, hạng thành viên và điểm đánh giá.
+- **Offline outbox:** cập nhật trạng thái và ảnh POD được xếp hàng khi mất mạng, gửi lại khi có mạng.
+
+## Công nghệ
+
+- Expo SDK 57, React Native 0.86, React 19, TypeScript
+- React Navigation (bottom tabs + native stack)
+- Redux Toolkit và Zustand cho state, Axios cho HTTP, Socket.IO cho realtime
+- Mapbox GL qua WebView để hiển thị bản đồ và tuyến
+- `expo-location` + `expo-task-manager` gửi GPS nền
+- `react-native-webrtc` cho gọi thoại, `expo-notifications` cho push
+- `@react-native-firebase/auth` để xác minh số điện thoại
+
+## Cấu trúc thư mục
+
+```text
+src/
+  api/          gọi API qua gateway (auth, manifest, wallet, chat…)
+  screens/      màn hình theo nhóm: auth, home, manifest, finance, incident, chat…
+  components/   component dùng chung (bản đồ có bản .native / .web)
+  navigation/   cấu hình điều hướng
+  call/         gọi thoại WebRTC
+  outbox/       hàng đợi offline và test
+  services/  store/  hooks/  lib/  utils/  constants/  types/
+App.tsx  index.ts  app.config.js  eas.json
 ```
-Lệnh này tự build APK bằng Gradle và cài thẳng vào điện thoại đang cắm — không liên quan gì tới app Expo Go. Nếu không có cáp USB/không cài được Android Studio, dùng bản build trên cloud thay thế:
-```bash
+
+## Chạy local
+
+Yêu cầu: Node.js 22, backend đang chạy (xem repo vector-backend).
+
+```powershell
+npm install
+Copy-Item .env.example .env
+```
+
+Biến môi trường (`.env`, chỉ biến có tiền tố `EXPO_PUBLIC_` mới được Expo đọc):
+
+| Biến | Ý nghĩa |
+| :--- | :--- |
+| `EXPO_PUBLIC_API_GATEWAY_URL` | Địa chỉ gateway. Máy thật cần IP LAN hoặc URL HTTPS tunnel |
+| `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` | Mapbox public token |
+| `EXPO_PUBLIC_SIMULATED_LOCATION` | `true` để lấy vị trí từ driver-simulator thay vì GPS máy |
+
+Cần thêm `google-services.json` (Firebase) ở thư mục gốc khi build Android.
+
+### Bản web (nhanh nhất để thử)
+
+```powershell
+npm run web
+```
+
+Chạy ở `http://localhost:9090`. Phải giữ cổng 9090 vì backend chỉ cho phép CORS từ cổng này. Bản web không gửi GPS; dùng driver-simulator để giả lập vị trí.
+
+### Trên điện thoại Android
+
+App dùng native module riêng (WebRTC, Firebase, push) nên **không chạy được trên Expo Go**, phải dùng development build:
+
+```powershell
+npx expo run:android
+```
+
+Lệnh này build và cài APK lên máy đang cắm USB. Không có Android Studio thì build trên cloud:
+
+```powershell
 eas build --profile development --platform android
 ```
-rồi tải file APK về và cài thủ công (`adb install ten-file.apk`).
 
-> **Lưu ý quan trọng**: Tuyệt đối không dùng 2 tiến trình ngrok cùng lúc (vì tài khoản free sẽ bị lỗi `timeout`). Luôn tuân thủ nguyên tắc: Backend dùng `localtunnel`, Frontend dùng Expo `--tunnel` (Ngrok).
+Sau đó chạy Metro bằng `npm start` và mở app dev-client vừa cài. Khi thêm hoặc nâng thư viện có native code phải build lại dev-client.
 
----
+Thử ngoài đường bằng 4G (điện thoại và máy tính khác mạng): xem [docs/ngrok-mobile-test.md](docs/ngrok-mobile-test.md).
 
+## Kiểm thử
 
-# Welcome to your Expo app 👋
-
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
-
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```powershell
+npx tsc --noEmit
+npm run test:outbox
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Trong development build, màn **Profile → Developer · Outbox Sync Lab** hiển thị trạng thái mạng, hàng đợi outbox, lần thử lại và lỗi HTTP gần nhất. Dùng chế độ máy bay để thử mất mạng rồi có mạng lại.
 
-### Other setup steps
+## Build và phát hành
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Các profile trong `eas.json`:
 
-## Learn more
+| Profile | Dùng cho |
+| :--- | :--- |
+| `development` | Dev-client để code |
+| `preview` | APK test, GPS thật, app "Vector Driver" |
+| `preview-sim` | APK test, vị trí từ driver-simulator, app "Vector Driver (Sim)" cài song song |
+| `production` | Bản phát hành |
 
-To learn more about developing your project with Expo, look at the following resources:
+GitHub Actions (`.github/workflows/eas-deploy.yml`) chạy khi merge vào `main`: kiểm kiểu, chạy test, rồi với cả hai bản `preview` và `preview-sim`:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- phần native không đổi → phát hành OTA (`eas update`), app tự tải ở lần mở sau;
+- phần native đổi → build APK mới trên EAS, cài lại bằng link trên expo.dev.
 
-## Join the community
+Workflow cần secret `EXPO_TOKEN` trên GitHub.
 
-Join our community of developers creating universal apps.
+## Tài liệu thêm
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
-# Offline Outbox QA
-
-In a development build, open **Profile → Developer · Outbox Sync Lab**. The lab shows the real network state, current IAM user/driver, queue records, retry times, upload progress, and last HTTP error. Use **Retry now** after restoring connectivity. ARRIVED stays online-only and requires the server's fresh GPS decision. POD photos are copied into durable app storage and retained until the status request receives server confirmation.
-
-To inspect the backend contract in a development stack, set `SWAGGER_ENABLED=true` and open Gateway `/swagger`; Storage's OpenAPI document is at Gateway `/dev/storage/v3/api-docs`. Reuse the same `Idempotency-Key` UUID for duplicate status PATCH requests. Adding `expo-network`, `expo-crypto`, or `expo-clipboard` requires rebuilding the native development client.
-
-The lab is compiled behind `__DEV__`; production drivers see only concise pending/sync attention states. Use device airplane mode or emulator network controls to test disconnect and reconnect. Do not infer server success from a local pending record.
+- [docs/auth_api.md](docs/auth_api.md): API xác thực
+- [docs/ngrok-mobile-test.md](docs/ngrok-mobile-test.md): thử app qua tunnel

@@ -265,23 +265,35 @@ export interface PaymentTransaction {
 }
 
 
-export type DemandLevel = 'LOW' | 'MEDIUM' | 'HIGH';
-
-/** Một ô lưới (~1km) trên heatmap nhu cầu; chỉ là số liệu gộp, không có thông tin đơn. */
+/** Một ô lưới (~1km) trên bản đồ: số đơn (cung) và số tài xế online; không có thông tin đơn. */
 export interface DemandCell {
   lat: number;
   lng: number;
   orders: number;
   drivers: number;
-  score: number;
-  level: DemandLevel;
+}
+
+/** Một khoảng số đơn trên chú thích; max = null là khoảng cuối, không giới hạn trên. */
+export interface DemandBand {
+  min: number;
+  max: number | null;
+}
+
+/** Vị trí một tài xế online khác quanh bạn (không kèm danh tính). */
+export interface DemandDriver {
+  lat: number;
+  lng: number;
 }
 
 export interface DemandHeatmap {
   generatedAt: string;
   /** Cạnh ô lưới (độ); lat/lng của mỗi ô là tâm ô. */
   cellSizeDeg?: number;
+  /** Số giờ gần nhất dùng để đếm đơn. */
+  windowHours?: number;
+  bands?: DemandBand[];
   cells: DemandCell[];
+  drivers?: DemandDriver[];
 }
 
 /** Hạng thành viên — khớp enum MembershipTier của order-service. */

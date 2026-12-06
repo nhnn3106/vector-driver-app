@@ -4,7 +4,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Image,
   TextInput,
   ScrollView,
   Alert,
@@ -19,6 +18,10 @@ import { useOutboxStore } from '../../outbox/outboxStore';
 import { manifestApi } from '../../api/manifestApi';
 import { ManifestStop } from '../../types';
 import { dispatchSocketService } from '../../services/DispatchSocketService';
+import { useAuthStore } from '../../store/useAuthStore';
+import { EvidencePhotoPreview } from '../../components/EvidencePhotoPreview';
+import { recordCapture } from '../../services/evidenceCapture';
+import { buildStampLines, CaptureMeta } from '../../utils/evidenceStamp';
 
 // Phải khớp dispatcher-service DELIVERY_FAILURE_REASONS.
 const REASONS: { value: string; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -59,6 +62,10 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
   const [reason, setReason] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [imageUri, setImageUri] = useState<string | null>(null);
+  const [imageAspect, setImageAspect] = useState<number | null>(null);
+  const [capture, setCapture] = useState<CaptureMeta | null>(null);
+  const driver = useAuthStore((state) => state.driver);
+  const vehicle = useAuthStore((state) => state.vehicle);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitInFlight = useRef(false);
   const [allowedAt, setAllowedAt] = useState<number | null>(() => allowedAtFrom(stop.actualArrivalAt));
@@ -115,17 +122,39 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
     }
     const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.8 });
     if (!result.canceled && result.assets && result.assets[0]) {
+      const asset = result.assets[0];
+      recordCapture(driver?.id, (meta) =>
+        setCapture((prev) => (meta.latitude === undefined || prev?.capturedAt === meta.capturedAt ? meta : prev)));
+      setImageAspect(asset.width && asset.height ? asset.width / asset.height : null);
       // Keep our own copy: the picker's cache file can be purged by Android.
-      setImageUri(await persistPickedPhoto(result.assets[0].uri, true));
+      setImageUri(await persistPickedPhoto(asset.uri, true));
     }
   };
+
+  const removePhoto = () => {
+    setImageUri(null);
+    setCapture(null);
+  };
+
+  const stampLines = buildStampLines({
+    stopType: stop.stopType,
+    failedDelivery: true,
+    capturedAt: capture ? new Date(capture.capturedAt) : new Date(),
+    latitude: capture?.latitude,
+    longitude: capture?.longitude,
+    address: stop.address,
+    packageCodes: stop.packageCodes,
+    orderCode: stop.orderCode,
+    driverName: driver?.fullName,
+    plateNumber: vehicle?.plateNumber,
+  });
 
   const submit = async () => {
     if (!reason || !imageUri || submitInFlight.current) return;
     submitInFlight.current = true;
     setIsSubmitting(true);
     try {
-      const record = await useOutboxStore.getState().enqueueFailure(stop, imageUri, reason, notes.trim() || undefined);
+      const record = await useOutboxStore.getState().enqueueFailure(stop, imageUri, reason, notes.trim() || undefined, capture ?? undefined);
       await useOutboxStore.getState().sync();
       const current = useOutboxStore.getState().records.find((item) => item.id === record.id);
       const tooEarly = tooEarlyRemainingSeconds(current?.lastHttpStatus, current?.lastServerResponse);
@@ -164,8 +193,8 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
           { text: 'Đã hiểu', onPress: goHome },
         ]);
       } else if (e instanceof PhotoUnavailableError) {
-        setImageUri(null);
-        Alert.alert('Cần chọn lại ảnh', e.message);
+        removePhoto();
+        Alert.alert('Cần chụp lại ảnh', e.message);
       } else {
         Alert.alert('Lỗi', e.message || 'Không thể ghi nhận giao không thành công.');
       }
@@ -257,12 +286,7 @@ export const FailedDeliveryScreen = ({ route, navigation }: any) => {
 
         <Text style={styles.sectionLabel}>Ảnh hiện trường *</Text>
         {imageUri ? (
-          <View style={styles.previewContainer}>
-            <Image source={{ uri: imageUri }} style={styles.previewImage} />
-            <PressableScale onPress={() => setImageUri(null)} style={styles.removePhotoButton}>
-              <Ionicons name="trash" size={18} color="#FFFFFF" />
-            </PressableScale>
-          </View>
+          <EvidencePhotoPreview uri={imageUri} aspectRatio={imageAspect} lines={stampLines} onRemove={removePhoto} />
         ) : (
           <PressableScale activeOpacity={0.85} onPress={handleTakePhoto} style={styles.photoButton}>
             <Ionicons name="camera" size={32} color="#B91C1C" />
@@ -371,16 +395,6 @@ const styles = StyleSheet.create({
   },
   photoButtonText: { fontSize: 12, fontWeight: '700', color: '#334155' },
   photoButtonHint: { fontSize: 11, color: '#64748B' },
-  previewContainer: { position: 'relative', borderRadius: 16, overflow: 'hidden' },
-  previewImage: { width: '100%', height: 220, borderRadius: 16 },
-  removePhotoButton: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    backgroundColor: 'rgba(220, 38, 38, 0.9)',
-    padding: 8,
-    borderRadius: 20,
-  },
   textInput: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,

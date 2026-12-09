@@ -43,20 +43,33 @@ export const isDocumentExpired = (expiry: DocumentExpiry, now: Date = new Date()
 
 /**
  * Lỗi cần báo cho một ô hạn sử dụng, hoặc null nếu hợp lệ. allowNoExpiry: GPLX
- * có thể "Không thời hạn", giấy đăng kiểm thì luôn có ngày.
+ * có thể "Không thời hạn", giấy đăng kiểm thì luôn có ngày. blockExpired false:
+ * giấy hết hạn không phải lỗi (đăng kiểm chỉ cảnh báo, xem expiredDocumentWarning).
  */
 export const documentExpiryProblem = (
   raw: string,
   documentName: string,
   allowNoExpiry: boolean,
   now: Date = new Date(),
+  blockExpired = true,
 ): string | null => {
   const expiry = parseDocumentExpiry(raw);
   if (expiry.kind === 'invalid' || (expiry.kind === 'none' && !allowNoExpiry)) {
     return `Vui lòng nhập hạn ${documentName} theo dạng dd/mm/yyyy.`;
   }
-  if (expiry.kind === 'date' && isDocumentExpired(expiry, now)) {
+  if (blockExpired && expiry.kind === 'date' && isDocumentExpired(expiry, now)) {
     return `${documentName.charAt(0).toUpperCase()}${documentName.slice(1)} đã hết hạn (hạn đến ngày ${expiry.text}).`;
   }
   return null;
+};
+
+/** Lời cảnh báo (không chặn) khi giấy đã hết hạn, hoặc null nếu còn hạn / không đọc được ngày. */
+export const expiredDocumentWarning = (
+  raw: string | null | undefined,
+  documentName: string,
+  now: Date = new Date(),
+): string | null => {
+  const expiry = parseDocumentExpiry(raw);
+  if (expiry.kind !== 'date' || !isDocumentExpired(expiry, now)) return null;
+  return `${documentName.charAt(0).toUpperCase()}${documentName.slice(1)} đã hết hạn (hạn đến ngày ${expiry.text}). Thông tin vẫn được tự điền và hồ sơ vẫn được nhận, nhưng bạn nên đăng kiểm lại xe sớm.`;
 };

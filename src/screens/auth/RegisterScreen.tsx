@@ -32,7 +32,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { Driver } from '../../types';
 import { API_CONFIG } from '../../constants/config';
 import { persistPickedPhoto } from '../../utils/pickedPhoto';
-import { documentExpiryProblem } from '../../utils/documentExpiry';
+import { documentExpiryProblem, expiredDocumentWarning } from '../../utils/documentExpiry';
 
 type ScannedFields = NationalIdFields | DriverLicenseFields | VehicleRegistrationFields;
 
@@ -342,6 +342,9 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       if (vehicle.boxWidthCm) setVehicleBoxWidthCm(String(vehicle.boxWidthCm));
       if (vehicle.boxHeightCm) setVehicleBoxHeightCm(String(vehicle.boxHeightCm));
       if (vehicle.inspectionExpiryDate) setVehicleInspectionExpiryDate(vehicle.inspectionExpiryDate);
+      // Đăng kiểm hết hạn: vẫn tự điền và nhận hồ sơ, chỉ báo cho tài xế biết.
+      const warning = expiredDocumentWarning(vehicle.inspectionExpiryDate, 'đăng kiểm');
+      if (warning) Alert.alert('Giấy đăng kiểm đã hết hạn', warning);
     });
 
   // Kiểm tra dữ liệu nhập ở bước Tài khoản (chưa xét OTP). Trùng SĐT do chính
@@ -440,7 +443,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập đầy đủ kích thước thùng hàng (dài, rộng, cao).');
       return false;
     }
-    const inspectionExpiryProblem = documentExpiryProblem(vehicleInspectionExpiryDate, 'đăng kiểm', false);
+    const inspectionExpiryProblem = documentExpiryProblem(vehicleInspectionExpiryDate, 'đăng kiểm', false, new Date(), false);
     if (inspectionExpiryProblem) {
       Alert.alert('Hạn đăng kiểm', inspectionExpiryProblem);
       return false;

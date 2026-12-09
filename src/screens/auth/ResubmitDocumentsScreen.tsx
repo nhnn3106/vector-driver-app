@@ -25,7 +25,7 @@ import {
 import { storageApi } from '../../api/storageApi';
 import { useAuthStore } from '../../store/useAuthStore';
 import { persistPickedPhoto } from '../../utils/pickedPhoto';
-import { documentExpiryProblem } from '../../utils/documentExpiry';
+import { documentExpiryProblem, expiredDocumentWarning } from '../../utils/documentExpiry';
 
 const parseOptionalNumber = (value: string): number | undefined => {
   if (value.trim() === '') return undefined;
@@ -136,6 +136,9 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
           if (fields.boxWidthCm) setBoxWidthCm(String(fields.boxWidthCm));
           if (fields.boxHeightCm) setBoxHeightCm(String(fields.boxHeightCm));
           if (fields.inspectionExpiryDate) setInspectionExpiryDate(fields.inspectionExpiryDate);
+          // Đăng kiểm hết hạn: vẫn tự điền và nhận hồ sơ, chỉ báo cho tài xế biết.
+          const warning = expiredDocumentWarning(fields.inspectionExpiryDate, 'đăng kiểm');
+          if (warning) Alert.alert('Giấy đăng kiểm đã hết hạn', warning);
         }
       } catch (error) {
         if (isExpiredDocumentError(error)) {
@@ -180,7 +183,7 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
       return false;
     }
     const expiryProblem = documentExpiryProblem(licenseExpiryDate, 'GPLX', true)
-      ?? documentExpiryProblem(inspectionExpiryDate, 'đăng kiểm', false);
+      ?? documentExpiryProblem(inspectionExpiryDate, 'đăng kiểm', false, new Date(), false);
     if (expiryProblem) {
       Alert.alert('Hạn giấy tờ', expiryProblem);
       return false;

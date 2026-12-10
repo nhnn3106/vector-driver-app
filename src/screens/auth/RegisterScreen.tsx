@@ -542,19 +542,28 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       // of this registration (RabbitMQ), so it may not exist yet the instant
       // registerDriver returns. Give it a few seconds before giving up.
       const currentUser = await authApi.getCurrentUser(auth.accessToken);
-      let driverProfile: Driver | null = null;
-      for (let attempt = 0; attempt < 5 && !driverProfile; attempt++) {
-        try {
-          driverProfile = await authApi.getDriverProfile(currentUser.id, auth.accessToken);
-        } catch {
-          if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 1500));
+
+      // Chờ hồ sơ Fleet và tải giấy tờ chạy SONG SONG: trước đây phải chờ đồng bộ
+      // xong rồi mới tải ảnh, cộng dồn thời gian. driverId chỉ là gợi ý đường dẫn
+      // S3 (storage-service không bắt buộc) nên không cần đợi có hồ sơ mới tải.
+      const waitForDriverProfile = async (): Promise<Driver | null> => {
+        for (let attempt = 0; attempt < 12; attempt++) {
+          try {
+            return await authApi.getDriverProfile(currentUser.id, auth.accessToken);
+          } catch {
+            if (attempt < 11) await new Promise((resolve) => setTimeout(resolve, 700));
+          }
         }
-      }
+        return null;
+      };
 
       // Tài khoản đã tạo xong: tải ảnh lên S3 và lưu hồ sơ bằng token vừa nhận.
       // Lỗi thì hỏi thử lại (không đăng ký lại), vì admin cần ảnh để duyệt KYC.
       setSubmitStatus('Đang tải giấy tờ lên...');
-      await uploadDocumentsWithRetry(auth.accessToken, driverProfile?.id);
+      const [driverProfile] = await Promise.all([
+        waitForDriverProfile(),
+        uploadDocumentsWithRetry(auth.accessToken),
+      ]);
       setSubmitStatus(null);
 
       if (!driverProfile) {

@@ -52,6 +52,8 @@ export interface ManifestStop {
   shipmentUnitIds?: string[] | null;
   /** Tên kiện hàng doanh nghiệp đặt, mỗi phần tử ứng với một kiện lấy/giao ở điểm này. */
   packageNames?: string[] | null;
+  /** Mã kiện (vd ORD-12-P001), cùng thứ tự shipmentUnitIds — đóng lên ảnh bằng chứng. */
+  packageCodes?: string[] | null;
   sequenceOrder: number;
   stopType: ManifestStopType;
   address: string | null;

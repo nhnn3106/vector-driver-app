@@ -3,8 +3,38 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { useAuthStore } from '../store/useAuthStore';
 import { assertPhotoAvailable } from '../utils/pickedPhoto';
+import { apiClient } from './client';
+import type { CaptureMeta } from '../utils/evidenceStamp';
 
 export const storageApi = {
+  /**
+   * Nhờ storage-service đóng dấu (giờ, toạ độ, địa chỉ, mã đơn-kiện, tài xế,
+   * biển số) lên ảnh gốc vừa PUT. Trả URL ảnh đã đóng dấu để gửi kèm khi hoàn
+   * tất điểm dừng. Gọi lại với cùng ảnh thì server trả lại đúng URL cũ.
+   */
+  stampEvidence: async (params: {
+    fileUrl: string;
+    manifestId: string;
+    stopId: string;
+    capture?: CaptureMeta;
+    failedDelivery?: boolean;
+  }): Promise<string> => {
+    const response = await apiClient.post('/api/v1/upload/driver/evidence/stamp', {
+      fileUrl: params.fileUrl,
+      manifestId: params.manifestId,
+      stopId: params.stopId,
+      capturedAt: params.capture?.capturedAt,
+      latitude: params.capture?.latitude,
+      longitude: params.capture?.longitude,
+      outcome: params.failedDelivery ? 'FAILED' : undefined,
+    }, { timeout: 40000 });
+    const stamped = response.data?.fileUrl;
+    if (typeof stamped !== 'string' || !stamped) {
+      throw new Error('Máy chủ không trả ảnh đã đóng dấu.');
+    }
+    return stamped;
+  },
+
   uploadImage: async (uri: string, filename?: string, stopType: 'PICKUP' | 'DELIVERY' | 'RETURN' = 'DELIVERY', operationId?: string): Promise<string> => {
     try {
       // Fail early with a clear message if the picked photo was purged from the cache.

@@ -160,7 +160,18 @@ export const summarizeOrderLedger = (items: PaymentTransaction[]): OrderLedgerSu
   const known = new Set([
     'DRIVER_ESCROW_HOLD', 'DRIVER_ESCROW_REFUND', 'DRIVER_ESCROW_REMITTED',
     'PLATFORM_FEE_DEDUCTION', 'NET_PAYOUT', 'MARGIN_LOAN_REPAYMENT',
+    'DRIVER_ESCROW_CLAIM_CONSUMED',
   ]);
+  // Ký quỹ đang giữ dùng để đền kiện mất: không đổi số dư khả dụng.
+  sorted.filter((tx) => tx.transactionType === 'DRIVER_ESCROW_CLAIM_CONSUMED').forEach((tx) => {
+    lines.push({
+      key: `${tx.id}`,
+      label: 'Ký quỹ dùng đền kiện mất',
+      note: tx.description || undefined,
+      amount: tx.amount,
+      tone: 'neutral',
+    });
+  });
   sorted.filter((tx) => !known.has(tx.transactionType)).forEach((tx) => {
     const credit = CREDIT_TYPES.has(tx.transactionType);
     lines.push({
@@ -222,6 +233,9 @@ export const TRANSACTION_LABELS: Record<string, string> = {
   MARGIN_LOAN_REPAYMENT: 'Trả nợ vay ký quỹ',
   REFUND: 'Hoàn tiền',
   PAYMENT: 'Thanh toán',
+  PARCEL_CLAIM_DEDUCTION: 'Trừ tiền đền kiện mất',
+  PARCEL_CLAIM_FARE_CLAWBACK: 'Trừ lại cước kiện mất',
+  DRIVER_ESCROW_CLAIM_CONSUMED: 'Ký quỹ dùng đền kiện mất',
 };
 
 export const STATUS_LABELS: Record<string, string> = {

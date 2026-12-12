@@ -28,6 +28,7 @@ import { closedStopMessage, closedStopReason } from '../../utils/stopState';
 import { EvidencePhotoPreview } from '../../components/EvidencePhotoPreview';
 import { recordCapture } from '../../services/evidenceCapture';
 import { buildStampLines, CaptureMeta } from '../../utils/evidenceStamp';
+import { goodsToCollect } from '../../utils/goodsCollection';
 
 const QR_POLL_INTERVAL_MS = 4000;
 
@@ -43,10 +44,11 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const isCodEligible = !isPickup && !isReturn;
   const declaredValue = Number(stop.declaredValue) || 0;
   const isCod = stop.paymentMethod === 'COD';
-  const codAmount = isCod ? declaredValue : 0;
+  // Tiền hàng = giá khai các kiện chưa "Đã thanh toán", ở cả đơn COD lẫn PREPAID
+  // (server tính sẵn ở stop.codAmount). Điểm dừng cũ chưa có cột thì theo luật cũ.
+  const codAmount = goodsToCollect(stop, declaredValue, isCod);
   // Đơn COD: tài xế thu tiền mặt phí ship trực tiếp từ khách cùng lúc với tiền
-  // hàng (= declaredValue; đơn PREPAID thì shop đã trả phí ship trước,
-  // stop.shippingFee = 0, và không có tiền hàng phải thu).
+  // hàng (đơn PREPAID thì shop đã trả phí ship qua ví).
   // Đơn có tiền hàng: phí ship luôn thu tiền mặt, QR "THU TIỀN HÀNG" bên dưới
   // chỉ thu tiền hàng (nộp thẳng vào tài khoản công ty thay cho doanh nghiệp).
   // Đơn COD khai giá 0: không có tiền hàng, nên QR dùng để thu phí ship.

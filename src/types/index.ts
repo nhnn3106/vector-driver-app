@@ -73,10 +73,15 @@ export interface ManifestStop {
   updatedAt?: string;
   /** Phí ship của đơn — với đơn COD, tài xế thu tiền mặt trực tiếp từ khách cùng lúc với declaredValue (đơn PREPAID thì shop đã trả trước). */
   shippingFee?: number;
-  /** "COD" hay "PREPAID" — đơn COD thì declaredValue cũng chính là tiền thu hộ từ người nhận. */
+  /** "COD" = người nhận trả phí ship, "PREPAID" = ví doanh nghiệp trả phí ship. */
   paymentMethod?: string;
-  /** Tổng giá trị khai báo của kiện hàng — cơ sở escrow ví tài xế lúc lấy hàng, và với đơn COD cũng là số tiền cần thu hộ. */
+  /** Tổng giá trị khai báo của kiện hàng — cơ sở escrow ví tài xế lúc nhận chuyến. */
   declaredValue?: number;
+  /**
+   * Tiền hàng cần thu ở điểm giao = giá khai các kiện chưa "Đã thanh toán"
+   * (cả đơn COD lẫn PREPAID). null = điểm dừng tạo trước khi có cột này.
+   */
+  codAmount?: number | string | null;
   /** Id người dùng IAM của doanh nghiệp đặt đơn. */
   businessUserId?: string;
 }

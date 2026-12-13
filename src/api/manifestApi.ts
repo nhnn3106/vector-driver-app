@@ -8,6 +8,9 @@ type StopCompletionDetails = {
   evidenceImageUrl?: string;
   /** Bắt buộc khi status = FAILED ở điểm giao (xem DeliveryFailureReason). */
   failureReason?: string;
+  /** Kiện KHÔNG tick khi hoàn tất (lấy thiếu / giao thiếu). */
+  missingUnitIds?: string[];
+  missingReason?: string;
 };
 
 const ARRIVAL_ERROR_MESSAGES: Record<string, string> = {

@@ -32,6 +32,9 @@ export interface OutboxRecord {
   notes?: string;
   /** Chỉ có với bản ghi báo giao không thành công (targetStatus FAILED). */
   failureReason?: string;
+  /** Kiện không tick (lấy thiếu / giao thiếu) gửi kèm POD. */
+  missingUnitIds?: string[];
+  missingReason?: string;
   evidenceLocalUri?: string;
   uploadedEvidenceUrl?: string;
   /** Giờ chụp + toạ độ (từ location-service) lúc chụp, để server đóng dấu đúng dù gửi muộn. */
@@ -59,7 +62,13 @@ interface OutboxStore {
   refreshNetwork: () => Promise<void>;
   setOnline: (online: boolean) => void;
   enqueueStatus: (stop: ManifestStop, status: OutboxRecord['targetStatus'], notes?: string) => Promise<OutboxRecord>;
-  enqueuePod: (stop: ManifestStop, uri: string, notes: string, capture?: CaptureMeta) => Promise<OutboxRecord>;
+  enqueuePod: (
+    stop: ManifestStop,
+    uri: string,
+    notes: string,
+    capture?: CaptureMeta,
+    missing?: { unitIds: string[]; reason?: string },
+  ) => Promise<OutboxRecord>;
   enqueueFailure: (stop: ManifestStop, uri: string, failureReason: string, notes?: string, capture?: CaptureMeta) => Promise<OutboxRecord>;
   sync: (forceId?: string) => Promise<void>;
   /** Bỏ hẳn một bản ghi server đã từ chối mà người dùng sẽ gửi lại bằng bản ghi mới. Giữ nguyên ảnh trên máy. */
@@ -158,6 +167,9 @@ async function processRecord(record: OutboxRecord): Promise<void> {
     if (!forCurrentDriver(record)) return;
       const result = await manifestApi.updateStopStatus(record.stopId, record.targetStatus, {
         notes: record.notes, evidenceImageUrl: evidenceUrl, failureReason: record.failureReason,
+        ...(record.missingUnitIds?.length
+          ? { missingUnitIds: record.missingUnitIds, missingReason: record.missingReason }
+          : {}),
       }, record.idempotencyKey);
     const confirmed = result?.data;
     if (confirmed?.status !== record.targetStatus && !(record.targetStatus === 'COMPLETED' && confirmed?.status === 'SUCCESS')) {
@@ -260,7 +272,7 @@ export const useOutboxStore = create<OutboxStore>((set, get) => ({
     void get().sync();
     return record;
   },
-  enqueuePod: async (stop, uri, notes, capture) => {
+  enqueuePod: async (stop, uri, notes, capture, missing) => {
     await get().hydrate();
     if (stop.status !== 'ARRIVED') throw new Error('Confirm ARRIVED online before recording POD.');
     const identity = currentIdentity();
@@ -288,7 +300,8 @@ export const useOutboxStore = create<OutboxStore>((set, get) => ({
     const record: OutboxRecord = {
       id, idempotencyKey: id, ...identity, manifestId: stop.manifestId, stopId: stop.id,
       operationType: 'POD', targetStatus: 'COMPLETED', stopType: stop.stopType,
-      notes, evidenceLocalUri: uri, captureMeta: capture, state: 'PENDING', attemptCount: 0, createdAt: now, updatedAt: now,
+      notes, evidenceLocalUri: uri,
+      ...(missing?.unitIds.length ? { missingUnitIds: missing.unitIds, missingReason: missing.reason } : {}), captureMeta: capture, state: 'PENDING', attemptCount: 0, createdAt: now, updatedAt: now,
     };
     const records = [...get().records, record];
     set({ records });

@@ -82,6 +82,11 @@ export interface ManifestStop {
    * (cả đơn COD lẫn PREPAID). null = điểm dừng tạo trước khi có cột này.
    */
   codAmount?: number | string | null;
+  /** Tiền hàng từng kiện, cùng thứ tự shipmentUnitIds (null = điểm dừng cũ). */
+  packageCodValues?: (number | string)[] | null;
+  /** Kiện tài xế không tick khi hoàn tất điểm dừng. */
+  missingUnitIds?: string[] | null;
+  missingReason?: string | null;
   /** Id người dùng IAM của doanh nghiệp đặt đơn. */
   businessUserId?: string;
 }

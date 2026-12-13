@@ -46,7 +46,53 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const isCod = stop.paymentMethod === 'COD';
   // Tiền hàng = giá khai các kiện chưa "Đã thanh toán", ở cả đơn COD lẫn PREPAID
   // (server tính sẵn ở stop.codAmount). Điểm dừng cũ chưa có cột thì theo luật cũ.
-  const codAmount = goodsToCollect(stop, declaredValue, isCod);
+  // Tick từng kiện (PLAN_BaoThieuKien.md): mặc định đủ hết; bỏ tick = thiếu.
+  const unitIds = !isReturn && Array.isArray(stop.shipmentUnitIds) ? stop.shipmentUnitIds : [];
+  const [checkedUnits, setCheckedUnits] = useState<Set<string>>(() => new Set(unitIds));
+  const missingUnitIds = unitIds.filter((id) => !checkedUnits.has(id));
+  const isShort = missingUnitIds.length > 0;
+  // Kiện shop không giao lúc lấy hàng đã bị gỡ khỏi điểm giao; điểm lấy của
+  // cùng đơn vẫn giữ đủ danh sách + missingUnitIds. Hiện các kiện đó màu xám
+  // (không tick được) để tài xế biết vì sao điểm giao ít kiện hơn lúc nhận chuyến.
+  const activeManifest = useTaskStore((state) => state.activeManifest);
+  const canceledAtPickup = (() => {
+    if (isPickup || isReturn) return [];
+    const pickup = activeManifest?.stops?.find(
+      (candidate) =>
+        candidate.stopType === 'PICKUP' &&
+        candidate.orderId === stop.orderId &&
+        candidate.missingReason === 'NOT_HANDED_OVER' &&
+        (candidate.missingUnitIds?.length ?? 0) > 0,
+    );
+    if (!pickup) return [];
+    const pickupIds = pickup.shipmentUnitIds || [];
+    return (pickup.missingUnitIds || [])
+      .filter((id) => !unitIds.includes(id))
+      .map((id) => {
+        const index = pickupIds.indexOf(id);
+        return {
+          id,
+          code: (index >= 0 && pickup.packageCodes?.[index]) || 'Kiện',
+          name: index >= 0 ? pickup.packageNames?.[index] : undefined,
+        };
+      });
+  })();
+  const toggleUnit = (id: string) => {
+    setCheckedUnits((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const unitCodValues =
+    Array.isArray(stop.packageCodValues) && stop.packageCodValues.length === unitIds.length
+      ? stop.packageCodValues.map((value) => Number(value) || 0)
+      : null;
+  // Giao thiếu: chỉ thu tiền hàng của kiện đã tick (cùng cách server tính lại cod_amount).
+  const codAmount = isShort && !isPickup && unitCodValues
+    ? unitIds.reduce((sum, id, index) => (checkedUnits.has(id) ? sum + unitCodValues[index] : sum), 0)
+    : goodsToCollect(stop, declaredValue, isCod);
   // Đơn COD: tài xế thu tiền mặt phí ship trực tiếp từ khách cùng lúc với tiền
   // hàng (đơn PREPAID thì shop đã trả phí ship qua ví).
   // Đơn có tiền hàng: phí ship luôn thu tiền mặt, QR "THU TIỀN HÀNG" bên dưới
@@ -71,6 +117,11 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const [qrPaymentStatus, setQrPaymentStatus] = useState<DeliveryCollectionStatusDto['status'] | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const submitInFlight = useRef(false);
+  // Giao thiếu thì chỉ thu tiền mặt: QR đã tạo mang số tiền đủ kiện.
+  useEffect(() => {
+    if (isShort && !isPickup && collectionMethod === 'QR' && !isQrPaid) setCollectionMethod(null);
+  }, [isShort]); // eslint-disable-line react-hooks/exhaustive-deps
+  const confirmedShortage = useRef(false);
 
   const qrRemainingMs = useCountdown(qrData?.expiresAt);
   const isQrExpired = qrRemainingMs !== null && qrRemainingMs <= 0;
@@ -217,6 +268,27 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       Alert.alert('Chưa có ảnh', 'Vui lòng chụp ảnh kiện hàng hoặc chữ ký người nhận.');
       return;
     }
+    if (isPickup && unitIds.length > 0 && checkedUnits.size === 0) {
+      Alert.alert('Chưa nhận kiện nào', 'Shop không giao kiện nào thì liên hệ hỗ trợ để huỷ đơn, không xác nhận lấy hàng.');
+      return;
+    }
+    if (isShort && !isPickup && !recipientNote.trim()) {
+      Alert.alert('Thiếu mô tả', 'Ghi rõ tình huống giao thiếu (vd. người nhận đếm thiếu, kiện không có trên xe).');
+      return;
+    }
+    if (isShort && !confirmedShortage.current) {
+      Alert.alert(
+        isPickup ? `Shop giao thiếu ${missingUnitIds.length} kiện` : `Giao thiếu ${missingUnitIds.length} kiện`,
+        isPickup
+          ? 'Kiện không nhận sẽ bị huỷ khỏi chuyến, doanh nghiệp tạo đơn mới cho kiện giao sau. Ảnh chụp phải thấy rõ số kiện đã nhận.'
+          : 'Hệ thống mở hồ sơ thiếu kiện, ký quỹ của các kiện thiếu được giữ lại cho tới khi admin xét duyệt.',
+        [
+          { text: 'Kiểm lại', style: 'cancel' },
+          { text: 'Xác nhận', onPress: () => { confirmedShortage.current = true; void handleSubmitPOD(); } },
+        ],
+      );
+      return;
+    }
     if (needsCollection && !collectionMethod) {
       Alert.alert('Chưa chọn cách thu tiền', 'Chọn khách trả tiền mặt hoặc chuyển khoản trước khi hoàn tất.');
       return;
@@ -234,6 +306,9 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
             ? 'Return-to-pickup evidence captured.'
             : 'Delivery evidence captured.'),
         capture ?? undefined,
+        isShort
+          ? { unitIds: missingUnitIds, reason: isPickup ? 'NOT_HANDED_OVER' : 'MISSING_ON_ARRIVAL' }
+          : undefined,
       );
       await useOutboxStore.getState().sync();
       const current = useOutboxStore.getState().records.find((item) => item.id === record.id);
@@ -296,6 +371,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
       // Keep the action locked after success until the dialog navigates away.
       if (!submitInFlight.current) {
         setIsSubmitting(false);
+        confirmedShortage.current = false;
       }
     }
   };
@@ -315,6 +391,66 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
           <Text style={styles.infoTitle}>Mã vận đơn: {stop.orderCode || stop.orderId}</Text>
           <Text style={styles.infoAddress}>{stop.address}</Text>
         </View>
+
+        {/* Tick từng kiện thực nhận / thực giao */}
+        {unitIds.length > 0 && (
+          <View style={styles.unitCard}>
+            <View style={styles.unitHeader}>
+              <Text style={styles.sectionLabelInline}>
+                {isPickup ? 'Kiện đã nhận từ shop' : 'Kiện đã giao cho người nhận'} ({checkedUnits.size}/{unitIds.length})
+              </Text>
+              {isShort && (
+                <PressableScale onPress={() => setCheckedUnits(new Set(unitIds))}>
+                  <Text style={styles.unitAllLink}>Đủ tất cả</Text>
+                </PressableScale>
+              )}
+            </View>
+            {unitIds.map((id, index) => {
+              const checked = checkedUnits.has(id);
+              const code = stop.packageCodes?.[index] || `Kiện ${index + 1}`;
+              const name = stop.packageNames?.[index];
+              return (
+                <PressableScale key={id} activeOpacity={0.8} onPress={() => toggleUnit(id)} style={styles.unitRow}>
+                  <Ionicons
+                    name={checked ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={checked ? '#2563EB' : '#DC2626'}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.unitCode, !checked && styles.unitMissing]}>{code}</Text>
+                    {!!name && <Text style={styles.unitName}>{name}</Text>}
+                  </View>
+                  {!isPickup && unitCodValues && unitCodValues[index] > 0 && (
+                    <Text style={[styles.unitName, !checked && styles.unitMissing]}>
+                      {VND_FORMATTER.format(unitCodValues[index])}đ
+                    </Text>
+                  )}
+                  {!checked && <Text style={styles.unitMissingTag}>THIẾU</Text>}
+                </PressableScale>
+              );
+            })}
+            {canceledAtPickup.map((unit) => (
+              <View key={unit.id} style={[styles.unitRow, styles.unitCanceledRow]}>
+                <Ionicons name="remove-circle-outline" size={22} color="#94A3B8" />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.unitCode, styles.unitCanceled]}>{unit.code}</Text>
+                  {!!unit.name && <Text style={[styles.unitName, styles.unitCanceled]}>{unit.name}</Text>}
+                </View>
+                <Text style={styles.unitCanceledTag}>ĐÃ HUỶ LÚC LẤY</Text>
+              </View>
+            ))}
+            {isShort && (
+              <View style={styles.shortageBanner}>
+                <Ionicons name="warning" size={18} color="#B45309" />
+                <Text style={styles.shortageText}>
+                  {isPickup
+                    ? `Shop giao thiếu ${missingUnitIds.length} kiện. Kiện thiếu bị huỷ khỏi chuyến; chụp ảnh thấy rõ số kiện đã nhận.`
+                    : `Giao thiếu ${missingUnitIds.length} kiện. Chỉ thu tiền hàng của kiện đã giao, thu tiền mặt. Hệ thống sẽ mở hồ sơ thiếu kiện.`}
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
 
         {/* Photo Upload Area */}
         <Text style={styles.sectionLabel}>Ảnh chụp kiện hàng / người nhận *</Text>
@@ -359,6 +495,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
                   Khách trả tiền mặt
                 </Text>
               </PressableScale>
+              {!isShort && (
               <PressableScale
                 activeOpacity={0.85}
                 onPress={() => handleChooseQr()}
@@ -369,6 +506,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
                   Khách chuyển khoản
                 </Text>
               </PressableScale>
+              )}
             </View>
 
             {collectionMethod === 'QR' && (
@@ -515,6 +653,52 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
 };
 
 const styles = StyleSheet.create({
+  unitCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    gap: 8,
+  },
+  unitHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  sectionLabelInline: { fontSize: 13, fontWeight: '800', color: '#334155' },
+  unitAllLink: { fontSize: 13, fontWeight: '700', color: '#2563EB' },
+  unitRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  unitCode: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  unitName: { fontSize: 12, color: '#64748B' },
+  unitMissing: { color: '#DC2626', textDecorationLine: 'line-through' },
+  unitCanceledRow: { opacity: 0.7 },
+  unitCanceled: { color: '#94A3B8', textDecorationLine: 'line-through' },
+  unitCanceledTag: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#64748B',
+    backgroundColor: '#E2E8F0',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  unitMissingTag: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#DC2626',
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  shortageBanner: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+  },
+  shortageText: { flex: 1, fontSize: 13, color: '#92400E', lineHeight: 18 },
   failedLinkButton: {
     flexDirection: 'row',
     alignItems: 'center',

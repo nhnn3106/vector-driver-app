@@ -74,6 +74,9 @@ export function usePushNotifications() {
         // trên cùng. Trước đây đi tới ManifestDetail không kèm gì cả.
         recoverOffers();
         navigation.navigate('HomeTabs', { screen: 'Home' });
+      } else if (data?.kind === 'PARCEL_CLAIM' && typeof data?.claimId === 'string') {
+        // Hồ sơ khiếu nại thiếu kiện: mở chi tiết để xem kết quả / gửi giải trình.
+        navigation.navigate('ClaimDetail', { claimId: data.claimId });
       } else if (data?.incidentId) {
         // Quản trị viên nhắn/gọi nhỡ về sự cố: mở hội thoại sự cố để trả lời hoặc gọi lại.
         navigation.navigate('Chat', { incidentId: data.incidentId, incidentCode: data.incidentCode ?? null });

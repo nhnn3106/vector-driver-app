@@ -38,6 +38,8 @@ import { PricingScreen } from '../screens/pricing/PricingScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { PhoneVerificationScreen } from '../screens/profile/PhoneVerificationScreen';
 import { ChatScreen } from '../screens/chat/ChatScreen';
+import { ClaimsScreen } from '../screens/claims/ClaimsScreen';
+import { ClaimDetailScreen } from '../screens/claims/ClaimDetailScreen';
 import { OutboxCoordinator } from '../outbox/OutboxCoordinator';
 import { OutboxSyncLabScreen } from '../screens/dev/OutboxSyncLabScreen';
 import { CallManager } from '../call/CallManager';
@@ -157,6 +159,8 @@ export function AppNavigator() {
           <Stack.Screen name="Settings" component={SettingsScreen} />
           <Stack.Screen name="PhoneVerification" component={PhoneVerificationScreen} />
           <Stack.Screen name="Chat" component={ChatScreen} />
+          <Stack.Screen name="Claims" component={ClaimsScreen} />
+          <Stack.Screen name="ClaimDetail" component={ClaimDetailScreen} />
           {__DEV__ && <Stack.Screen name="OutboxSyncLab" component={OutboxSyncLabScreen} />}
         </>
       )}

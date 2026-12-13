@@ -51,6 +51,32 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const [checkedUnits, setCheckedUnits] = useState<Set<string>>(() => new Set(unitIds));
   const missingUnitIds = unitIds.filter((id) => !checkedUnits.has(id));
   const isShort = missingUnitIds.length > 0;
+  // Kiện shop không giao lúc lấy hàng đã bị gỡ khỏi điểm giao; điểm lấy của
+  // cùng đơn vẫn giữ đủ danh sách + missingUnitIds. Hiện các kiện đó màu xám
+  // (không tick được) để tài xế biết vì sao điểm giao ít kiện hơn lúc nhận chuyến.
+  const activeManifest = useTaskStore((state) => state.activeManifest);
+  const canceledAtPickup = (() => {
+    if (isPickup || isReturn) return [];
+    const pickup = activeManifest?.stops?.find(
+      (candidate) =>
+        candidate.stopType === 'PICKUP' &&
+        candidate.orderId === stop.orderId &&
+        candidate.missingReason === 'NOT_HANDED_OVER' &&
+        (candidate.missingUnitIds?.length ?? 0) > 0,
+    );
+    if (!pickup) return [];
+    const pickupIds = pickup.shipmentUnitIds || [];
+    return (pickup.missingUnitIds || [])
+      .filter((id) => !unitIds.includes(id))
+      .map((id) => {
+        const index = pickupIds.indexOf(id);
+        return {
+          id,
+          code: (index >= 0 && pickup.packageCodes?.[index]) || 'Kiện',
+          name: index >= 0 ? pickup.packageNames?.[index] : undefined,
+        };
+      });
+  })();
   const toggleUnit = (id: string) => {
     setCheckedUnits((current) => {
       const next = new Set(current);
@@ -403,6 +429,16 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
                 </PressableScale>
               );
             })}
+            {canceledAtPickup.map((unit) => (
+              <View key={unit.id} style={[styles.unitRow, styles.unitCanceledRow]}>
+                <Ionicons name="remove-circle-outline" size={22} color="#94A3B8" />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.unitCode, styles.unitCanceled]}>{unit.code}</Text>
+                  {!!unit.name && <Text style={[styles.unitName, styles.unitCanceled]}>{unit.name}</Text>}
+                </View>
+                <Text style={styles.unitCanceledTag}>ĐÃ HUỶ LÚC LẤY</Text>
+              </View>
+            ))}
             {isShort && (
               <View style={styles.shortageBanner}>
                 <Ionicons name="warning" size={18} color="#B45309" />
@@ -632,6 +668,17 @@ const styles = StyleSheet.create({
   unitCode: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
   unitName: { fontSize: 12, color: '#64748B' },
   unitMissing: { color: '#DC2626', textDecorationLine: 'line-through' },
+  unitCanceledRow: { opacity: 0.7 },
+  unitCanceled: { color: '#94A3B8', textDecorationLine: 'line-through' },
+  unitCanceledTag: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#64748B',
+    backgroundColor: '#E2E8F0',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
   unitMissingTag: {
     fontSize: 11,
     fontWeight: '800',

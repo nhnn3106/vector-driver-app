@@ -170,6 +170,16 @@ export const ProfileScreen = ({ navigation }: any) => {
           </View>
           <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
         </PressableScale>
+        <PressableScale activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Claims')}>
+          <View style={styles.menuIcon}>
+            <Ionicons name="document-text-outline" size={18} color="#2563EB" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.menuLabel}>Khiếu nại thiếu kiện</Text>
+            <Text style={styles.menuHint}>Hồ sơ liên quan tới bạn, kết quả và giải trình</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+        </PressableScale>
         <PressableScale activeOpacity={0.7} style={[styles.card, styles.menuRow]} onPress={() => navigation.navigate('Settings')}>
           <View style={styles.menuIcon}>
             <Ionicons name="settings-outline" size={18} color="#2563EB" />

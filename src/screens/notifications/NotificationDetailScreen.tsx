@@ -40,6 +40,10 @@ export const NotificationDetailScreen = ({ navigation, route }: any) => {
   }, [notificationId]);
 
   const pricingSection = pricingSectionOf(notification);
+  const claimId =
+    notification?.data?.kind === 'PARCEL_CLAIM' && typeof notification.data.claimId === 'string'
+      ? notification.data.claimId
+      : null;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -74,6 +78,15 @@ export const NotificationDetailScreen = ({ navigation, route }: any) => {
             >
               <Ionicons name="pricetags-outline" size={18} color="#FFFFFF" />
               <Text style={styles.primaryButtonText}>{pricingButtonLabel(pricingSection)}</Text>
+            </PressableScale>
+          )}
+          {claimId && (
+            <PressableScale
+              style={styles.primaryButton}
+              onPress={() => navigation.navigate('ClaimDetail', { claimId })}
+            >
+              <Ionicons name="document-text-outline" size={18} color="#FFFFFF" />
+              <Text style={styles.primaryButtonText}>Xem hồ sơ khiếu nại</Text>
             </PressableScale>
           )}
         </ScrollView>

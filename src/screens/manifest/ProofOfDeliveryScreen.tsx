@@ -25,6 +25,10 @@ import { dispatchSocketService } from '../../services/DispatchSocketService';
 import { SaveQrButton } from '../../components/SaveQrButton';
 import { notify } from '../../lib/notify';
 import { closedStopMessage, closedStopReason } from '../../utils/stopState';
+import { EvidencePhotoPreview } from '../../components/EvidencePhotoPreview';
+import { recordCapture } from '../../services/evidenceCapture';
+import { buildStampLines, CaptureMeta } from '../../utils/evidenceStamp';
+import { goodsToCollect } from '../../utils/goodsCollection';
 
 const QR_POLL_INTERVAL_MS = 4000;
 
@@ -34,15 +38,17 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const { stop } = route.params as { stop: ManifestStop };
   const updateStopStatus = useTaskStore((state) => state.updateStopStatus);
   const driver = useAuthStore((state) => state.driver);
+  const vehicle = useAuthStore((state) => state.vehicle);
   const isPickup = stop.stopType === 'PICKUP';
   const isReturn = stop.stopType === 'RETURN';
   const isCodEligible = !isPickup && !isReturn;
   const declaredValue = Number(stop.declaredValue) || 0;
   const isCod = stop.paymentMethod === 'COD';
-  const codAmount = isCod ? declaredValue : 0;
+  // Tiền hàng = giá khai các kiện chưa "Đã thanh toán", ở cả đơn COD lẫn PREPAID
+  // (server tính sẵn ở stop.codAmount). Điểm dừng cũ chưa có cột thì theo luật cũ.
+  const codAmount = goodsToCollect(stop, declaredValue, isCod);
   // Đơn COD: tài xế thu tiền mặt phí ship trực tiếp từ khách cùng lúc với tiền
-  // hàng (= declaredValue; đơn PREPAID thì shop đã trả phí ship trước,
-  // stop.shippingFee = 0, và không có tiền hàng phải thu).
+  // hàng (đơn PREPAID thì shop đã trả phí ship qua ví).
   // Đơn có tiền hàng: phí ship luôn thu tiền mặt, QR "THU TIỀN HÀNG" bên dưới
   // chỉ thu tiền hàng (nộp thẳng vào tài khoản công ty thay cho doanh nghiệp).
   // Đơn COD khai giá 0: không có tiền hàng, nên QR dùng để thu phí ship.
@@ -56,6 +62,8 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
   const needsShippingFeeCash = isCodEligible && shippingFee > 0 && !collectsShippingFeeOnly;
 
   const [imageUri, setImageUri] = useState<string | null>(null);
+  const [imageAspect, setImageAspect] = useState<number | null>(null);
+  const [capture, setCapture] = useState<CaptureMeta | null>(null);
   const [recipientNote, setRecipientNote] = useState<string>('');
   const [collectionMethod, setCollectionMethod] = useState<'CASH' | 'QR' | null>(null);
   const [qrData, setQrData] = useState<DeliveryCollectionQrDto | null>(null);
@@ -174,24 +182,33 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
     });
 
     if (!result.canceled && result.assets && result.assets[0]) {
+      const asset = result.assets[0];
+      // Giờ chụp + toạ độ (location-service) để đóng dấu lên ảnh. Không còn nút
+      // chọn ảnh có sẵn: ảnh cũ trong thư viện sẽ bị đóng giờ hiện tại, sai sự thật.
+      recordCapture(driver?.id, (meta) =>
+        setCapture((prev) => (meta.latitude === undefined || prev?.capturedAt === meta.capturedAt ? meta : prev)));
+      setImageAspect(asset.width && asset.height ? asset.width / asset.height : null);
       // Keep our own copy: the picker's cache file can be purged by Android.
-      setImageUri(await persistPickedPhoto(result.assets[0].uri, true));
+      setImageUri(await persistPickedPhoto(asset.uri, true));
     }
   };
 
-  // Pick photo from gallery
-  const handlePickPhoto = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets && result.assets[0]) {
-      // Keep our own copy: the picker's cache file can be purged by Android.
-      setImageUri(await persistPickedPhoto(result.assets[0].uri, true));
-    }
+  const removePhoto = () => {
+    setImageUri(null);
+    setCapture(null);
   };
+
+  const stampLines = buildStampLines({
+    stopType: stop.stopType,
+    capturedAt: capture ? new Date(capture.capturedAt) : new Date(),
+    latitude: capture?.latitude,
+    longitude: capture?.longitude,
+    address: stop.address,
+    packageCodes: stop.packageCodes,
+    orderCode: stop.orderCode,
+    driverName: driver?.fullName,
+    plateNumber: vehicle?.plateNumber,
+  });
 
   const handleSubmitPOD = async () => {
     if (isSubmitting || submitInFlight.current) return;
@@ -216,6 +233,7 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
           : isReturn
             ? 'Return-to-pickup evidence captured.'
             : 'Delivery evidence captured.'),
+        capture ?? undefined,
       );
       await useOutboxStore.getState().sync();
       const current = useOutboxStore.getState().records.find((item) => item.id === record.id);
@@ -269,8 +287,8 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         bailToHome('Đơn hàng vừa được cập nhật (có thể đã được yêu cầu hoàn hàng). Vui lòng quay về trang chủ để xem công việc mới nhất.');
       } else if (e instanceof PhotoUnavailableError) {
         // The photo file is gone: drop the stale preview so the driver picks a new one.
-        setImageUri(null);
-        Alert.alert('Cần chọn lại ảnh', e.message);
+        removePhoto();
+        Alert.alert('Cần chụp lại ảnh', e.message);
       } else {
         Alert.alert('Lỗi', e.message || 'Không thể lưu bằng chứng.');
       }
@@ -301,24 +319,13 @@ export const ProofOfDeliveryScreen = ({ route, navigation }: any) => {
         {/* Photo Upload Area */}
         <Text style={styles.sectionLabel}>Ảnh chụp kiện hàng / người nhận *</Text>
         {imageUri ? (
-          <View style={styles.previewContainer}>
-            <Image source={{ uri: imageUri }} style={styles.previewImage} />
-            <PressableScale onPress={() => setImageUri(null)} style={styles.removePhotoButton}>
-              <Ionicons name="trash" size={18} color="#FFFFFF" />
-            </PressableScale>
-          </View>
+          <EvidencePhotoPreview uri={imageUri} aspectRatio={imageAspect} lines={stampLines} onRemove={removePhoto} />
         ) : (
-          <View style={styles.photoActionsRow}>
-            <PressableScale activeOpacity={0.85} onPress={handleTakePhoto} style={styles.photoButton}>
-              <Ionicons name="camera" size={32} color="#2563EB" />
-              <Text style={styles.photoButtonText}>Chụp ảnh mới</Text>
-            </PressableScale>
-
-            <PressableScale activeOpacity={0.85} onPress={handlePickPhoto} style={styles.photoButton}>
-              <Ionicons name="images" size={32} color="#4B5563" />
-              <Text style={styles.photoButtonText}>Chọn từ thư viện</Text>
-            </PressableScale>
-          </View>
+          <PressableScale activeOpacity={0.85} onPress={handleTakePhoto} style={styles.photoButton}>
+            <Ionicons name="camera" size={32} color="#2563EB" />
+            <Text style={styles.photoButtonText}>Chụp ảnh bằng chứng</Text>
+            <Text style={styles.photoButtonHint}>Chỉ nhận ảnh chụp trực tiếp, ảnh sẽ được đóng dấu giờ và vị trí</Text>
+          </PressableScale>
         )}
 
         {/* Tổng tiền cần thu — đối chiếu nhanh trước khi chọn cách thu tiền hàng bên dưới */}
@@ -572,12 +579,7 @@ const styles = StyleSheet.create({
     color: '#475569',
     letterSpacing: 0.4,
   },
-  photoActionsRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
   photoButton: {
-    flex: 1,
     height: 120,
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
@@ -593,24 +595,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#334155',
   },
-  previewContainer: {
-    position: 'relative',
-    height: 220,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  previewImage: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  removePhotoButton: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    backgroundColor: 'rgba(220, 38, 38, 0.85)',
-    padding: 8,
-    borderRadius: 20,
+  photoButtonHint: {
+    fontSize: 11,
+    color: '#64748B',
+    textAlign: 'center',
+    paddingHorizontal: 16,
   },
   textInput: {
     backgroundColor: '#FFFFFF',

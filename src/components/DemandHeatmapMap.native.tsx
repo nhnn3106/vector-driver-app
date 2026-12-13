@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import WebView from 'react-native-webview';
 import type { WebViewMessageEvent } from 'react-native-webview';
@@ -6,7 +6,15 @@ import type { WebViewMessageEvent } from 'react-native-webview';
 import { CONFIG } from '../constants/config';
 import { DriverColors } from '../constants/driver-theme';
 import type { DemandCell } from '../types';
+import { bandColor, bandIndexOf, bandOutlineColor, DRIVER_ICON_COLOR } from './demandBands';
 import type { DemandHeatmapMapProps } from './DemandHeatmapMap.types';
+
+// Icon xe tải (Lucide "truck", ISC) giống marker tài xế trên web doanh nghiệp.
+const TRUCK_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/>' +
+  '<path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/>' +
+  '<circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
 
 // Same approach as RouteMap.native.tsx: Mapbox GL JS inside a WebView, so it
 // runs in Expo Go without a custom dev build.
@@ -27,6 +35,13 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
       display: flex; align-items: center; justify-content: center;
     }
     .driver-marker .dot { width: 12px; height: 12px; border-radius: 6px; background: ${DriverColors.primary}; }
+    .other-driver {
+      width: 26px; height: 26px; border-radius: 13px; box-sizing: border-box;
+      background: ${DRIVER_ICON_COLOR}; border: 2px solid #fff;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.25);
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body>
@@ -56,8 +71,8 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
     function ensureLayers() {
       if (map.getSource('demand')) return;
       map.addSource('demand', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      // Checkerboard: each grid cell is drawn as its real square, coloured by level,
-      // below the first label layer so street names stay readable.
+      // Checkerboard: each grid cell is drawn as its real square, coloured by its
+      // order band, below the first label layer so street names stay readable.
       var labelLayer = (map.getStyle().layers || []).find(function (layer) { return layer.type === 'symbol'; });
       var beforeId = labelLayer ? labelLayer.id : undefined;
       map.addLayer({
@@ -65,8 +80,8 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
         type: 'fill',
         source: 'demand',
         paint: {
-          'fill-color': ['match', ['get', 'level'], 'HIGH', '#EF4444', 'MEDIUM', '#F59E0B', '#22C55E'],
-          'fill-opacity': ['interpolate', ['linear'], ['get', 'score'], 0, 0.3, 1, 0.6],
+          'fill-color': ['get', 'color'],
+          'fill-opacity': 0.5,
         },
       }, beforeId);
       map.addLayer({
@@ -74,7 +89,7 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
         type: 'line',
         source: 'demand',
         paint: {
-          'line-color': ['match', ['get', 'level'], 'HIGH', '#B91C1C', 'MEDIUM', '#B45309', '#15803D'],
+          'line-color': ['get', 'outline'],
           'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 15, 1.5],
           'line-opacity': 0.8,
         },
@@ -113,6 +128,20 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
       });
     }
 
+    var otherDriverMarkers = [];
+    var truckSvg = ${JSON.stringify(TRUCK_SVG)};
+
+    function applyDrivers(drivers) {
+      otherDriverMarkers.forEach(function (marker) { marker.remove(); });
+      otherDriverMarkers = drivers.map(function (driver) {
+        var el = document.createElement('div');
+        el.className = 'other-driver';
+        el.innerHTML = truckSvg;
+        return new mapboxgl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([driver.lng, driver.lat]).addTo(map);
+      });
+    }
+
     function applyState(state) {
       if (state.driver) {
         if (!driverMarker) {
@@ -131,6 +160,7 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
       }
       if (state.cellSizeDeg) cellSizeDeg = state.cellSizeDeg;
       applyCells(state.cells || []);
+      applyDrivers(state.drivers || []);
     }
 
     map.on('load', function () {
@@ -150,6 +180,8 @@ const buildMapHtml = (accessToken: string, initialLat: number, initialLng: numbe
 export default function DemandHeatmapMap({
   location,
   cells,
+  bands,
+  drivers,
   cellSizeDeg,
   recenterKey,
   onSelectCell,
@@ -162,10 +194,24 @@ export default function DemandHeatmapMap({
     lng: location?.longitude ?? 106.6297,
   });
 
+  const coloredCells = useMemo(
+    () =>
+      cells.map((cell) => {
+        const index = bandIndexOf(cell.orders, bands);
+        return {
+          ...cell,
+          color: bandColor(index, bands.length),
+          outline: bandOutlineColor(index, bands.length),
+        };
+      }),
+    [cells, bands],
+  );
+
   useEffect(() => {
     const raw = JSON.stringify({
       driver: location ? { lat: location.latitude, lng: location.longitude } : null,
-      cells,
+      cells: coloredCells,
+      drivers,
       cellSizeDeg,
       recenterKey,
     });
@@ -174,7 +220,7 @@ export default function DemandHeatmapMap({
       return;
     }
     webViewRef.current?.postMessage(raw);
-  }, [location?.latitude, location?.longitude, cells, cellSizeDeg, recenterKey]);
+  }, [location?.latitude, location?.longitude, coloredCells, drivers, cellSizeDeg, recenterKey]);
 
   const handleMessage = (event: WebViewMessageEvent) => {
     let message: { type?: string; cell?: DemandCell | null };
@@ -190,7 +236,10 @@ export default function DemandHeatmapMap({
         pendingMessage.current = null;
       }
     } else if (message.type === 'select') {
-      onSelectCell(message.cell ?? null);
+      const cell = message.cell;
+      onSelectCell(
+        cell ? { lat: cell.lat, lng: cell.lng, orders: cell.orders, drivers: cell.drivers } : null,
+      );
     }
   };
 

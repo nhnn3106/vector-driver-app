@@ -32,7 +32,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { Driver } from '../../types';
 import { API_CONFIG } from '../../constants/config';
 import { persistPickedPhoto } from '../../utils/pickedPhoto';
-import { documentExpiryProblem } from '../../utils/documentExpiry';
+import { documentExpiryProblem, expiredDocumentWarning } from '../../utils/documentExpiry';
 
 type ScannedFields = NationalIdFields | DriverLicenseFields | VehicleRegistrationFields;
 
@@ -342,6 +342,9 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       if (vehicle.boxWidthCm) setVehicleBoxWidthCm(String(vehicle.boxWidthCm));
       if (vehicle.boxHeightCm) setVehicleBoxHeightCm(String(vehicle.boxHeightCm));
       if (vehicle.inspectionExpiryDate) setVehicleInspectionExpiryDate(vehicle.inspectionExpiryDate);
+      // Đăng kiểm hết hạn: vẫn tự điền và nhận hồ sơ, chỉ báo cho tài xế biết.
+      const warning = expiredDocumentWarning(vehicle.inspectionExpiryDate, 'đăng kiểm');
+      if (warning) Alert.alert('Giấy đăng kiểm đã hết hạn', warning);
     });
 
   // Kiểm tra dữ liệu nhập ở bước Tài khoản (chưa xét OTP). Trùng SĐT do chính
@@ -440,7 +443,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập đầy đủ kích thước thùng hàng (dài, rộng, cao).');
       return false;
     }
-    const inspectionExpiryProblem = documentExpiryProblem(vehicleInspectionExpiryDate, 'đăng kiểm', false);
+    const inspectionExpiryProblem = documentExpiryProblem(vehicleInspectionExpiryDate, 'đăng kiểm', false, new Date(), false);
     if (inspectionExpiryProblem) {
       Alert.alert('Hạn đăng kiểm', inspectionExpiryProblem);
       return false;
@@ -539,19 +542,28 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       // of this registration (RabbitMQ), so it may not exist yet the instant
       // registerDriver returns. Give it a few seconds before giving up.
       const currentUser = await authApi.getCurrentUser(auth.accessToken);
-      let driverProfile: Driver | null = null;
-      for (let attempt = 0; attempt < 5 && !driverProfile; attempt++) {
-        try {
-          driverProfile = await authApi.getDriverProfile(currentUser.id, auth.accessToken);
-        } catch {
-          if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 1500));
+
+      // Chờ hồ sơ Fleet và tải giấy tờ chạy SONG SONG: trước đây phải chờ đồng bộ
+      // xong rồi mới tải ảnh, cộng dồn thời gian. driverId chỉ là gợi ý đường dẫn
+      // S3 (storage-service không bắt buộc) nên không cần đợi có hồ sơ mới tải.
+      const waitForDriverProfile = async (): Promise<Driver | null> => {
+        for (let attempt = 0; attempt < 12; attempt++) {
+          try {
+            return await authApi.getDriverProfile(currentUser.id, auth.accessToken);
+          } catch {
+            if (attempt < 11) await new Promise((resolve) => setTimeout(resolve, 700));
+          }
         }
-      }
+        return null;
+      };
 
       // Tài khoản đã tạo xong: tải ảnh lên S3 và lưu hồ sơ bằng token vừa nhận.
       // Lỗi thì hỏi thử lại (không đăng ký lại), vì admin cần ảnh để duyệt KYC.
       setSubmitStatus('Đang tải giấy tờ lên...');
-      await uploadDocumentsWithRetry(auth.accessToken, driverProfile?.id);
+      const [driverProfile] = await Promise.all([
+        waitForDriverProfile(),
+        uploadDocumentsWithRetry(auth.accessToken),
+      ]);
       setSubmitStatus(null);
 
       if (!driverProfile) {

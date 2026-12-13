@@ -17,6 +17,7 @@ import { openNavigation } from '../../utils/openNavigation';
 import { summarizePackageNames } from '../../utils/packageNames';
 import { dispatchApi } from '../../api/dispatchApi';
 import { startOrderCall } from '../../call/useCallStore';
+import { goodsToCollect } from '../../utils/goodsCollection';
 
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
@@ -52,10 +53,9 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
 
   const declaredValue = Number(stop.declaredValue) || 0;
   const isCod = stop.paymentMethod === 'COD';
-  // Đơn COD: tài xế thu tiền mặt cả tiền hàng (= declaredValue) lẫn phí ship
-  // trực tiếp từ khách nhận hàng (đơn PREPAID thì shop đã trả phí ship trước,
-  // stop.shippingFee = 0, và không có tiền hàng phải thu).
-  const codAmount = isCod ? declaredValue : 0;
+  // Tiền hàng = giá khai các kiện chưa "Đã thanh toán" (cả COD lẫn PREPAID);
+  // đơn COD thu thêm phí ship. Điểm dừng cũ chưa có codAmount thì theo luật cũ.
+  const codAmount = goodsToCollect(stop, declaredValue, isCod);
   // Chỉ đơn COD mới thu phí ship từ người nhận; đơn PREPAID (trả ví) thì shop đã trả phí
   // qua ví, dù order-service vẫn gửi kèm shippingFee trong stop.
   const shippingFee = isCod ? Number(stop.shippingFee) || 0 : 0;
@@ -218,6 +218,11 @@ export const StopDetailScreen = ({ route, navigation }: any) => {
               {shippingFee > 0 && (
                 <Text style={styles.codBreakdown}>
                   Gồm {VND_FORMATTER.format(codAmount)}đ tiền hàng + {VND_FORMATTER.format(shippingFee)}đ phí ship
+                </Text>
+              )}
+              {codAmount < declaredValue && (
+                <Text style={styles.codBreakdown}>
+                  {VND_FORMATTER.format(declaredValue - codAmount)}đ hàng đã thanh toán trước — không thu
                 </Text>
               )}
             </View>

@@ -11,6 +11,7 @@ import { assertPhotoAvailable, discardPickedPhoto, isDurablePickedPhoto } from '
 import { classifyFailure, mayReplayStatus, retryDelayMs } from './retryPolicy';
 import { belongsToIdentity, reconcileSnapshot, restoreInterrupted } from './outboxRules';
 import { createOutboxPersistence } from './persistence';
+import type { CaptureMeta } from '../utils/evidenceStamp';
 
 const STORAGE_KEY = 'vector:driver:outbox:v1';
 const ACTIVE = new Set(['PENDING', 'PROCESSING', 'RETRY_WAIT']);
@@ -33,6 +34,10 @@ export interface OutboxRecord {
   failureReason?: string;
   evidenceLocalUri?: string;
   uploadedEvidenceUrl?: string;
+  /** Giờ chụp + toạ độ (từ location-service) lúc chụp, để server đóng dấu đúng dù gửi muộn. */
+  captureMeta?: CaptureMeta;
+  /** URL ảnh đã đóng dấu thông tin (storage-service); đây mới là ảnh gửi kèm điểm dừng. */
+  stampedEvidenceUrl?: string;
   state: OutboxState;
   attemptCount: number;
   lastAttemptAt?: number;
@@ -54,8 +59,8 @@ interface OutboxStore {
   refreshNetwork: () => Promise<void>;
   setOnline: (online: boolean) => void;
   enqueueStatus: (stop: ManifestStop, status: OutboxRecord['targetStatus'], notes?: string) => Promise<OutboxRecord>;
-  enqueuePod: (stop: ManifestStop, uri: string, notes: string) => Promise<OutboxRecord>;
-  enqueueFailure: (stop: ManifestStop, uri: string, failureReason: string, notes?: string) => Promise<OutboxRecord>;
+  enqueuePod: (stop: ManifestStop, uri: string, notes: string, capture?: CaptureMeta) => Promise<OutboxRecord>;
+  enqueueFailure: (stop: ManifestStop, uri: string, failureReason: string, notes?: string, capture?: CaptureMeta) => Promise<OutboxRecord>;
   sync: (forceId?: string) => Promise<void>;
   /** Bỏ hẳn một bản ghi server đã từ chối mà người dùng sẽ gửi lại bằng bản ghi mới. Giữ nguyên ảnh trên máy. */
   discard: (id: string) => Promise<void>;
@@ -142,6 +147,14 @@ async function processRecord(record: OutboxRecord): Promise<void> {
       // Persist this before PATCH. A restart after upload resumes at status.
       await patchRecord(record.id, { uploadedEvidenceUrl: evidenceUrl });
     }
+    if (record.operationType === 'POD' && evidenceUrl) {
+      let stampedUrl = record.stampedEvidenceUrl;
+      if (!stampedUrl) {
+        stampedUrl = await stampOrKeepOriginal(record, evidenceUrl);
+        await patchRecord(record.id, { stampedEvidenceUrl: stampedUrl });
+      }
+      evidenceUrl = stampedUrl;
+    }
     if (!forCurrentDriver(record)) return;
       const result = await manifestApi.updateStopStatus(record.stopId, record.targetStatus, {
         notes: record.notes, evidenceImageUrl: evidenceUrl, failureReason: record.failureReason,
@@ -176,6 +189,31 @@ async function processRecord(record: OutboxRecord): Promise<void> {
       lastError: missingPhoto ? 'Evidence photo is no longer on this device. Select a new photo.' : error instanceof Error ? error.message : String(error),
       lastServerResponse: responseText(serverResponse(error)),
     });
+  }
+}
+
+/**
+ * Đóng dấu ảnh ở storage-service. Lỗi tạm (mạng, 5xx, 503 máy chủ bận) thì ném
+ * ra để outbox thử lại; 409 để luồng đối chiếu xử lý. Server từ chối hẳn ảnh
+ * (4xx khác, vd ảnh hỏng không giải mã được) thì gửi ảnh gốc, không chặn tài
+ * xế hoàn tất điểm dừng chỉ vì không vẽ được chữ.
+ */
+async function stampOrKeepOriginal(record: OutboxRecord, originalUrl: string): Promise<string> {
+  try {
+    return await storageApi.stampEvidence({
+      fileUrl: originalUrl,
+      manifestId: record.manifestId,
+      stopId: record.stopId,
+      capture: record.captureMeta,
+      failedDelivery: record.targetStatus === 'FAILED',
+    });
+  } catch (error) {
+    const status = httpStatus(error);
+    if (classifyFailure(status) === 'ACTION' && status !== 401) {
+      console.warn(`[outbox] Evidence stamp rejected (${status}); sending the original photo.`);
+      return originalUrl;
+    }
+    throw error;
   }
 }
 
@@ -222,7 +260,7 @@ export const useOutboxStore = create<OutboxStore>((set, get) => ({
     void get().sync();
     return record;
   },
-  enqueuePod: async (stop, uri, notes) => {
+  enqueuePod: async (stop, uri, notes, capture) => {
     await get().hydrate();
     if (stop.status !== 'ARRIVED') throw new Error('Confirm ARRIVED online before recording POD.');
     const identity = currentIdentity();
@@ -239,7 +277,7 @@ export const useOutboxStore = create<OutboxStore>((set, get) => ({
       !record.uploadedEvidenceUrl && record.lastError?.includes('Evidence photo'));
     if (missingEvidence) {
       await patchRecord(missingEvidence.id, {
-        evidenceLocalUri: uri, state: 'PENDING', nextRetryAt: undefined,
+        evidenceLocalUri: uri, captureMeta: capture, stampedEvidenceUrl: undefined, state: 'PENDING', nextRetryAt: undefined,
         lastError: undefined, lastHttpStatus: undefined,
       });
       void get().sync();
@@ -250,7 +288,7 @@ export const useOutboxStore = create<OutboxStore>((set, get) => ({
     const record: OutboxRecord = {
       id, idempotencyKey: id, ...identity, manifestId: stop.manifestId, stopId: stop.id,
       operationType: 'POD', targetStatus: 'COMPLETED', stopType: stop.stopType,
-      notes, evidenceLocalUri: uri, state: 'PENDING', attemptCount: 0, createdAt: now, updatedAt: now,
+      notes, evidenceLocalUri: uri, captureMeta: capture, state: 'PENDING', attemptCount: 0, createdAt: now, updatedAt: now,
     };
     const records = [...get().records, record];
     set({ records });
@@ -260,7 +298,7 @@ export const useOutboxStore = create<OutboxStore>((set, get) => ({
   },
   // Giao không thành công: như POD (ảnh hiện trường upload trước, rồi mới PATCH)
   // nhưng đích là FAILED kèm lý do. Server tự chèn điểm hoàn hàng về chỗ lấy.
-  enqueueFailure: async (stop, uri, failureReason, notes) => {
+  enqueueFailure: async (stop, uri, failureReason, notes, capture) => {
     await get().hydrate();
     if (stop.stopType !== 'DELIVERY') throw new Error('Chỉ báo giao không thành công ở điểm giao hàng.');
     if (stop.status !== 'ARRIVED') throw new Error('Xác nhận đã đến điểm giao trước khi báo không giao được.');
@@ -277,7 +315,7 @@ export const useOutboxStore = create<OutboxStore>((set, get) => ({
     const record: OutboxRecord = {
       id, idempotencyKey: id, ...identity, manifestId: stop.manifestId, stopId: stop.id,
       operationType: 'POD', targetStatus: 'FAILED', stopType: stop.stopType,
-      notes, failureReason, evidenceLocalUri: uri, state: 'PENDING', attemptCount: 0, createdAt: now, updatedAt: now,
+      notes, failureReason, evidenceLocalUri: uri, captureMeta: capture, state: 'PENDING', attemptCount: 0, createdAt: now, updatedAt: now,
     };
     const records = [...get().records, record];
     set({ records });

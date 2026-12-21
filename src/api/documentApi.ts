@@ -1,8 +1,7 @@
-import axios from 'axios';
 import { Platform } from 'react-native';
 import { apiClient } from './client';
 
-export type DocumentType = 'NATIONAL_ID' | 'DRIVER_LICENSE' | 'VEHICLE_REGISTRATION';
+export type DocumentType = 'NATIONAL_ID' | 'NATIONAL_ID_BACK' | 'DRIVER_LICENSE' | 'VEHICLE_REGISTRATION';
 
 export interface NationalIdFields {
   nationalId: string;
@@ -43,6 +42,11 @@ export interface DriverVehicleDocumentSubmission {
   nationalId?: string;
   licenseNumber?: string;
   licenseClass?: string;
+  /** Họ tên + ngày sinh đọc được trên CCCD và GPLX: iam-service kiểm là của cùng một người. */
+  nationalIdFullName?: string;
+  nationalIdDateOfBirth?: string;
+  licenseFullName?: string;
+  licenseDateOfBirth?: string;
   /** Ảnh chân dung (selfie) — thành ảnh đại diện của tài xế. */
   portraitImageUrl?: string;
   /** Ảnh CCCD hai mặt — admin đối chiếu số CCCD khi duyệt KYC. */
@@ -106,10 +110,4 @@ export const documentApi = {
   },
 };
 
-/**
- * iam-service trả 422 kèm các trường đã đọc khi GPLX / giấy đăng kiểm trong ảnh
- * đã hết hạn — khác 422 "không đọc rõ ảnh" (không có data). Giấy hết hạn thì
- * không được dùng để đăng ký, nên màn hình bỏ ảnh đó thay vì cho tự nhập tay.
- */
-export const isExpiredDocumentError = (error: unknown): boolean =>
-  axios.isAxiosError(error) && error.response?.status === 422 && !!error.response?.data?.data;
+export { isExpiredDocumentError, isWrongDocumentTypeError } from '../utils/documentScanError';

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,6 +19,7 @@ import {
   documentApi,
   DriverLicenseFields,
   isExpiredDocumentError,
+  isWrongDocumentTypeError,
   NationalIdFields,
   VehicleRegistrationFields,
 } from '../../api/documentApi';
@@ -26,6 +27,7 @@ import { storageApi } from '../../api/storageApi';
 import { useAuthStore } from '../../store/useAuthStore';
 import { persistPickedPhoto } from '../../utils/pickedPhoto';
 import { documentExpiryProblem, expiredDocumentWarning } from '../../utils/documentExpiry';
+import { hasFullIdentity, identityMismatch, ownerMismatchWarning, ScannedIdentity } from '../../utils/identityMatch';
 
 const parseOptionalNumber = (value: string): number | undefined => {
   if (value.trim() === '') return undefined;
@@ -52,10 +54,12 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
   const [nationalIdBackUri, setNationalIdBackUri] = useState<string | null>(null);
   const [licensePhotoUri, setLicensePhotoUri] = useState<string | null>(null);
   const [vehiclePhotoUri, setVehiclePhotoUri] = useState<string | null>(null);
-  const [scanning, setScanning] = useState<'nationalIdFront' | 'license' | 'vehicle' | null>(null);
+  const [scanning, setScanning] = useState<'nationalIdFront' | 'nationalIdBack' | 'license' | 'vehicle' | null>(null);
 
   const [fullName, setFullName] = useState(driver?.fullName ?? '');
   const [isNameFromLicense, setIsNameFromLicense] = useState(false);
+  const [nationalIdIdentity, setNationalIdIdentity] = useState<ScannedIdentity | null>(null);
+  const [licenseIdentity, setLicenseIdentity] = useState<ScannedIdentity | null>(null);
   const [nationalId, setNationalId] = useState('');
   const [licenseNumber, setLicenseNumber] = useState(driver?.licenseNumber ?? '');
   const [licenseClass, setLicenseClass] = useState(driver?.licenseClass ?? '');
@@ -71,6 +75,12 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
   const [vehicleBrand, setVehicleBrand] = useState('');
 
   const [submitStatus, setSubmitStatus] = useState<string | null>(null);
+
+  // Báo ngay khi CCCD và GPLX vừa quét không cùng một người (bước kiểm vẫn chặn khi bấm tiếp/gửi).
+  useEffect(() => {
+    const problem = identityMismatch(nationalIdIdentity, licenseIdentity);
+    if (problem) Alert.alert('CCCD và GPLX không cùng một người', problem);
+  }, [nationalIdIdentity, licenseIdentity]);
 
   const takePortrait = async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -89,7 +99,7 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
     setPortraitUri(await persistPickedPhoto(result.assets[0].uri));
   };
 
-  /** nationalIdBack: chỉ lấy ảnh, không quét AI. */
+  /** Mọi ô đều quét để kiểm đúng loại giấy tờ; mặt sau CCCD không có trường nào để điền. */
   const pickAndScan = (kind: 'nationalIdFront' | 'nationalIdBack' | 'license' | 'vehicle') => {
     const setPhoto = {
       nationalIdFront: setNationalIdFrontUri,
@@ -113,12 +123,14 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
 
       const uri = await persistPickedPhoto(result.assets[0].uri);
       setPhoto(uri);
-      if (kind === 'nationalIdBack') return;
       setScanning(kind);
       try {
         if (kind === 'nationalIdFront') {
           const fields = await documentApi.scanDocument<NationalIdFields>('NATIONAL_ID', uri);
           if (fields.nationalId) setNationalId(fields.nationalId);
+          setNationalIdIdentity({ fullName: fields.fullName, dateOfBirth: fields.dateOfBirth });
+        } else if (kind === 'nationalIdBack') {
+          await documentApi.scanDocument('NATIONAL_ID_BACK', uri);
         } else if (kind === 'license') {
           const fields = await documentApi.scanDocument<DriverLicenseFields>('DRIVER_LICENSE', uri);
           if (fields.fullName) setFullName(fields.fullName);
@@ -126,6 +138,7 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
           if (fields.licenseNumber) setLicenseNumber(fields.licenseNumber);
           if (fields.licenseClass) setLicenseClass(fields.licenseClass);
           if (fields.expiryDate) setLicenseExpiryDate(fields.expiryDate);
+          setLicenseIdentity({ fullName: fields.fullName, dateOfBirth: fields.dateOfBirth });
         } else {
           const fields = await documentApi.scanDocument<VehicleRegistrationFields>('VEHICLE_REGISTRATION', uri);
           if (fields.plateNumber) setPlateNumber(fields.plateNumber);
@@ -136,11 +149,20 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
           if (fields.boxWidthCm) setBoxWidthCm(String(fields.boxWidthCm));
           if (fields.boxHeightCm) setBoxHeightCm(String(fields.boxHeightCm));
           if (fields.inspectionExpiryDate) setInspectionExpiryDate(fields.inspectionExpiryDate);
+          const ownerWarning = ownerMismatchWarning(fields.ownerName, licenseIdentity?.fullName ?? fullName);
+          if (ownerWarning) Alert.alert('Chủ xe khác tài xế', ownerWarning);
           // Đăng kiểm hết hạn: vẫn tự điền và nhận hồ sơ, chỉ báo cho tài xế biết.
           const warning = expiredDocumentWarning(fields.inspectionExpiryDate, 'đăng kiểm');
           if (warning) Alert.alert('Giấy đăng kiểm đã hết hạn', warning);
         }
       } catch (error) {
+        if (isWrongDocumentTypeError(error)) {
+          // Ảnh không đúng loại giấy tờ của ô này: bỏ ảnh, không điền gì, báo cho người dùng.
+          setPhoto(null);
+          Alert.alert('Sai loại giấy tờ', errorMessage(error, 'Ảnh không đúng loại giấy tờ.'));
+          return;
+        }
+        if (kind === 'nationalIdBack') return; // lỗi dịch vụ AI không chặn ảnh mặt sau
         if (isExpiredDocumentError(error)) {
           // Giấy đã hết hạn không nộp được: bỏ ảnh, không cho tự nhập thay.
           setPhoto(null);
@@ -166,6 +188,11 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
     }
     if (!fullName.trim() || !licenseNumber.trim()) {
       Alert.alert('Thiếu thông tin', 'Chưa có họ tên hoặc số GPLX. Vui lòng chụp lại GPLX rõ nét hơn.');
+      return false;
+    }
+    const identityProblem = identityMismatch(nationalIdIdentity, licenseIdentity);
+    if (identityProblem) {
+      Alert.alert('CCCD và GPLX không cùng một người', identityProblem);
       return false;
     }
     if (nationalId.trim() && !/^\d{9,12}$/.test(nationalId.trim())) {
@@ -214,6 +241,12 @@ export const ResubmitDocumentsScreen = ({ navigation }: any) => {
         nationalIdBackImageUrl,
         licenseImageUrl,
         licenseExpiryDate: licenseExpiryDate.trim(),
+        ...(hasFullIdentity(nationalIdIdentity, licenseIdentity) ? {
+          nationalIdFullName: nationalIdIdentity!.fullName!.trim(),
+          nationalIdDateOfBirth: nationalIdIdentity!.dateOfBirth!.trim(),
+          licenseFullName: licenseIdentity!.fullName!.trim(),
+          licenseDateOfBirth: licenseIdentity!.dateOfBirth!.trim(),
+        } : {}),
         vehicleImageUrl,
         vehiclePlateNumber: plateNumber.trim(),
         vehicleType: vehicleType.trim() || undefined,

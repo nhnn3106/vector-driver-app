@@ -23,6 +23,7 @@ import {
   DocumentType,
   DriverLicenseFields,
   isExpiredDocumentError,
+  isWrongDocumentTypeError,
   NationalIdFields,
   VehicleRegistrationFields,
 } from '../../api/documentApi';
@@ -33,6 +34,7 @@ import { Driver } from '../../types';
 import { API_CONFIG } from '../../constants/config';
 import { persistPickedPhoto } from '../../utils/pickedPhoto';
 import { documentExpiryProblem, expiredDocumentWarning } from '../../utils/documentExpiry';
+import { hasFullIdentity, identityMismatch, ownerMismatchWarning, ScannedIdentity } from '../../utils/identityMatch';
 
 type ScannedFields = NationalIdFields | DriverLicenseFields | VehicleRegistrationFields;
 
@@ -100,6 +102,9 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const [fullName, setFullName] = useState('');
   // true khi họ tên do AI đọc từ ảnh GPLX — khi đó khoá không cho sửa tay.
   const [isNameFromLicense, setIsNameFromLicense] = useState(false);
+  // Họ tên + ngày sinh AI đọc được trên từng giấy: CCCD và GPLX phải cùng một người.
+  const [nationalIdIdentity, setNationalIdIdentity] = useState<ScannedIdentity | null>(null);
+  const [licenseIdentity, setLicenseIdentity] = useState<ScannedIdentity | null>(null);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [nationalId, setNationalId] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
@@ -148,6 +153,12 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
   const normalizedPhone = normalizePhone(phoneNumber);
   const isPhoneVerified = !!phoneVerificationToken && verifiedPhone === normalizedPhone;
   const isOtpPending = !isPhoneVerified && otpSentTo === normalizedPhone;
+
+  // Báo ngay khi CCCD và GPLX vừa quét không cùng một người (bước kiểm vẫn chặn khi bấm tiếp/gửi).
+  useEffect(() => {
+    const problem = identityMismatch(nationalIdIdentity, licenseIdentity);
+    if (problem) Alert.alert('CCCD và GPLX không cùng một người', problem);
+  }, [nationalIdIdentity, licenseIdentity]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -215,7 +226,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     }
   };
 
-  /** documentType null: chỉ lấy ảnh (vd. CCCD mặt sau), không quét AI. */
+  /** documentType null: chỉ lấy ảnh, không quét AI. Mọi ô giấy tờ đều quét để kiểm đúng loại giấy tờ. */
   const scanDocumentPhoto = async (
     source: 'camera' | 'library',
     documentType: DocumentType | null,
@@ -261,6 +272,13 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       const message = axios.isAxiosError(error)
         ? error.response?.data?.message || 'Không đọc được thông tin từ ảnh.'
         : 'Không đọc được thông tin từ ảnh.';
+      if (isWrongDocumentTypeError(error)) {
+        // Ảnh không đúng loại giấy tờ của ô này: bỏ ảnh, không điền gì, báo cho người dùng.
+        setPhotoUri(null);
+        Alert.alert('Sai loại giấy tờ', message);
+        return;
+      }
+      if (documentType === 'NATIONAL_ID_BACK') return; // mặt sau không có trường để điền: lỗi dịch vụ AI không chặn người dùng
       if (isExpiredDocumentError(error)) {
         // Giấy đã hết hạn không dùng để đăng ký được: bỏ ảnh, không cho tự nhập thay.
         setPhotoUri(null);
@@ -316,10 +334,11 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     pickDocumentPhoto('NATIONAL_ID', setNationalIdFrontUri, setIsScanningNationalId, (fields) => {
       const card = fields as NationalIdFields;
       if (card.nationalId) setNationalId(card.nationalId);
+      setNationalIdIdentity({ fullName: card.fullName, dateOfBirth: card.dateOfBirth });
     });
 
   const handlePickNationalIdBack = () =>
-    pickDocumentPhoto(null, setNationalIdBackUri, () => undefined, () => undefined);
+    pickDocumentPhoto('NATIONAL_ID_BACK', setNationalIdBackUri, () => undefined, () => undefined);
 
   const handleScanLicense = () =>
     pickDocumentPhoto('DRIVER_LICENSE', setLicensePhotoUri, setIsScanningLicense, (fields) => {
@@ -329,6 +348,7 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       if (license.licenseNumber) setLicenseNumber(license.licenseNumber);
       if (license.licenseClass) setLicenseClass(license.licenseClass);
       if (license.expiryDate) setLicenseExpiryDate(license.expiryDate);
+      setLicenseIdentity({ fullName: license.fullName, dateOfBirth: license.dateOfBirth });
     });
 
   const handleScanVehicle = () =>
@@ -342,6 +362,8 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
       if (vehicle.boxWidthCm) setVehicleBoxWidthCm(String(vehicle.boxWidthCm));
       if (vehicle.boxHeightCm) setVehicleBoxHeightCm(String(vehicle.boxHeightCm));
       if (vehicle.inspectionExpiryDate) setVehicleInspectionExpiryDate(vehicle.inspectionExpiryDate);
+      const ownerWarning = ownerMismatchWarning(vehicle.ownerName, licenseIdentity?.fullName ?? fullName);
+      if (ownerWarning) Alert.alert('Chủ xe khác tài xế', ownerWarning);
       // Đăng kiểm hết hạn: vẫn tự điền và nhận hồ sơ, chỉ báo cho tài xế biết.
       const warning = expiredDocumentWarning(vehicle.inspectionExpiryDate, 'đăng kiểm');
       if (warning) Alert.alert('Giấy đăng kiểm đã hết hạn', warning);
@@ -389,6 +411,11 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
     }
     if (!nationalIdFrontUri || !nationalIdBackUri) {
       Alert.alert('Thiếu ảnh CCCD', 'Vui lòng chụp CCCD cả mặt trước và mặt sau.');
+      return false;
+    }
+    const identityProblem = identityMismatch(nationalIdIdentity, licenseIdentity);
+    if (identityProblem) {
+      Alert.alert('CCCD và GPLX không cùng một người', identityProblem);
       return false;
     }
     if (!nationalId.trim() || !licenseNumber.trim()) {
@@ -614,6 +641,12 @@ export const RegisterScreen = ({ navigation }: RegisterScreenProps) => {
         nationalIdBackImageUrl,
         licenseImageUrl,
         licenseExpiryDate: licenseExpiryDate.trim() || undefined,
+        ...(hasFullIdentity(nationalIdIdentity, licenseIdentity) ? {
+          nationalIdFullName: nationalIdIdentity!.fullName!.trim(),
+          nationalIdDateOfBirth: nationalIdIdentity!.dateOfBirth!.trim(),
+          licenseFullName: licenseIdentity!.fullName!.trim(),
+          licenseDateOfBirth: licenseIdentity!.dateOfBirth!.trim(),
+        } : {}),
         vehicleImageUrl,
         vehiclePlateNumber: vehiclePlateNumber.trim() || undefined,
         vehicleType: vehicleType.trim() || undefined,
